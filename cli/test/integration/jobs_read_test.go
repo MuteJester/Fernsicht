@@ -140,3 +140,43 @@ func TestLogsTailGrepErrors(t *testing.T) {
 		t.Errorf("unknown: exit %d %q", code, errOut)
 	}
 }
+
+// seen and stop_requested mirror the marker files in every JSON surface.
+func TestJSONMirrorsSeenAndStopMarkers(t *testing.T) {
+	dir := jobsDir(t)
+	runIn(t, dir, "run", "--", "true")
+	field := func(args ...string) map[string]any {
+		t.Helper()
+		out, errOut, _ := runIn(t, dir, args...)
+		var m map[string]any
+		if err := json.Unmarshal([]byte(out), &m); err != nil {
+			t.Fatalf("%v: invalid json: %v\n%s%s", args, err, out, errOut)
+		}
+		return m
+	}
+	if m := field("status", "1", "--json"); m["seen"] != false {
+		t.Errorf("first status: seen=%v, want false (nothing has shown it yet)", m["seen"])
+	}
+	if m := field("status", "1", "--json"); m["seen"] != true {
+		t.Errorf("status after a terminal status: seen=%v, want true", m["seen"])
+	}
+	out, _, _ := runIn(t, dir, "ls", "--json")
+	var recs []map[string]any
+	if err := json.Unmarshal([]byte(out), &recs); err != nil || len(recs) != 1 || recs[0]["seen"] != true {
+		t.Errorf("ls --json seen: %v %s", err, out)
+	}
+	if m := field("wait", "1", "--json"); m["jobs"].([]any)[0].(map[string]any)["seen"] != true {
+		t.Errorf("wait --json seen: %v", m)
+	}
+
+	if _, e, code := runIn(t, dir, "run", "-d", "--", "sleep", "30"); code != 0 {
+		t.Fatalf("run -d: %d %s", code, e)
+	}
+	if m := field("status", "2", "--json"); m["stop_requested"] != false {
+		t.Errorf("stop_requested=%v before stop", m["stop_requested"])
+	}
+	runIn(t, dir, "stop", "2")
+	if m := field("status", "2", "--json"); m["stop_requested"] != true || m["state"] != "canceled" {
+		t.Errorf("after stop: stop_requested=%v state=%v", m["stop_requested"], m["state"])
+	}
+}

@@ -61,6 +61,12 @@ func assessNow(rec job.Record) job.Record {
 	return job.Assess(rec, time.Now(), job.LocalProbe())
 }
 
+// readerView is what readers show for rec: assessed now, with the
+// seen/stop marker mirrors filled in.
+func readerView(st *job.Store, rec job.Record) job.Record {
+	return st.WithMarkers(assessNow(rec))
+}
+
 // printDigest writes the digest of an assessed record.
 func printDigest(w io.Writer, rec job.Record) {
 	fmt.Fprintln(w, job.Digest(rec, localHost(), time.Now()))

@@ -247,3 +247,30 @@ func TestFollowEventsSeesAppends(t *testing.T) {
 		t.Fatal("order")
 	}
 }
+
+// Per-epoch bars restart from 0 after reaching 100%: every bar must keep
+// emitting progress events, not just the first one.
+func TestRecorderProgressEventsForEveryBar(t *testing.T) {
+	r, st, clk, _, id := newRec(t, time.Minute)
+	r.Started(1)
+	for bar := 0; bar < 3; bar++ {
+		for i := 1; i <= 10; i++ {
+			clk.Add(time.Second)
+			r.OnTick(tick(i, 10))
+		}
+	}
+	r.Finish(Outcome{})
+	var full, total int
+	for _, e := range readEvents(t, st, id) {
+		if e.Type != "progress" {
+			continue
+		}
+		total++
+		if e.Fraction != nil && *e.Fraction == 1 {
+			full++
+		}
+	}
+	if full != 3 || total != 30 {
+		t.Fatalf("want 30 progress events with 3 at 100%%, got %d with %d at 100%%", total, full)
+	}
+}

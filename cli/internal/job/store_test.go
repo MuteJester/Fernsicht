@@ -291,3 +291,23 @@ func TestResolveLastSurfacesUnreadable(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestWithMarkersMirrorsMarkerFiles(t *testing.T) {
+	st := newStore(t)
+	rec := &Record{Name: "j", State: StateRunning, StartedAt: time.Now()}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.WithMarkers(*rec); got.Seen || got.StopRequested {
+		t.Fatalf("no markers yet: %+v", got)
+	}
+	_ = st.MarkSeen(rec.ID)
+	_ = st.RequestStop(rec.ID)
+	got := st.WithMarkers(*rec)
+	if !got.Seen || !got.StopRequested {
+		t.Fatalf("markers not mirrored: seen=%v stop=%v", got.Seen, got.StopRequested)
+	}
+	if rec.Seen || rec.StopRequested {
+		t.Fatal("input mutated")
+	}
+}

@@ -61,7 +61,7 @@ func resolveJob(h *jobStoreHandle, ref string) (job.Record, bool) {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: no job %q\n", ref)
 		return job.Record{}, false
 	}
-	return assessNow(*rec), true
+	return readerView(h.Store, *rec), true
 }
 
 // lsCommand handles `fernsicht ls [--all] [--json]`.
@@ -95,8 +95,8 @@ func lsCommand(args []string) int {
 	}
 	var rows []row
 	for _, r := range recs {
-		a := job.Assess(*r, now, job.LocalProbe())
-		unseen := a.State.Terminal() && !h.IsSeen(a.ID)
+		a := h.WithMarkers(job.Assess(*r, now, job.LocalProbe()))
+		unseen := a.State.Terminal() && !a.Seen
 		if !*all && a.State.Terminal() && !unseen {
 			if a.EndedAt != nil && now.Sub(*a.EndedAt) > recentWindow {
 				continue

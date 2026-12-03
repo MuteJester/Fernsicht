@@ -36,7 +36,7 @@ Committed log lines are ANSI-stripped, `\r` redraws collapsed to the final state
 
 ## `job.json` fields
 
-"Supervisor" = written by the supervising process. "Read-time" = computed by `Assess` when read; never trusted from disk and not persisted as authoritative.
+"Supervisor" = written by the supervising process. "Read-time" = computed when read (by `Assess`, or for `seen` and `stop_requested` from the marker files); never trusted from disk and not persisted as authoritative.
 
 | Field | Type | Source | Meaning |
 |---|---|---|---|
@@ -51,9 +51,9 @@ Committed log lines are ANSI-stripped, `\r` redraws collapsed to the final state
 | `supervisor_pid` | int | supervisor | PID of the supervising process. |
 | `state` | string | supervisor; `lost` read-time | See States. |
 | `stalled` | bool | read-time | No progress/output within the stall window (running only). |
-| `progress_stalled` | bool | read-time | Progress exists and has not advanced within the window. |
+| `progress_stalled` | bool | read-time | Progress exists, is below 100%, and has not advanced within the window. |
 | `stall_window_sec` | number | supervisor | Current stall window, seconds. |
-| `seen` | bool | read-time | Whether the `seen` marker exists. |
+| `seen` | bool | read-time | Whether the `seen` marker existed when the record was read (a reader showing a terminal result creates it afterwards). |
 | `started_at` | time | supervisor | RFC 3339. |
 | `ended_at` | time or null | supervisor | Set on finish. |
 | `heartbeat_at` | time | supervisor | Refreshed at least every 15 s. |
@@ -62,13 +62,13 @@ Committed log lines are ANSI-stripped, `\r` redraws collapsed to the final state
 | `last_output_at` | time or null | supervisor | Last committed output line. |
 | `quiet_for_sec` | number | read-time | `now - (last_output_at or started_at)`. |
 | `exit` | object or null | supervisor | `{code:int, signal:int or null}`. |
-| `error` | string | supervisor | Omitted when empty; set on spawn failure. |
+| `error` | string | supervisor | Omitted when empty; set on spawn failure, or when a detached supervisor could not record the job (state `failed`, exit code 255; the command was not run). |
 | `errors` | `{line:int, text:string}[]` | supervisor | Spotted error lines (digest shows first 3 + last 5). |
 | `tail` | string[] | supervisor | Last 20 lines, each truncated to 300 chars. |
 | `log_path` | string | supervisor | Path of `output.log`. |
 | `log_lines` | int | supervisor | Total committed lines. |
 | `log_dropped_lines` | int | supervisor | Lines dropped by the cap. |
-| `stop_requested` | bool | supervisor | Mirrors the `stop` marker. |
+| `stop_requested` | bool | read-time | Whether the `stop` marker existed when the record was read. |
 
 `progress` object (all snake_case):
 
@@ -115,8 +115,8 @@ Finish also sets `ended_at`, appends an `end` event, closes the log and force-wr
   - `host` equals the reader's host and the supervisor PID is not alive (check skipped when `supervisor_pid <= 0`);
   - `now - heartbeat_at > 2 min`.
 - If state is still `running`, with `window = stall_window_sec`:
-  - `progress_stalled = progress != null && now - progress.updated_at > window`;
-  - `stalled = progress_stalled`, or, when there is no progress, `quiet_for_sec > window`.
+  - `progress_stalled = progress != null && progress.fraction < 1 && now - progress.updated_at > window`;
+  - `stalled = progress_stalled`, or, when there is no progress or `progress.fraction >= 1` (the bar is complete and the job is in its tail phase), `quiet_for_sec > window`.
 - Terminal states are never stalled.
 - Stall window: `max(--stall-after floor (default 10m), 5 x p90 of the last 50 intervals between advancing ticks)`; the floor when fewer than 5 intervals.
 

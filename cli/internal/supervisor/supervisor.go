@@ -144,7 +144,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 	close(done)
 	wg.Wait()
 
-	final := rec.Finish(outcome(res, runErr))
+	final := o.Store.WithMarkers(rec.Finish(outcome(res, runErr)))
 
 	if o.Webhook != "" {
 		wctx, cancel := context.WithTimeout(context.Background(), webhook.DefaultTimeout)

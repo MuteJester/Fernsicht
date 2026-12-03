@@ -126,7 +126,7 @@ func Wait(ctx context.Context, s *Store, ids []int, u Until, all bool, timeout t
 					j.rec = *rec
 				}
 			}
-			j.rec = Assess(j.rec, now, p)
+			j.rec = s.WithMarkers(Assess(j.rec, now, p))
 			if j.met {
 				continue
 			}

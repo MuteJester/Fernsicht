@@ -50,10 +50,12 @@ func Assess(rec Record, now time.Time, p Probe) Record {
 	}
 	if r.State == StateRunning {
 		window := time.Duration(r.StallWindowSec * float64(time.Second))
-		if r.Progress != nil {
+		if r.Progress != nil && r.Progress.Fraction < 1 {
 			r.ProgressStalled = now.Sub(r.Progress.UpdatedAt) > window
 			r.Stalled = r.ProgressStalled
 		} else {
+			// No progress, or the bar is complete and the job is in its
+			// tail phase: only output quietness counts.
 			r.Stalled = now.Sub(last) > window
 		}
 	}

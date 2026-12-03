@@ -95,3 +95,21 @@ func TestAssessTerminalNeverStalled(t *testing.T) {
 		t.Errorf("elapsed=%v", got.ElapsedSec)
 	}
 }
+
+// A bar at 100% followed by steady output (e.g. "writing shard") is not
+// stalled: once progress is complete only output quietness counts.
+func TestAssessCompleteProgressUsesOutputQuiet(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	r.Progress = &Progress{Fraction: 1, UpdatedAt: now.Add(-11 * time.Minute)}
+	lo := now.Add(-5 * time.Second)
+	r.LastOutputAt = &lo
+	if got := Assess(r, now, probe(true)); got.Stalled || got.ProgressStalled {
+		t.Fatalf("still printing at 100%%: stalled=%v pstalled=%v", got.Stalled, got.ProgressStalled)
+	}
+	lo = now.Add(-11 * time.Minute)
+	r.LastOutputAt = &lo
+	if got := Assess(r, now, probe(true)); !got.Stalled || got.ProgressStalled {
+		t.Fatalf("quiet at 100%%: stalled=%v pstalled=%v", got.Stalled, got.ProgressStalled)
+	}
+}

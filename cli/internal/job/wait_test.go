@@ -1,6 +1,7 @@
 package job
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -208,5 +209,24 @@ func TestWaitMatchOnlyLinesAfterCall(t *testing.T) {
 	res, err = Wait(t.Context(), s, []int{r.ID}, u, false, 3*time.Second, testProbe)
 	if err != nil || res.Code != 5 {
 		t.Fatalf("new line did not match: %v %+v", err, res)
+	}
+}
+
+func TestWaitRecordsMirrorMarkers(t *testing.T) {
+	st := newStore(t)
+	now := time.Now()
+	end := now
+	rec := &Record{Name: "j", State: StateSucceeded, StartedAt: now, EndedAt: &end, Exit: &Exit{}}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.MarkSeen(rec.ID)
+	_ = st.RequestStop(rec.ID)
+	res, err := Wait(context.Background(), st, []int{rec.ID}, Until{}, false, time.Second, Probe{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Records[0]; !r.Seen || !r.StopRequested {
+		t.Fatalf("seen=%v stop_requested=%v", r.Seen, r.StopRequested)
 	}
 }

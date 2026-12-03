@@ -59,9 +59,9 @@ type Recorder struct {
 	warned  bool
 	stalled bool
 
-	haveProg  bool
-	progFrac  float64
-	progT     time.Time
+	haveProg bool
+	progFrac float64
+	progT    time.Time
 }
 
 // NewRecorder opens the job's log and event files.
@@ -130,6 +130,9 @@ func (r *Recorder) OnTick(tk parse.Tick) {
 	p := r.tr.Snapshot()
 	if p == nil {
 		return
+	}
+	if r.haveProg && p.Fraction < r.progFrac {
+		r.haveProg = false // the tracker re-baselined a restarted bar
 	}
 	if !r.haveProg || (p.Fraction-r.progFrac >= progressMinStep) || now.Sub(r.progT) >= progressMinEvery && p.Fraction > r.progFrac {
 		f := p.Fraction

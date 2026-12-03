@@ -224,6 +224,15 @@ func (s *Store) RequestStop(id int) error { return s.touch(id, stopFile) }
 // StopRequested reports whether the stop marker exists.
 func (s *Store) StopRequested(id int) bool { return s.exists(id, stopFile) }
 
+// WithMarkers returns a copy of rec with the read-time mirrors of the
+// marker files filled in: Seen from the seen marker and StopRequested
+// from the stop marker, as they are at the time of the call.
+func (s *Store) WithMarkers(rec Record) Record {
+	rec.Seen = s.IsSeen(rec.ID)
+	rec.StopRequested = s.StopRequested(rec.ID)
+	return rec
+}
+
 // Prune removes job dirs that are terminal and ended more than maxAge
 // before now, or non-terminal with a heartbeat older than maxAge
 // (abandoned). Returns the number removed.
