@@ -1,9 +1,10 @@
 // Phase 4 integration tests: config file, custom patterns, --output
-// json, --webhook, --copy-url, SIGUSR1 URL re-print, --strict mode.
+// json, --webhook.
 package integration
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -21,7 +21,7 @@ import (
 func TestPhase4_CustomPatternFlag(t *testing.T) {
 	// Custom regex: matches lines like "step 50/100" with our own
 	// shape. Two consecutive matches → confidence locks → ticks fire.
-	_, errOut, code := run(t, "run", "--no-pty", "--no-qr", "--debug",
+	_, errOut, code := run(t, "run", "--no-pty", "--debug",
 		"--pattern", `progress (\d+)`,
 		"--",
 		"bash", "-c", `
@@ -42,7 +42,7 @@ echo "done"
 // --- --pattern: invalid regex caught at startup ---
 
 func TestPhase4_InvalidPatternRejectedAtStartup(t *testing.T) {
-	_, errOut, code := run(t, "run", "--no-pty", "--no-qr",
+	_, errOut, code := run(t, "run", "--no-pty",
 		"--pattern", `(invalid`,
 		"--",
 		"echo", "x")
@@ -73,7 +73,7 @@ total_capture = 2
 		t.Fatal(err)
 	}
 
-	_, errOut, code := run(t, "run", "--no-pty", "--no-qr", "--debug",
+	_, errOut, code := run(t, "run", "--no-pty", "--debug",
 		"--config", cfgPath,
 		"--",
 		"bash", "-c", `
@@ -90,7 +90,7 @@ echo "progress 75/100"
 }
 
 func TestPhase4_ConfigFileMissingIsSilent(t *testing.T) {
-	_, errOut, code := run(t, "run", "--no-pty", "--no-qr",
+	_, errOut, code := run(t, "run", "--no-pty",
 		"--config", "/no/such/config.toml",
 		"--",
 		"echo", "ok")
@@ -106,38 +106,38 @@ func TestPhase4_ConfigFileMissingIsSilent(t *testing.T) {
 // --- --output json ---
 
 func TestPhase4_OutputJSONStreamsEvents(t *testing.T) {
-	out, _, code := run(t, "run", "--no-pty", "--no-qr",
+	out, _, code := run(t, "run", "--no-pty",
 		"--output", "json",
 		"--",
 		"echo", "x")
 	if code != 0 {
 		t.Fatal(code)
 	}
-	// Expect at least: session_open + session_close JSON lines on stdout.
+	// Expect at least: job_start + job_end JSON lines on stdout.
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	var openSeen, closeSeen bool
+	var startSeen, endSeen bool
 	for _, line := range lines {
 		var ev map[string]any
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
 			continue
 		}
 		switch ev["event"] {
-		case "session_open":
-			openSeen = true
-		case "session_close":
-			closeSeen = true
+		case "job_start":
+			startSeen = ev["id"] != nil && ev["dir"] != nil
+		case "job_end":
+			endSeen = ev["state"] == "succeeded" && ev["exit_code"] == float64(0)
 		}
 	}
-	if !openSeen {
-		t.Errorf("expected session_open event in stdout; got: %q", out)
+	if !startSeen {
+		t.Errorf("expected job_start event (with id, dir) in stdout; got: %q", out)
 	}
-	if !closeSeen {
-		t.Errorf("expected session_close event in stdout; got: %q", out)
+	if !endSeen {
+		t.Errorf("expected job_end event (succeeded, exit_code 0) in stdout; got: %q", out)
 	}
 }
 
 func TestPhase4_OutputJSONInvalidValueRejected(t *testing.T) {
-	_, errOut, code := run(t, "run", "--no-pty", "--no-qr",
+	_, errOut, code := run(t, "run", "--no-pty",
 		"--output", "yaml",
 		"--",
 		"echo", "x")
@@ -157,10 +157,9 @@ func TestPhase4_WebhookPostsOnExit(t *testing.T) {
 	var captured webhookCapture
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := make([]byte, 4096)
-		n, _ := r.Body.Read(body)
+		body, _ := io.ReadAll(r.Body)
 		var p webhookCapture
-		if err := json.Unmarshal(body[:n], &p); err == nil {
+		if err := json.Unmarshal(body, &p); err == nil {
 			capturedMu.Lock()
 			captured = p
 			capturedMu.Unlock()
@@ -170,7 +169,7 @@ func TestPhase4_WebhookPostsOnExit(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, _, code := run(t, "run", "--no-pty", "--no-qr",
+	_, _, code := run(t, "run", "--no-pty",
 		"--webhook", srv.URL,
 		"--",
 		"echo", "ok")
@@ -189,92 +188,30 @@ func TestPhase4_WebhookPostsOnExit(t *testing.T) {
 
 	capturedMu.Lock()
 	defer capturedMu.Unlock()
-	if captured.Event != "session_end" {
-		t.Errorf("event got %q want session_end", captured.Event)
+	if captured.Event != "job_end" {
+		t.Errorf("event got %q want job_end", captured.Event)
 	}
-	if captured.Wrapped.ExitCode != 0 {
-		t.Errorf("exit code got %d want 0", captured.Wrapped.ExitCode)
+	if captured.Job.ID <= 0 {
+		t.Errorf("expected a positive job id; got %d", captured.Job.ID)
 	}
-	if captured.Session.RoomID == "" {
-		t.Errorf("expected non-empty room_id")
+	if captured.Job.Exit == nil || captured.Job.Exit.Code != 0 {
+		t.Errorf("job.exit got %+v want code 0", captured.Job.Exit)
+	}
+	if len(captured.Job.Command) != 2 || captured.Job.Command[0] != "echo" {
+		t.Errorf("job.command got %q want [echo ok]", captured.Job.Command)
 	}
 }
 
 type webhookCapture struct {
-	Event   string `json:"event"`
-	Session struct {
-		RoomID    string `json:"room_id"`
-		ViewerURL string `json:"viewer_url"`
-	} `json:"session"`
-	Wrapped struct {
-		Command  string `json:"command"`
-		ExitCode int    `json:"exit_code"`
-	} `json:"wrapped"`
-}
-
-// --- --copy-url graceful when no clipboard tool available ---
-
-func TestPhase4_CopyURLGracefulNoTool(t *testing.T) {
-	// In headless CI, no xclip/pbcopy → expect a warn line, not a fatal.
-	_, errOut, code := run(t, "run", "--no-pty", "--no-qr", "--copy-url",
-		"--",
-		"echo", "ok")
-	if code != 0 {
-		t.Fatalf("exit %d, stderr: %q", code, errOut)
-	}
-	// Either succeeded silently (CI has clipboard) or warned (CI doesn't).
-	// Both are acceptable. Just ensure the run completed.
-}
-
-// --- SIGUSR1 → re-print URL ---
-
-func TestPhase4_SIGUSR1Reprints(t *testing.T) {
-	// Spawn a long-running wrapped command, send SIGUSR1, observe a
-	// second viewer banner on stderr.
-	bin := fernsicht(t)
-
-	cmd := newCmd(bin, []string{
-		"run", "--no-pty", "--no-qr",
-		"--",
-		"sh", "-c", "sleep 5; exit 0",
-	})
-	var stderr safeBuf
-	cmd.Stdout = nil
-	cmd.Stderr = &stderr
-	cmd.Env = append(os.Environ(),
-		"FERNSICHT_SERVER_URL="+sharedFake.URL(),
-	)
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-
-	// Wait for the first viewer banner.
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if strings.Count(stderr.String(), "viewer:") >= 1 {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if strings.Count(stderr.String(), "viewer:") < 1 {
-		t.Fatal("first viewer banner did not appear within 3s")
-	}
-
-	// Send SIGUSR1; expect a SECOND viewer banner.
-	_ = cmd.Process.Signal(syscall.SIGUSR1)
-	deadline = time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if strings.Count(stderr.String(), "viewer:") >= 2 {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if c := strings.Count(stderr.String(), "viewer:"); c < 2 {
-		t.Errorf("expected ≥2 viewer banners after SIGUSR1; got %d (stderr: %q)", c, stderr.String())
-	}
-
-	_ = cmd.Process.Signal(syscall.SIGTERM)
-	_ = cmd.Wait()
+	Event string `json:"event"`
+	Job   struct {
+		ID      int      `json:"id"`
+		State   string   `json:"state"`
+		Command []string `json:"command"`
+		Exit    *struct {
+			Code int `json:"code"`
+		} `json:"exit"`
+	} `json:"job"`
 }
 
 // safeBuf is a goroutine-safe stand-in for bytes.Buffer used by
@@ -299,10 +236,9 @@ func (b *safeBuf) String() string {
 // --- --unit override ---
 
 func TestPhase4_UnitFlag(t *testing.T) {
-	// We can't directly observe what unit the bridge sees from this
-	// test (no DataChannel readback), but we can verify the wrap
-	// pipeline accepts the flag and ticks succeed.
-	_, errOut, code := run(t, "run", "--no-pty", "--no-qr", "--debug",
+	// The unit only shows up in the job record; here we just verify
+	// the wrap pipeline accepts the flag and ticks succeed.
+	_, errOut, code := run(t, "run", "--no-pty", "--debug",
 		"--unit", "batch",
 		"--",
 		"bash", "-c", `

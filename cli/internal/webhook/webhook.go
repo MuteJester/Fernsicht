@@ -1,5 +1,5 @@
 // Package webhook posts a JSON payload to the user's --webhook URL
-// when the wrapped command exits. Useful for "send me a Slack ping
+// when a job ends. Useful for "send me a Slack ping
 // when my 6-hour training finishes" workflows.
 package webhook
 
@@ -10,32 +10,16 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/MuteJester/fernsicht/cli/internal/job"
 )
 
-// SessionInfo describes the just-ended session.
-type SessionInfo struct {
-	RoomID        string    `json:"room_id"`
-	ViewerURL     string    `json:"viewer_url"`
-	Label         string    `json:"label,omitempty"`
-	StartedAt     time.Time `json:"started_at"`
-	EndedAt       time.Time `json:"ended_at"`
-	DurationSec   float64   `json:"duration_sec"`
-	MaxViewers    int       `json:"max_viewers"`
-}
-
-// WrappedInfo describes the just-ended wrapped command.
-type WrappedInfo struct {
-	Command         string `json:"command"`
-	ExitCode        int    `json:"exit_code"`
-	KilledBySignal  *int   `json:"killed_by_signal"` // nil if not killed
-}
-
-// Payload is the JSON shape POSTed to the webhook URL. Stable across
-// CLI versions per semver — any added fields will be additive.
+// Payload is the JSON shape POSTed to the webhook URL: the event name
+// ("job_end") and the job's final record, exactly as written to
+// job.json (see docs/job-format.md). Fields are only ever added.
 type Payload struct {
-	Event   string      `json:"event"`
-	Session SessionInfo `json:"session"`
-	Wrapped WrappedInfo `json:"wrapped"`
+	Event string     `json:"event"`
+	Job   job.Record `json:"job"`
 }
 
 // Default timeout for the POST. Fire-and-forget — we don't want a

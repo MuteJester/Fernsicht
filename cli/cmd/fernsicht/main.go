@@ -1,16 +1,18 @@
-// Command fernsicht wraps any shell command and broadcasts its
-// progress to a viewer URL.
+// Command fernsicht wraps any shell command and records it as a local
+// job whose progress, output and outcome can be checked later.
 //
 // Subcommand surface (one file per command in this package):
 //
-//   run         — wrap a command; broadcast progress (run.go)
-//   demo        — try live progress for one minute (demo.go)
-//   url         — print URL of running session(s) (url.go)
-//   doctor      — diagnose installation / network (doctor.go)
-//   magic       — magic-prefix protocol reference (magic.go)
-//   completion  — generate shell completion scripts (completion.go)
-//   update      — check for / install a newer version (update.go)
-//   version     — print version + build info (this file)
+//	run         — run a command as a recorded job, -d to detach (run.go)
+//	stop        — stop a running job (stop.go)
+//	__supervise — hidden: the detached supervisor of `run -d` (supervise.go)
+//	demo        — try live progress for one minute (demo.go)
+//	url         — removed in 0.2 (this file)
+//	doctor      — diagnose installation / network (doctor.go)
+//	magic       — magic-prefix protocol reference (magic.go)
+//	completion  — generate shell completion scripts (completion.go)
+//	update      — check for / install a newer version (update.go)
+//	version     — print version + build info (this file)
 package main
 
 import (
@@ -18,10 +20,6 @@ import (
 	"io"
 	"os"
 	"runtime"
-
-	// Import bridge/pkg/embed so the linker pulls the bridge code
-	// (and pion/webrtc transitively) into our binary.
-	_ "github.com/MuteJester/fernsicht/bridge/pkg/embed"
 )
 
 // version is overridden at link time via -ldflags="-X main.version=...".
@@ -47,12 +45,17 @@ func main() {
 		printHelp(os.Stdout)
 	case "run":
 		os.Exit(runCommand(os.Args[2:]))
+	case "stop":
+		os.Exit(stopCommand(os.Args[2:]))
+	case "__supervise":
+		os.Exit(superviseCommand(os.Args[2:]))
 	case "demo":
 		os.Exit(demoCommand(os.Args[2:]))
 	case "__demo-worker":
 		runDemoWorker()
 	case "url":
-		os.Exit(urlCommand(os.Args[2:]))
+		fmt.Fprintln(os.Stderr, "fernsicht url was removed in 0.2; use: fernsicht ls")
+		os.Exit(2)
 	case "doctor":
 		os.Exit(doctorCommand(os.Args[2:]))
 	case "magic":
@@ -76,7 +79,7 @@ func main() {
 // input. Tiny Levenshtein-style scorer — no external deps.
 func suggestCommand(typed string) string {
 	candidates := []string{
-		"run", "demo", "url", "doctor", "magic",
+		"run", "stop", "demo", "doctor", "magic",
 		"completion", "update", "version", "help",
 	}
 	best := ""
@@ -118,16 +121,17 @@ func printVersion(w io.Writer) {
 
 // printHelp renders the top-level help. Layout matches CLI plan §4.5.
 func printHelp(w io.Writer) {
-	fmt.Fprint(w, `fernsicht — watch any command's progress from anywhere.
+	fmt.Fprint(w, `fernsicht — run commands as jobs you can check on later.
 
 USAGE
     fernsicht <command> [flags]
     fernsicht run -- <wrapped command> [args...]
 
 COMMANDS
-    run         Wrap a command; broadcast its progress to a viewer URL.
+    run         Run a command as a recorded job (-d: detach and return).
+    stop        Stop a running job.
     demo        Try a one-minute live progress demo.
-    url         Print the viewer URL of a currently-running session.
+    url         Removed in 0.2.
     doctor      Check that fernsicht can reach the signaling server.
     magic       Show the magic-prefix protocol reference.
     completion  Generate shell completion scripts.
@@ -141,8 +145,9 @@ EXAMPLES
     # Wrap a Python script:
     fernsicht run -- python train.py
 
-    # Get the URL of a running session (in another terminal):
-    fernsicht url
+    # Start a job in the background, then stop it:
+    fernsicht run -d --name train -- python train.py
+    fernsicht stop train
 
     # Check that fernsicht is working:
     fernsicht doctor
@@ -154,8 +159,8 @@ LEARN MORE
     fernsicht <subcommand> --help   per-subcommand reference
     https://github.com/MuteJester/Fernsicht
 
-    Privacy: no telemetry, no accounts. Progress flows peer-to-peer
-    via WebRTC after a brief handshake; the data stays between you
-    and your viewers.
+    Privacy: no telemetry, no accounts, no server. Jobs are recorded
+    as plain files on this machine; nothing leaves it unless you
+    pass --webhook.
 `)
 }

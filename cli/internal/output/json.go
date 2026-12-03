@@ -3,8 +3,8 @@
 // JSON-lines mode prints one JSON object per line on stdout, suitable
 // for embedding in shell pipelines / CI logs:
 //
-//   {"event":"session_open","viewer_url":"...","room_id":"...","ts":"..."}
-//   {"event":"session_close","exit_code":0,"duration_sec":182,...}
+//	{"event":"job_start","id":3,"name":"","dir":"...","ts":"..."}
+//	{"event":"job_end","id":3,"state":"succeeded","exit_code":0,"duration_sec":182,"ts":"..."}
 //
 // Wrapped command's stdio is NOT included in the JSON stream — it
 // continues to flow through the standard pump (forwarded to the
@@ -41,8 +41,8 @@ func ParseMode(s string) (Mode, error) {
 }
 
 // Emitter writes structured events to w. Methods are safe for
-// concurrent use (the wrapped command's exit + the bridge's async
-// events can race; we serialize via mu).
+// concurrent use (ticks arrive from the stream pumps; we serialize
+// via mu).
 type Emitter struct {
 	mu sync.Mutex
 	w  io.Writer
@@ -55,29 +55,42 @@ func NewEmitter(w io.Writer) *Emitter {
 	return &Emitter{w: w}
 }
 
-// SessionOpen records the session-startup event.
-func (e *Emitter) SessionOpen(roomID, viewerURL string) {
+// JobStart records that job id started recording into dir.
+func (e *Emitter) JobStart(id int, name, dir string) {
 	e.emit(map[string]any{
-		"event":      "session_open",
-		"room_id":    roomID,
-		"viewer_url": viewerURL,
-		"ts":         time.Now().UTC().Format(time.RFC3339),
+		"event": "job_start",
+		"id":    id,
+		"name":  name,
+		"dir":   dir,
+		"ts":    time.Now().UTC().Format(time.RFC3339),
 	})
 }
 
-// SessionClose records the session-end event.
-func (e *Emitter) SessionClose(exitCode int, durationSec float64, viewerCountMax int) {
+// JobEnd records the job's final state and exit code.
+func (e *Emitter) JobEnd(id int, state string, exitCode int, durationSec float64) {
 	e.emit(map[string]any{
-		"event":            "session_close",
-		"exit_code":        exitCode,
-		"duration_sec":     durationSec,
-		"viewer_count_max": viewerCountMax,
-		"ts":               time.Now().UTC().Format(time.RFC3339),
+		"event":        "job_end",
+		"id":           id,
+		"state":        state,
+		"exit_code":    exitCode,
+		"duration_sec": durationSec,
+		"ts":           time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
+// JobStarted is the one line `run -d --output json` prints once the
+// detached job is running.
+func (e *Emitter) JobStarted(id int, name, dir string) {
+	e.emit(map[string]any{
+		"event": "job_started",
+		"id":    id,
+		"name":  name,
+		"dir":   dir,
 	})
 }
 
 // Tick records a progress observation. Optional — most users only
-// want session_open/close, but JSON consumers building dashboards
+// want job_start/job_end, but JSON consumers building dashboards
 // may want the full stream.
 func (e *Emitter) Tick(taskID string, value float64, n, total int) {
 	e.emit(map[string]any{

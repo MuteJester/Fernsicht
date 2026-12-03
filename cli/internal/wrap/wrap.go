@@ -123,6 +123,10 @@ type Result struct {
 	// exit gracefully within the SIGTERM deadline.
 	Killed bool
 
+	// Signal is the number of the signal that terminated the command,
+	// or 0 if it exited normally.
+	Signal int
+
 	// Duration is the wall-clock time the wrapped command ran.
 	Duration time.Duration
 
@@ -225,6 +229,7 @@ func Run(ctx context.Context, opts Options) (result Result, err error) {
 	result.ExitCode = exitCodeFromCmd(cmd)
 	if cmd.ProcessState != nil {
 		if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			result.Signal = int(status.Signal())
 			result.Canceled = status.Signal() == syscall.SIGINT || status.Signal() == syscall.SIGTERM
 		}
 	}

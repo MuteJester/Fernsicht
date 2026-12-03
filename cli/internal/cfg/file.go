@@ -15,6 +15,16 @@ import (
 type File struct {
 	Run       RunSection       `toml:"run"`
 	Detection DetectionSection `toml:"detection"`
+	Jobs      JobsSection      `toml:"jobs"`
+}
+
+// JobsSection configures the local job store used by `run`.
+type JobsSection struct {
+	StateDir      string   `toml:"state_dir"`      // job store location
+	StallAfter    string   `toml:"stall_after"`    // stall window floor, e.g. "10m"
+	RetentionDays int      `toml:"retention_days"` // prune finished jobs older than this
+	LogCapMB      int      `toml:"log_cap_mb"`     // per-job output.log cap
+	ErrorPatterns []string `toml:"error_patterns"` // extra error-line regexes
 }
 
 // RunSection covers per-run defaults a user wants pre-set.
@@ -28,10 +38,10 @@ type RunSection struct {
 
 // DetectionSection covers parser tuning + custom Tier-3 patterns.
 type DetectionSection struct {
-	DisableBuiltin             bool             `toml:"disable_builtin"`
-	ConfidenceThresholdMatches int              `toml:"confidence_threshold_matches"`
-	ConfidenceWindowSec        int              `toml:"confidence_window_sec"`
-	Patterns                   []PatternEntry   `toml:"patterns"`
+	DisableBuiltin             bool           `toml:"disable_builtin"`
+	ConfidenceThresholdMatches int            `toml:"confidence_threshold_matches"`
+	ConfidenceWindowSec        int            `toml:"confidence_window_sec"`
+	Patterns                   []PatternEntry `toml:"patterns"`
 }
 
 // PatternEntry is one user-supplied custom regex.
@@ -66,10 +76,10 @@ var ErrConfigNotFound = errors.New("cfg: no config file found")
 
 // SearchAndLoad implements the CLI plan §5.3 search order:
 //
-//   1. Explicit --config / FERNSICHT_CONFIG (already resolved by caller
-//      and passed as `explicit`; empty means "no override")
-//   2. ./.fernsicht.toml, walking up to $HOME
-//   3. $XDG_CONFIG_HOME/fernsicht/config.toml (default ~/.config/...)
+//  1. Explicit --config / FERNSICHT_CONFIG (already resolved by caller
+//     and passed as `explicit`; empty means "no override")
+//  2. ./.fernsicht.toml, walking up to $HOME
+//  3. $XDG_CONFIG_HOME/fernsicht/config.toml (default ~/.config/...)
 //
 // Returns (config, sourcePath, nil) on success. (nil, "", nil) when
 // nothing's found — caller falls back to defaults silently.

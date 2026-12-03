@@ -165,3 +165,25 @@ default_label = "from-xdg"`), 0o644); err != nil {
 		t.Errorf("got %+v", f.Run)
 	}
 }
+
+func TestLoad_ParsesJobsSection(t *testing.T) {
+	path := writeTOML(t, t.TempDir(), `
+[jobs]
+state_dir = "/tmp/fs-state"
+stall_after = "20m"
+retention_days = 7
+log_cap_mb = 5
+error_patterns = ['^FATAL', 'oops']
+`)
+	f, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := f.Jobs
+	if j.StateDir != "/tmp/fs-state" || j.StallAfter != "20m" || j.RetentionDays != 7 || j.LogCapMB != 5 {
+		t.Errorf("jobs section: %+v", j)
+	}
+	if len(j.ErrorPatterns) != 2 || j.ErrorPatterns[0] != "^FATAL" {
+		t.Errorf("error_patterns: %q", j.ErrorPatterns)
+	}
+}

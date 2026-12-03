@@ -1,0 +1,309 @@
+// Integration tests for the local job supervisor: foreground `run`,
+// detached `run -d`, `stop`, lost supervisors, removed flags and the
+// job_end webhook. Job state is read straight from job.json in the
+// test's own FERNSICHT_STATE_DIR (ruling R5: `status` comes later).
+package integration
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/MuteJester/fernsicht/cli/internal/job"
+)
+
+// jobsDir returns a fresh state dir for one test and registers a
+// cleanup that kills every still-running supervisor and wrapped
+// command recorded in it — even when the test fails half-way. It is
+// registered after t.TempDir, so it runs before the dir is removed.
+func jobsDir(t *testing.T) string {
+	t.Helper()
+	fernsicht(t) // skips on windows
+	dir := t.TempDir()
+	t.Cleanup(func() { killJobs(t, dir) })
+	return dir
+}
+
+func killJobs(t *testing.T, dir string) {
+	st, err := job.Open(dir)
+	if err != nil {
+		return
+	}
+	recs, _ := st.List()
+	var pids []int
+	for _, rec := range recs {
+		if rec.State.Terminal() {
+			continue
+		}
+		if rec.PID > 0 {
+			killGroup(rec.PID) // the wrapped command and its group
+		}
+		if rec.SupervisorPID > 0 && rec.SupervisorPID != os.Getpid() {
+			killPID(rec.SupervisorPID)
+			pids = append(pids, rec.SupervisorPID)
+		}
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for _, pid := range pids {
+		for time.Now().Before(deadline) && pidExists(pid) {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+}
+
+// runIn runs the binary with FERNSICHT_STATE_DIR=dir.
+func runIn(t *testing.T, dir string, args ...string) (stdout, stderr string, exitCode int) {
+	t.Helper()
+	cmd := exec.Command(fernsicht(t), args...)
+	cmd.Env = append(os.Environ(), "FERNSICHT_STATE_DIR="+dir)
+	var so, se bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &so, &se
+	err := cmd.Run()
+	if err != nil {
+		ee, ok := err.(*exec.ExitError)
+		if !ok {
+			t.Fatalf("running binary: %v", err)
+		}
+		exitCode = ee.ExitCode()
+	}
+	return so.String(), se.String(), exitCode
+}
+
+func readJob(t *testing.T, dir string, id int) *job.Record {
+	t.Helper()
+	st, err := job.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := st.Read(id)
+	if err != nil {
+		t.Fatalf("read job %d: %v", id, err)
+	}
+	return rec
+}
+
+// waitJob polls job id until cond holds for its assessed record, or
+// fails the test after d.
+func waitJob(t *testing.T, dir string, id int, d time.Duration, what string, cond func(job.Record) bool) job.Record {
+	t.Helper()
+	st, err := job.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(d)
+	var last job.Record
+	for {
+		if rec, err := st.Read(id); err == nil {
+			last = job.Assess(*rec, time.Now(), job.LocalProbe())
+			if cond(last) {
+				return last
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("job %d: %s not reached within %s; last state %q", id, what, d, last.State)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestRunForegroundRecordsJob(t *testing.T) {
+	dir := jobsDir(t)
+	out, errOut, code := runIn(t, dir, "run", "--", "sh", "-c", "echo hi; exit 3")
+	if code != 3 {
+		t.Fatalf("exit %d, want 3 (stderr %q)", code, errOut)
+	}
+	if strings.TrimSpace(out) != "hi" {
+		t.Errorf("stdout %q, want %q", out, "hi")
+	}
+	if !strings.Contains(errOut, "[fernsicht] job 1 · status: fernsicht status 1") {
+		t.Errorf("stderr missing job banner: %q", errOut)
+	}
+	rec := readJob(t, dir, 1)
+	if rec.State != job.StateFailed || rec.Exit == nil || rec.Exit.Code != 3 {
+		t.Fatalf("job.json: state %q exit %+v, want failed/3", rec.State, rec.Exit)
+	}
+	if len(rec.Tail) == 0 || rec.Tail[len(rec.Tail)-1] != "hi" {
+		t.Errorf("tail %q, want last line hi", rec.Tail)
+	}
+	if rec.SupervisorPID <= 0 || rec.PID <= 0 {
+		t.Errorf("pids not recorded: supervisor %d pid %d", rec.SupervisorPID, rec.PID)
+	}
+	if rec.LogPath != filepath.Join(dir, "jobs", "1", "output.log") {
+		t.Errorf("log_path %q", rec.LogPath)
+	}
+}
+
+func TestRunForegroundQuietSuppressesBanner(t *testing.T) {
+	dir := jobsDir(t)
+	_, errOut, code := runIn(t, dir, "run", "--quiet", "--", "true")
+	if code != 0 || strings.Contains(errOut, "[fernsicht] job") {
+		t.Fatalf("exit %d stderr %q", code, errOut)
+	}
+}
+
+func TestRunDetachReturnsImmediately(t *testing.T) {
+	dir := jobsDir(t)
+	start := time.Now()
+	out, errOut, code := runIn(t, dir, "run", "-d", "--name", "sleeper", "--", "sleep", "30")
+	took := time.Since(start)
+	if code != 0 {
+		t.Fatalf("exit %d (stdout %q stderr %q)", code, out, errOut)
+	}
+	if took > 3*time.Second {
+		t.Errorf("run -d took %s, want < 3s", took)
+	}
+	for _, want := range []string{`job 1 started · "sleeper"`, "fernsicht status 1", "fernsicht wait 1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout missing %q: %q", want, out)
+		}
+	}
+	rec := readJob(t, dir, 1)
+	if rec.State != job.StateRunning || rec.Name != "sleeper" || rec.SupervisorPID <= 0 {
+		t.Errorf("job.json: state %q name %q supervisor %d", rec.State, rec.Name, rec.SupervisorPID)
+	}
+	if _, errOut, code := runIn(t, dir, "stop", "sleeper"); code != 0 {
+		t.Errorf("stop sleeper: exit %d stderr %q", code, errOut)
+	}
+}
+
+func TestRunDetachJSON(t *testing.T) {
+	dir := jobsDir(t)
+	out, errOut, code := runIn(t, dir, "run", "-d", "--output", "json", "--name", "j", "--", "sleep", "30")
+	if code != 0 {
+		t.Fatalf("exit %d stderr %q", code, errOut)
+	}
+	var ev struct {
+		Event string `json:"event"`
+		ID    int    `json:"id"`
+		Name  string `json:"name"`
+		Dir   string `json:"dir"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &ev); err != nil {
+		t.Fatalf("stdout is not one JSON line: %q (%v)", out, err)
+	}
+	if ev.Event != "job_started" || ev.ID != 1 || ev.Name != "j" || ev.Dir != filepath.Join(dir, "jobs", "1") {
+		t.Errorf("event %+v", ev)
+	}
+	runIn(t, dir, "stop", "1")
+}
+
+func TestRunDetachEndsInStartupWindow(t *testing.T) {
+	cases := []struct {
+		name string
+		cmd  []string
+		code int
+		want string
+	}{
+		{"false", []string{"false"}, 1, "FAILED (exit 1)"},
+		{"true", []string{"true"}, 0, "succeeded"},
+		{"nonexistent", []string{"/nonexistent/fernsicht-test-binary"}, 254, "FAILED (exit 254)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := jobsDir(t)
+			args := append([]string{"run", "-d", "--"}, tc.cmd...)
+			out, errOut, code := runIn(t, dir, args...)
+			if code != tc.code {
+				t.Fatalf("exit %d, want %d (stdout %q stderr %q)", code, tc.code, out, errOut)
+			}
+			if !strings.Contains(out, tc.want) {
+				t.Errorf("stdout missing %q: %q", tc.want, out)
+			}
+			if strings.Contains(out, "started") {
+				t.Errorf("claimed started for a job that already ended: %q", out)
+			}
+		})
+	}
+}
+
+func TestStopCancelsDetachedJob(t *testing.T) {
+	dir := jobsDir(t)
+	if _, errOut, code := runIn(t, dir, "run", "-d", "--", "sleep", "60"); code != 0 {
+		t.Fatalf("run -d: exit %d stderr %q", code, errOut)
+	}
+	start := time.Now()
+	out, errOut, code := runIn(t, dir, "stop", "1")
+	if code != 0 {
+		t.Fatalf("stop: exit %d (stdout %q stderr %q)", code, out, errOut)
+	}
+	if took := time.Since(start); took > 15*time.Second {
+		t.Errorf("stop took %s", took)
+	}
+	if !strings.Contains(out, "canceled") {
+		t.Errorf("digest missing canceled: %q", out)
+	}
+	if rec := readJob(t, dir, 1); rec.State != job.StateCanceled {
+		t.Errorf("job.json state %q, want canceled", rec.State)
+	}
+	// Stopping a finished job just prints its digest.
+	out, _, code = runIn(t, dir, "stop", "1")
+	if code != 0 || !strings.Contains(out, "canceled") {
+		t.Errorf("second stop: exit %d stdout %q", code, out)
+	}
+}
+
+func TestStopUnknownJob(t *testing.T) {
+	dir := jobsDir(t)
+	_, errOut, code := runIn(t, dir, "stop", "nosuch")
+	if code != 64 || !strings.Contains(errOut, `[fernsicht] error: no job "nosuch"`) {
+		t.Errorf("exit %d stderr %q", code, errOut)
+	}
+}
+
+func TestRemovedFlagWarns(t *testing.T) {
+	_, errOut, code := runIn(t, jobsDir(t), "run", "--share", "--", "true")
+	if code != 0 {
+		t.Fatalf("exit %d stderr %q", code, errOut)
+	}
+	want := "[fernsicht] warn: --share was removed in 0.2 (Fernsicht no longer uses a server); ignoring."
+	if !strings.Contains(errOut, want) {
+		t.Errorf("stderr missing %q: %q", want, errOut)
+	}
+}
+
+func TestWebhookJobEndPayload(t *testing.T) {
+	var mu sync.Mutex
+	var bodies [][]byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, b)
+		mu.Unlock()
+	}))
+	defer srv.Close()
+
+	if _, errOut, code := runIn(t, jobsDir(t), "run", "--webhook", srv.URL, "--", "true"); code != 0 {
+		t.Fatalf("exit %d stderr %q", code, errOut)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 1 {
+		t.Fatalf("got %d webhook POSTs, want 1", len(bodies))
+	}
+	var p struct {
+		Event string     `json:"event"`
+		Job   job.Record `json:"job"`
+	}
+	if err := json.Unmarshal(bodies[0], &p); err != nil {
+		t.Fatalf("payload %q: %v", bodies[0], err)
+	}
+	if p.Event != "job_end" || p.Job.State != job.StateSucceeded || p.Job.ID != 1 {
+		t.Errorf("payload event %q state %q id %d", p.Event, p.Job.State, p.Job.ID)
+	}
+}
+
+func TestURLRemoved(t *testing.T) {
+	_, errOut, code := run(t, "url")
+	if code != 2 || !strings.Contains(errOut, "fernsicht url was removed in 0.2; use: fernsicht ls") {
+		t.Errorf("exit %d stderr %q", code, errOut)
+	}
+}

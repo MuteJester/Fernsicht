@@ -4,13 +4,11 @@
 // These tests are excluded from unit runs (`go test ./internal/...`)
 // because they build a binary, which is slow. Run them explicitly:
 //
-//   go test ./test/integration/...
+//	go test ./test/integration/...
 package integration
 
 import (
 	"bytes"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,15 +23,13 @@ var (
 	binBuildErr error
 	binOnce     sync.Once
 	binTmpDir   string
-
-	sharedFake *sharedFakeServer
 )
 
-// TestMain owns the lifecycle of the built binary's tempdir + the
-// process-wide fake signaling server. Setting FERNSICHT_SERVER_URL
-// in os.Environ() means every test that doesn't override it gets a
-// fast-responding fake instead of trying production (which would
-// time out at 30s per test).
+// TestMain owns the lifecycle of the built binary's tempdir and a
+// process-wide job state directory. Setting FERNSICHT_STATE_DIR keeps
+// every `fernsicht run` in the tests from recording jobs under the
+// user's real ~/.local/state/fernsicht. Tests that assert on job IDs
+// use their own state dir (see jobsDir).
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "fernsicht-cli-itest-")
 	if err != nil {
@@ -41,12 +37,10 @@ func TestMain(m *testing.M) {
 	}
 	binTmpDir = dir
 
-	sharedFake = startSharedFake()
-	_ = os.Setenv("FERNSICHT_SERVER_URL", sharedFake.URL())
+	_ = os.Setenv("FERNSICHT_STATE_DIR", filepath.Join(dir, "state"))
 
 	code := m.Run()
 
-	sharedFake.Close()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
@@ -131,23 +125,6 @@ func TestIntegration_MirrorsArbitraryExit(t *testing.T) {
 	_, _, code := run(t, "run", "--", "sh", "-c", "exit 73")
 	if code != 73 {
 		t.Errorf("expected exit 73; got %d", code)
-	}
-}
-
-func TestIntegration_SignalingUnavailable(t *testing.T) {
-	signal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-	}))
-	defer signal.Close()
-
-	out, stderr, code := run(t, "run", "--server-url", signal.URL, "--", "sh", "-c", "echo ran; exit 7")
-	if code != 7 || strings.TrimSpace(out) != "ran" || !strings.Contains(stderr, "without monitoring") {
-		t.Fatalf("default run: stdout=%q stderr=%q exit=%d", out, stderr, code)
-	}
-
-	out, stderr, code = run(t, "run", "--strict", "--server-url", signal.URL, "--", "sh", "-c", "echo ran; exit 7")
-	if code != 255 || out != "" || !strings.Contains(stderr, "bridge open failed") {
-		t.Fatalf("strict run: stdout=%q stderr=%q exit=%d", out, stderr, code)
 	}
 }
 

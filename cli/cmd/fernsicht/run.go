@@ -2,282 +2,79 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
-	"github.com/MuteJester/fernsicht/bridge/pkg/embed"
 	"github.com/MuteJester/fernsicht/cli/internal/cfg"
-	"github.com/MuteJester/fernsicht/cli/internal/clipboard"
+	"github.com/MuteJester/fernsicht/cli/internal/job"
 	"github.com/MuteJester/fernsicht/cli/internal/output"
 	"github.com/MuteJester/fernsicht/cli/internal/parse"
-	"github.com/MuteJester/fernsicht/cli/internal/termui"
-	"github.com/MuteJester/fernsicht/cli/internal/urlfile"
-	"github.com/MuteJester/fernsicht/cli/internal/webhook"
+	"github.com/MuteJester/fernsicht/cli/internal/supervisor"
 	"github.com/MuteJester/fernsicht/cli/internal/wrap"
-	"golang.org/x/term"
 )
 
-// runCommand handles `fernsicht run [flags] -- <command> [args...]`.
-//
-// Phase 4 expands Phase 3 with: .fernsicht.toml config, custom regex
-// patterns, JSON-lines output mode, webhook POST on exit, clipboard
-// integration, SIGUSR1 re-print, and --strict bridge-failure mode.
-func runCommand(args []string) int {
-	flagArgs, cmdArgs, ok := splitAtSeparator(args)
-	if !ok {
-		printRunMissingSeparator(args, os.Stderr)
-		return 2
-	}
-	if len(cmdArgs) == 0 {
-		fmt.Fprintln(os.Stderr,
-			"[fernsicht] error: no command after `--`. Usage: fernsicht run [flags] -- <command> [args...]")
-		return 2
-	}
+const (
+	detachStartupWait = 5 * time.Second
+	detachPollEvery   = 100 * time.Millisecond
+	// detachMinWindow: a command that ends this soon after `run -d`
+	// is reported with its final digest rather than as "started".
+	detachMinWindow = 500 * time.Millisecond
+)
 
-	flags, ferr := parseRunFlags(flagArgs)
-	if ferr != nil {
-		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", ferr)
-		fmt.Fprintln(os.Stderr,
-			"Run `fernsicht run --help` for the supported flags.")
-		return 2
-	}
-
-	// Resolve --output mode early so error paths can use the JSON
-	// emitter consistently.
-	outMode, err := output.ParseMode(flags.outputMode)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
-		return 2
-	}
-
-	// Load .fernsicht.toml (if any). Soft fail: missing config is
-	// fine; only PARSE errors abort.
-	configFile, _, err := cfg.SearchAndLoad(flags.config)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "[fernsicht] error: config load: %v\n", err)
-		return 2
-	}
-	mergeConfigDefaults(&flags, configFile)
-
-	// Compile custom patterns from --pattern + config. Surface invalid
-	// regexes at startup so the user sees the typo immediately.
-	customParsers, err := compileCustomPatterns(flags.patterns, configFile)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
-		return 2
-	}
-
-	// Resolve config: flag > env > .fernsicht.toml > default.
-	serverURL := flags.serverURL
-	if serverURL == "" {
-		serverURL = os.Getenv("FERNSICHT_SERVER_URL")
-	}
-	if serverURL == "" {
-		serverURL = "https://signal.fernsicht.space"
-	}
-	joinSecret := flags.joinSecret
-	if joinSecret == "" {
-		joinSecret = os.Getenv("FERNSICHT_JOIN_SECRET")
-	}
-
-	stderrIsTTY := term.IsTerminal(int(os.Stderr.Fd()))
-	jsonEmitter := output.NewEmitter(nil)
-	if outMode == output.ModeJSON {
-		jsonEmitter = output.NewEmitter(os.Stdout)
-	}
-
-	// --- Open session ---
-	failOpen := !flags.strict || flags.noFailOnBridge
-	openTimeout := 35 * time.Second
-	if failOpen {
-		openTimeout = 3 * time.Second
-	}
-	openCtx, openCancel := context.WithTimeout(context.Background(), openTimeout)
-
-	startedAt := time.Now()
-	sess, err := embed.Open(openCtx, embed.Config{
-		ServerURL:  serverURL,
-		JoinSecret: joinSecret,
-		MaxViewers: flags.maxViewers,
-		Label:      flags.label,
-		SDKID:      "cli",
-		SDKVersion: version,
-	})
-	openCancel()
-	if err != nil {
-		if failOpen {
-			fmt.Fprintf(os.Stderr,
-				"[fernsicht] warn: bridge open failed (%v); running wrapped command without monitoring.\n", err)
-			return runWithoutBridge(flags, cmdArgs, customParsers)
-		}
-		fmt.Fprintf(os.Stderr, "[fernsicht] error: bridge open failed: %v\n", err)
-		return 255
-	}
-	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = sess.Close(ctx)
-	}()
-
-	// --- URL banner / QR / first-run tip / URL file / clipboard ---
-	urlPath := flags.urlFile
-	if urlPath == "" {
-		urlPath = urlfile.Default(os.Getpid())
-	}
-	if err := urlfile.Write(urlPath, sess.ViewerURL()); err != nil {
-		if !flags.quiet {
-			fmt.Fprintf(os.Stderr,
-				"[fernsicht] warn: could not write URL file: %v\n", err)
-		}
-	}
-	defer func() { _ = urlfile.Remove(urlPath) }()
-
-	if flags.copyURL {
-		copyURLToClipboard(sess.ViewerURL(), flags.quiet)
-	}
-
-	printSessionBanner(flags, sess.ViewerURL(), stderrIsTTY)
-	jsonEmitter.SessionOpen(sess.RoomID(), sess.ViewerURL())
-
-	// --- Bridge failure detection (for --strict) ---
-	var bridgeFailedFlag atomic.Int32
-	sess.SetEventHook(func(name string, raw json.RawMessage) {
-		if name == "closed" && flags.strict {
-			var p struct {
-				Reason string `json:"reason"`
-			}
-			_ = json.Unmarshal(raw, &p)
-			if p.Reason == "fatal_error" || p.Reason == "stdin_eof" {
-				if bridgeFailedFlag.CompareAndSwap(0, 1) {
-					fmt.Fprintf(os.Stderr,
-						"[fernsicht] warn: bridge died mid-run (--strict on); terminating wrapped command.\n")
-					// Self-signal SIGTERM → wrap forwards to wrapped
-					// cmd's process group → wrap.Run returns. Uses
-					// os.Process.Signal for cross-platform support.
-					if proc, err := os.FindProcess(os.Getpid()); err == nil {
-						_ = proc.Signal(os.Interrupt)
-					}
-				}
-			}
-		}
-	})
-
-	// --- Track viewer-count peak for webhook payload ---
-	var viewerMaxMu sync.Mutex
-	viewerMax := 0
-	updateViewerMax := func() {
-		c := sess.ViewerCount()
-		viewerMaxMu.Lock()
-		if c > viewerMax {
-			viewerMax = c
-		}
-		viewerMaxMu.Unlock()
-	}
-
-	// --- Wire wrap callbacks to embed ---
-	router := newTickRouter(sess, defaultLabel(flags.label, cmdArgs), flags.unit, jsonEmitter)
-	router.activeTaskID = "task-1"
-	_ = sess.StartTask(router.activeTaskID, router.defaultLabel)
-
-	wrapOpts := wrap.Options{
-		Command:     cmdArgs[0],
-		Args:        cmdArgs[1:],
-		NoPty:       flags.noPty,
-		NoUnbuffer:  flags.noUnbuffer,
-		Debug:       flags.debug,
-		NoDetect:    flags.noDetect,
-		NoMagic:     flags.noMagic,
-		StrictMagic: flags.strictMagic,
-		OnTick:      router.handleTick,
-		OnLifecycle: router.handleLifecycle,
-		OnSIGUSR1: func() {
-			if !flags.quiet && !flags.share {
-				fmt.Fprintln(os.Stderr) // visual separator
-				printSessionBanner(flags, sess.ViewerURL(), stderrIsTTY)
-			}
-			updateViewerMax()
-		},
-	}
-
-	// Plumb custom parsers in via the registry. wrap.Run reads them
-	// from a per-call construction in buildParserState — which we
-	// can't easily extend without a wrap-layer change. Workaround:
-	// have the router add them BEFORE the wrap goroutine starts
-	// using the registry. Cleanest path: extend Options.
-	wrapOpts.CustomParsers = customParsers
-
-	result, err := wrap.Run(context.Background(), wrapOpts)
-
-	// Send the result before waiting for an optional webhook.
-	exitCode := result.ExitCode
-	if err != nil && exitCode == 0 {
-		exitCode = 254
-	}
-	closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	_ = sess.CloseWithResult(closeCtx, exitCode, result.Canceled)
-	closeCancel()
-
-	// --- Exit + cleanup ---
-	durationSec := time.Since(startedAt).Seconds()
-	jsonEmitter.SessionClose(exitCode, durationSec, viewerMax)
-
-	// Webhook POST (best-effort; doesn't block exit code).
-	if flags.webhook != "" {
-		fireWebhook(flags.webhook, sess, cmdArgs, result, startedAt, viewerMax)
-	}
-
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
-		return exitCode
-	}
-
-	// --strict: bridge failure overrides exit code (regardless of
-	// what the wrapped command returned).
-	if bridgeFailedFlag.Load() == 1 {
-		return 200
-	}
-	return result.ExitCode
+// removedRunFlags were parsed by 0.1 for the signaling server. They are
+// still accepted, with a warning, so old scripts keep working.
+var removedRunFlags = map[string]bool{
+	"server-url": true, "join-secret": true, "max-viewers": true,
+	"share": true, "qr": true, "no-qr": true, "copy-url": true,
+	"url-file": true, "no-fail-on-bridge": true,
 }
 
-// runFlags is the parsed flag bundle for `run`.
+// runCommand handles `fernsicht run [flags] -- <command> [args...]`:
+// it runs the command as a recorded job, in the foreground or (-d)
+// under a detached supervisor.
+func runCommand(args []string) int {
+	s, code, ok := prepareRun("run", args)
+	if !ok {
+		return code
+	}
+	if s.flags.detach {
+		return runDetached(s)
+	}
+	return runForeground(s)
+}
+
+// runFlags is the parsed flag bundle shared by `run` and `__supervise`.
 type runFlags struct {
-	// Phase 1
 	noPty       bool
 	noUnbuffer  bool
 	debug       bool
-
-	// Phase 2
 	noDetect    bool
 	noMagic     bool
 	strictMagic bool
+	label       string
+	quiet       bool
+	unit        string
+	patterns    stringSlice // repeated --pattern
+	strict      bool
+	outputMode  string
+	config      string
+	webhook     string
 
-	// Phase 3
-	serverURL      string
-	joinSecret     string
-	maxViewers     int
-	label          string
-	share          bool
-	quiet          bool
-	qrOn           bool
-	qrOff          bool
-	noFailOnBridge bool
+	detach        bool
+	name          string
+	stateDir      string
+	stallAfter    string
+	errorPatterns stringSlice // repeated --error-pattern
 
-	// Phase 4
-	unit       string
-	patterns   stringSlice // repeated --pattern
-	copyURL    bool
-	strict     bool
-	outputMode string
-	config     string
-	urlFile    string
-	webhook    string
+	jobID int // __supervise only
 }
 
 // stringSlice satisfies flag.Value so --pattern can repeat.
@@ -286,47 +83,151 @@ type stringSlice []string
 func (s *stringSlice) String() string     { return strings.Join(*s, "; ") }
 func (s *stringSlice) Set(v string) error { *s = append(*s, v); return nil }
 
-func parseRunFlags(args []string) (runFlags, error) {
-	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
-	var f runFlags
-
-	// Phase 1.
 	fs.BoolVar(&f.noPty, "no-pty", false, "Don't allocate a pty.")
 	fs.BoolVar(&f.noUnbuffer, "no-unbuffer", false, "Don't set PYTHONUNBUFFERED=1 etc.")
 	fs.BoolVar(&f.debug, "debug", false, "Verbose internal logging.")
-
-	// Phase 2.
 	fs.BoolVar(&f.noDetect, "no-detect", false, "Disable Tier-1 auto-detection.")
 	fs.BoolVar(&f.noMagic, "no-magic", false, "Don't intercept __fernsicht__ prefix lines.")
 	fs.BoolVar(&f.strictMagic, "strict-magic", false, "Exit 250 on invalid magic-prefix lines.")
-
-	// Phase 3.
-	fs.StringVar(&f.serverURL, "server-url", "", "Signaling server URL.")
-	fs.StringVar(&f.joinSecret, "join-secret", "", "Server auth (or $FERNSICHT_JOIN_SECRET).")
-	fs.IntVar(&f.maxViewers, "max-viewers", 8, "Cap on concurrent viewers.")
-	fs.StringVar(&f.label, "label", "", "Task label shown to viewers.")
-	fs.BoolVar(&f.share, "share", false, "Print only the URL on stdout; suppress chrome.")
-	fs.BoolVar(&f.quiet, "quiet", false, "Suppress fernsicht's own output (still prints URL).")
-	fs.BoolVar(&f.qrOn, "qr", false, "Force QR code rendering.")
-	fs.BoolVar(&f.qrOff, "no-qr", false, "Suppress QR code rendering.")
-	fs.BoolVar(&f.noFailOnBridge, "no-fail-on-bridge", false, "Run the command if monitoring cannot start (default without --strict).")
-
-	// Phase 4.
-	fs.StringVar(&f.unit, "unit", "", "Progress unit shown to viewers (default: it).")
-	fs.Var(&f.patterns, "pattern", "Custom regex pattern (repeatable). See `fernsicht magic` for syntax.")
-	fs.BoolVar(&f.copyURL, "copy-url", false, "Copy viewer URL to system clipboard.")
-	fs.BoolVar(&f.strict, "strict", false, "Require monitoring at startup and stop the command if monitoring fails during the run.")
+	fs.StringVar(&f.label, "label", "", "Job label (default: the command).")
+	fs.BoolVar(&f.quiet, "quiet", false, "Suppress fernsicht's own output.")
+	fs.StringVar(&f.unit, "unit", "", "Progress unit (default: it).")
+	fs.Var(&f.patterns, "pattern", "Custom progress regex (repeatable). See `fernsicht magic`.")
+	fs.BoolVar(&f.strict, "strict", false, "Exit 255 instead of running unrecorded when the job cannot be recorded.")
 	fs.StringVar(&f.outputMode, "output", "text", "Output mode: text|json.")
 	fs.StringVar(&f.config, "config", "", "Explicit .fernsicht.toml path.")
-	fs.StringVar(&f.urlFile, "url-file", "", "Override URL file path (default: $XDG_RUNTIME_DIR/fernsicht/<pid>.url).")
-	fs.StringVar(&f.webhook, "webhook", "", "POST JSON to URL on session end.")
+	fs.StringVar(&f.webhook, "webhook", "", "POST the final job record as JSON to URL when the job ends.")
 
-	if err := fs.Parse(args); err != nil {
-		return f, err
+	fs.BoolVar(&f.detach, "d", false, "Run detached; print the job ID and return.")
+	fs.BoolVar(&f.detach, "detach", false, "Run detached; print the job ID and return.")
+	fs.StringVar(&f.name, "name", "", "Job name, usable instead of the ID.")
+	fs.StringVar(&f.stateDir, "state-dir", "", "Job state directory.")
+	fs.StringVar(&f.stallAfter, "stall-after", "", "Stall window floor (default from config, else 10m).")
+	fs.Var(&f.errorPatterns, "error-pattern", "Extra error-line regex (repeatable).")
+
+	var ignored string
+	for name := range removedRunFlags {
+		switch name {
+		case "server-url", "join-secret", "max-viewers", "url-file":
+			fs.StringVar(&ignored, name, "", "Removed in 0.2; ignored.")
+		default:
+			fs.BoolVar(new(bool), name, false, "Removed in 0.2; ignored.")
+		}
 	}
-	return f, nil
+	return fs
+}
+
+// runSetup is everything `run` and `__supervise` resolve before
+// starting the command.
+type runSetup struct {
+	fs            *flag.FlagSet
+	flags         runFlags
+	cmdArgs       []string
+	outMode       output.Mode
+	config        *cfg.File
+	customParsers []parse.Parser
+	errorPatterns []*regexp.Regexp
+	stallAfter    time.Duration
+	logCap        int64
+	retention     time.Duration
+}
+
+// prepareRun parses flags and config. On failure it has already
+// printed the error and returns (nil, code, false).
+func prepareRun(name string, args []string) (*runSetup, int, bool) {
+	flagArgs, cmdArgs, ok := splitAtSeparator(args)
+	if !ok {
+		printRunMissingSeparator(args, os.Stderr)
+		return nil, 2, false
+	}
+	if len(cmdArgs) == 0 {
+		fmt.Fprintln(os.Stderr,
+			"[fernsicht] error: no command after `--`. Usage: fernsicht run [flags] -- <command> [args...]")
+		return nil, 2, false
+	}
+
+	s := &runSetup{cmdArgs: cmdArgs}
+	s.fs = newRunFlagSet(name, &s.flags)
+	if name == "__supervise" {
+		s.fs.IntVar(&s.flags.jobID, "job", 0, "Job ID to supervise.")
+	}
+	if err := s.fs.Parse(flagArgs); err != nil {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
+		fmt.Fprintln(os.Stderr, "Run `fernsicht run --help` for the supported flags.")
+		return nil, 2, false
+	}
+	if s.fs.NArg() > 0 {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: unexpected argument %q before `--`\n", s.fs.Arg(0))
+		return nil, 2, false
+	}
+	s.fs.Visit(func(fl *flag.Flag) {
+		if removedRunFlags[fl.Name] {
+			fmt.Fprintf(os.Stderr,
+				"[fernsicht] warn: --%s was removed in 0.2 (Fernsicht no longer uses a server); ignoring.\n", fl.Name)
+		}
+	})
+
+	fail := func(format string, a ...any) (*runSetup, int, bool) {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: "+format+"\n", a...)
+		return nil, 2, false
+	}
+
+	var err error
+	if s.outMode, err = output.ParseMode(s.flags.outputMode); err != nil {
+		return fail("%v", err)
+	}
+	if s.flags.name != "" {
+		if err := job.ValidateName(s.flags.name); err != nil {
+			return fail("%v", err)
+		}
+	}
+
+	// Load .fernsicht.toml (if any). Missing config is fine; only
+	// PARSE errors (or a missing explicit --config) abort.
+	if s.config, err = loadConfig(s.flags.config); err != nil {
+		return fail("config load: %v", err)
+	}
+	mergeConfigDefaults(&s.flags, s.config)
+
+	if s.customParsers, err = compileCustomPatterns(s.flags.patterns, s.config); err != nil {
+		return fail("%v", err)
+	}
+
+	pats := append([]string(nil), s.flags.errorPatterns...)
+	if s.config != nil {
+		pats = append(pats, s.config.Jobs.ErrorPatterns...)
+	}
+	for _, p := range pats {
+		re, err := regexp.Compile(p)
+		if err != nil {
+			return fail("invalid error pattern %q: %v", p, err)
+		}
+		s.errorPatterns = append(s.errorPatterns, re)
+	}
+
+	stall := s.flags.stallAfter
+	if stall == "" && s.config != nil {
+		stall = s.config.Jobs.StallAfter
+	}
+	s.stallAfter = defaultStallAfter
+	if stall != "" {
+		d, err := time.ParseDuration(stall)
+		if err != nil || d <= 0 {
+			return fail("invalid stall-after %q (want a positive duration like 10m)", stall)
+		}
+		s.stallAfter = d
+	}
+
+	s.logCap = job.DefaultLogCap
+	if s.config != nil && s.config.Jobs.LogCapMB > 0 {
+		s.logCap = int64(s.config.Jobs.LogCapMB) << 20
+	}
+	s.retention = retention(s.config)
+	return s, 0, true
 }
 
 // mergeConfigDefaults overlays config-file defaults onto unset flag
@@ -341,12 +242,207 @@ func mergeConfigDefaults(f *runFlags, c *cfg.File) {
 	if !f.strict {
 		f.strict = c.Run.Strict
 	}
-	switch c.Run.QR {
-	case "always":
-		f.qrOn = true
-	case "never":
-		f.qrOff = true
+}
+
+// wrapOptions builds the wrap options for the command (terminal stdio).
+func (s *runSetup) wrapOptions() wrap.Options {
+	return wrap.Options{
+		Command:       s.cmdArgs[0],
+		Args:          s.cmdArgs[1:],
+		NoPty:         s.flags.noPty,
+		NoUnbuffer:    s.flags.noUnbuffer,
+		Debug:         s.flags.debug,
+		NoDetect:      s.flags.noDetect,
+		NoMagic:       s.flags.noMagic,
+		StrictMagic:   s.flags.strictMagic,
+		CustomParsers: s.customParsers,
 	}
+}
+
+// newRecord is the initial (starting) record of a job.
+func (s *runSetup) newRecord(supervisorPID int) *job.Record {
+	cwd, _ := os.Getwd()
+	now := time.Now()
+	return &job.Record{
+		Name:           s.flags.name,
+		Label:          defaultLabel(s.flags.label, s.cmdArgs),
+		Command:        append([]string(nil), s.cmdArgs...),
+		Cwd:            cwd,
+		Host:           localHost(),
+		SupervisorPID:  supervisorPID,
+		State:          job.StateStarting,
+		StallWindowSec: s.stallAfter.Seconds(),
+		StartedAt:      now,
+		HeartbeatAt:    now,
+	}
+}
+
+// supervisorOptions builds the supervisor options for rec.
+func (s *runSetup) supervisorOptions(st *job.Store, rec *job.Record, w wrap.Options) supervisor.Options {
+	return supervisor.Options{
+		Store:         st,
+		Record:        rec,
+		Wrap:          w,
+		StallAfter:    s.stallAfter,
+		ErrorPatterns: s.errorPatterns,
+		LogCap:        s.logCap,
+		ErrLog:        os.Stderr,
+		Webhook:       s.flags.webhook,
+	}
+}
+
+// runForeground supervises the command in this process, with the
+// terminal as its stdio.
+func runForeground(s *runSetup) int {
+	emitter := output.NewEmitter(nil)
+	if s.outMode == output.ModeJSON {
+		emitter = output.NewEmitter(os.Stdout)
+	}
+	w := s.wrapOptions()
+	if s.outMode == output.ModeJSON {
+		w.OnTick = func(t parse.Tick) { emitter.Tick(t.TaskID, t.Value, t.N, t.Total) }
+	}
+
+	st, err := openStore(s.flags.stateDir, s.config)
+	var rec *job.Record
+	if err == nil {
+		_, _ = st.Prune(s.retention, time.Now())
+		rec = s.newRecord(os.Getpid())
+		err = st.Create(rec)
+	}
+	if err != nil {
+		return runUnrecorded(s, w, err)
+	}
+	if !s.flags.quiet {
+		fmt.Fprintf(os.Stderr, "[fernsicht] job %d · status: fernsicht status %d\n", rec.ID, rec.ID)
+	}
+	emitter.JobStart(rec.ID, rec.Name, st.JobDir(rec.ID))
+
+	final, res, err := supervisor.Run(context.Background(), s.supervisorOptions(st, rec, w))
+	if errors.Is(err, supervisor.ErrRecorder) {
+		return runUnrecorded(s, w, err)
+	}
+	code := mirrorExit(res, err)
+	emitter.JobEnd(final.ID, string(final.State), code, final.ElapsedSec)
+	return code
+}
+
+// runUnrecorded handles a job store that cannot be used: with --strict
+// it exits 255, otherwise the command runs anyway (fail-open).
+func runUnrecorded(s *runSetup, w wrap.Options, cause error) int {
+	if s.flags.strict {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: job recording unavailable: %v\n", cause)
+		return 255
+	}
+	fmt.Fprintf(os.Stderr,
+		"[fernsicht] warn: job recording unavailable (%v); running the command unrecorded.\n", cause)
+	res, err := wrap.Run(context.Background(), w)
+	return mirrorExit(res, err)
+}
+
+// mirrorExit is run's exit code: the command's own (128+N for signal
+// N), 250 for strict-magic, 254 when it could not be spawned.
+func mirrorExit(res wrap.Result, err error) int {
+	code := res.ExitCode
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
+		if code == 0 {
+			code = 254
+		}
+	}
+	return code
+}
+
+// runDetached creates the job, starts a detached supervisor for it and
+// reports once the command is running (or has already ended).
+func runDetached(s *runSetup) int {
+	st, err := openStore(s.flags.stateDir, s.config)
+	var rec *job.Record
+	if err == nil {
+		_, _ = st.Prune(s.retention, time.Now())
+		rec = s.newRecord(0)
+		err = st.Create(rec)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: job recording unavailable: %v\n", err)
+		return 255
+	}
+
+	exe, err := os.Executable()
+	if err == nil {
+		logPath := filepath.Join(st.JobDir(rec.ID), "supervisor.log")
+		_, err = supervisor.SpawnDetached(exe, superviseArgs(s, rec.ID, st.Dir), logPath)
+	}
+	if err != nil {
+		now := time.Now()
+		rec.State, rec.EndedAt = job.StateFailed, &now
+		rec.Exit = &job.Exit{Code: 254}
+		rec.Error = "could not start supervisor: " + err.Error()
+		_ = st.Write(rec)
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: could not start supervisor: %v\n", err)
+		return 254
+	}
+
+	spawned := time.Now()
+	for {
+		cur, err := st.Read(rec.ID)
+		if err == nil {
+			a := assessNow(*cur)
+			if a.State.Terminal() {
+				printDigest(os.Stdout, a)
+				_ = st.MarkSeen(a.ID)
+				return terminalExitCode(a)
+			}
+			if a.State == job.StateRunning && time.Since(spawned) >= detachMinWindow {
+				printStarted(s, a, st)
+				return 0
+			}
+		}
+		if time.Since(spawned) >= detachStartupWait {
+			shown := *rec
+			if err == nil {
+				shown = *cur
+			}
+			printStarted(s, shown, st)
+			fmt.Fprintln(os.Stderr, "[fernsicht] warn: supervisor has not reported yet")
+			return 0
+		}
+		time.Sleep(detachPollEvery)
+	}
+}
+
+// superviseArgs is the hidden __supervise command line: the original
+// run flags minus -d/--detach (and the removed, ignored ones), with the
+// job ID and resolved state dir.
+func superviseArgs(s *runSetup, id int, stateDir string) []string {
+	args := []string{"__supervise", "--job", strconv.Itoa(id), "--state-dir", stateDir}
+	s.fs.Visit(func(fl *flag.Flag) {
+		switch {
+		case fl.Name == "d" || fl.Name == "detach" || fl.Name == "state-dir" || removedRunFlags[fl.Name]:
+		case fl.Name == "pattern":
+			for _, p := range s.flags.patterns {
+				args = append(args, "--pattern="+p)
+			}
+		case fl.Name == "error-pattern":
+			for _, p := range s.flags.errorPatterns {
+				args = append(args, "--error-pattern="+p)
+			}
+		default:
+			args = append(args, "--"+fl.Name+"="+fl.Value.String())
+		}
+	})
+	args = append(args, "--")
+	return append(args, s.cmdArgs...)
+}
+
+func printStarted(s *runSetup, rec job.Record, st *job.Store) {
+	if s.outMode == output.ModeJSON {
+		output.NewEmitter(os.Stdout).JobStarted(rec.ID, rec.Name, st.JobDir(rec.ID))
+		return
+	}
+	fmt.Printf("job %d started · %q\n", rec.ID, rec.DisplayName())
+	fmt.Printf("  status: fernsicht status %d\n", rec.ID)
+	fmt.Printf("  wait:   fernsicht wait %d\n", rec.ID)
 }
 
 // compileCustomPatterns folds --pattern flag values + config-file
@@ -389,7 +485,7 @@ func compileCustomPatterns(flagPatterns []string, configFile *cfg.File) ([]parse
 	return out, nil
 }
 
-// defaultLabel computes the task label when the user didn't pass one.
+// defaultLabel computes the job label when the user didn't pass one.
 func defaultLabel(explicit string, cmdArgs []string) string {
 	if explicit != "" {
 		return explicit
@@ -399,182 +495,6 @@ func defaultLabel(explicit string, cmdArgs []string) string {
 		return full[:57] + "..."
 	}
 	return full
-}
-
-// printSessionBanner emits the URL banner, QR, and (on first run)
-// the onboarding tips. --share / --quiet suppress the chrome.
-func printSessionBanner(f runFlags, url string, stderrTTY bool) {
-	if f.share {
-		fmt.Println(url)
-		return
-	}
-	bannerW := os.Stderr
-	if !f.quiet {
-		termui.PrintViewerURLBanner(bannerW, url)
-	}
-	if !f.quiet && termui.QREnabled(f.qrOn, f.qrOff, stderrTTY) {
-		_ = termui.QR(bannerW, url)
-	}
-	if !f.quiet && cfg.IsFirstRun() {
-		fmt.Fprintln(bannerW)
-		termui.PrintFirstRunTips(bannerW)
-		_ = cfg.MarkFirstRunDone()
-	}
-}
-
-// copyURLToClipboard runs the platform clipboard tool. Failures are
-// non-fatal — print a warn line if not --quiet.
-func copyURLToClipboard(url string, quiet bool) {
-	if err := clipboard.Copy(url); err != nil {
-		if !quiet {
-			fmt.Fprintf(os.Stderr,
-				"[fernsicht] warn: --copy-url: %v\n", err)
-		}
-		return
-	}
-	if !quiet {
-		fmt.Fprintln(os.Stderr,
-			"[fernsicht] viewer URL copied to clipboard.")
-	}
-}
-
-// fireWebhook POSTs the session-end payload. Best-effort; failures
-// log a warn line but don't change the exit code.
-func fireWebhook(url string, sess *embed.Session, cmdArgs []string,
-	result wrap.Result, startedAt time.Time, viewerMax int) {
-	ctx, cancel := context.WithTimeout(context.Background(), webhook.DefaultTimeout)
-	defer cancel()
-	endedAt := time.Now()
-	payload := webhook.Payload{
-		Event: "session_end",
-		Session: webhook.SessionInfo{
-			RoomID:      sess.RoomID(),
-			ViewerURL:   sess.ViewerURL(),
-			StartedAt:   startedAt,
-			EndedAt:     endedAt,
-			DurationSec: endedAt.Sub(startedAt).Seconds(),
-			MaxViewers:  viewerMax,
-		},
-		Wrapped: webhook.WrappedInfo{
-			Command:  strings.Join(cmdArgs, " "),
-			ExitCode: result.ExitCode,
-		},
-	}
-	if err := webhook.New().Send(ctx, url, payload); err != nil {
-		fmt.Fprintf(os.Stderr,
-			"[fernsicht] warn: webhook POST failed: %v\n", err)
-	}
-}
-
-// runWithoutBridge handles startup failure in fail-open mode: wrap normally, no
-// session, no monitoring. Custom patterns are still parsed (they may
-// be useful for debug logging) but ticks go nowhere.
-func runWithoutBridge(f runFlags, cmdArgs []string, customParsers []parse.Parser) int {
-	wrapOpts := wrap.Options{
-		Command:       cmdArgs[0],
-		Args:          cmdArgs[1:],
-		NoPty:         f.noPty,
-		NoUnbuffer:    f.noUnbuffer,
-		Debug:         f.debug,
-		NoDetect:      true,
-		NoMagic:       f.noMagic,
-		StrictMagic:   f.strictMagic,
-		CustomParsers: customParsers,
-	}
-	result, err := wrap.Run(context.Background(), wrapOpts)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
-		if result.ExitCode == 0 {
-			return 254
-		}
-	}
-	return result.ExitCode
-}
-
-// --- tickRouter --------------------------------------------------------
-
-type tickRouter struct {
-	sess         *embed.Session
-	defaultLabel string
-	defaultUnit  string
-	emitter      *output.Emitter
-
-	mu           sync.Mutex
-	activeTaskID string
-}
-
-func newTickRouter(sess *embed.Session, defaultLabel, defaultUnit string,
-	emitter *output.Emitter) *tickRouter {
-	if defaultUnit == "" {
-		defaultUnit = "it"
-	}
-	return &tickRouter{
-		sess:         sess,
-		defaultLabel: defaultLabel,
-		defaultUnit:  defaultUnit,
-		emitter:      emitter,
-	}
-}
-
-func (r *tickRouter) handleTick(t parse.Tick) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	taskID := t.TaskID
-	if taskID == "" {
-		if r.activeTaskID == "" {
-			r.activeTaskID = "task-1"
-			_ = r.sess.StartTask(r.activeTaskID, r.defaultLabel)
-		}
-		taskID = r.activeTaskID
-	}
-	unit := t.Unit
-	if unit == "" {
-		unit = r.defaultUnit
-	}
-	_ = r.sess.Tick(embed.Tick{
-		TaskID: taskID,
-		Value:  t.Value,
-		N:      t.N,
-		Total:  t.Total,
-		Unit:   unit,
-	})
-	r.emitter.Tick(taskID, t.Value, t.N, t.Total)
-}
-
-func (r *tickRouter) handleLifecycle(mp parse.MagicLine) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	switch mp.Event {
-	case parse.MagicStart:
-		taskID := mp.TaskID
-		if taskID == "" {
-			taskID = mp.Label
-		}
-		if taskID == "" {
-			taskID = "task"
-		}
-		_ = r.sess.StartTask(taskID, mp.Label)
-		r.activeTaskID = taskID
-
-	case parse.MagicEnd:
-		taskID := mp.TaskID
-		if taskID == "" {
-			taskID = r.activeTaskID
-		}
-		if taskID != "" {
-			_ = r.sess.EndTask(taskID)
-			if taskID == r.activeTaskID {
-				r.activeTaskID = ""
-			}
-		}
-
-	case parse.MagicLabel, parse.MagicURL:
-		// MagicLabel: bridge has no per-task label-update wire frame.
-		// MagicURL: handled by SIGUSR1 path now. Phase 5+ may add
-		// programmatic re-print via this lifecycle event too.
-	}
 }
 
 // --- separator parsing helpers ---------------------------------------

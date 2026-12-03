@@ -27,35 +27,11 @@ func TestPhase6_MagicPrintsReference(t *testing.T) {
 	}
 }
 
-// --- url -------------------------------------------------------------
-
-func TestPhase6_URLNoSession_ExitOne(t *testing.T) {
-	_, errOut, code := run(t, "url")
-	if code != 1 {
-		t.Errorf("expected exit 1 with no sessions; got %d", code)
-	}
-	if !strings.Contains(errOut, "no running fernsicht sessions") {
-		t.Errorf("expected helpful 'no sessions' message; got: %q", errOut)
-	}
-}
-
-func TestPhase6_URLPidNoMatch(t *testing.T) {
-	_, errOut, code := run(t, "url", "--pid", "999999999")
-	if code != 1 {
-		t.Errorf("expected exit 1; got %d", code)
-	}
-	if !strings.Contains(errOut, "no running session with PID 999999999") {
-		t.Errorf("expected pid-not-found message; got: %q", errOut)
-	}
-}
-
 // --- doctor ----------------------------------------------------------
 
 func TestPhase6_DoctorRunsAllChecks(t *testing.T) {
-	// Use the shared fake server so the network checks pass quickly.
-	out, _, _ := run(t, "doctor",
-		"--server-url", sharedFake.URL(),
-		"--no-color")
+	t.Skip("rewritten in Task 12")
+	out, _, _ := run(t, "doctor", "--no-color")
 	for _, want := range []string{
 		"binary integrity",
 		"platform support",

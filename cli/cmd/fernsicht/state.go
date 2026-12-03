@@ -1,0 +1,83 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/MuteJester/fernsicht/cli/internal/cfg"
+	"github.com/MuteJester/fernsicht/cli/internal/job"
+)
+
+// Job defaults (docs/job-format.md).
+const (
+	defaultStallAfter    = 10 * time.Minute
+	defaultRetentionDays = 30
+)
+
+// loadConfig loads .fernsicht.toml: the explicit path if given, else
+// the usual search. A missing config is not an error (nil, nil).
+func loadConfig(explicit string) (*cfg.File, error) {
+	f, _, err := cfg.SearchAndLoad(explicit)
+	return f, err
+}
+
+// openStore resolves the state directory (flag > FERNSICHT_STATE_DIR >
+// [jobs] state_dir > XDG default) and opens the job store there.
+func openStore(flagDir string, c *cfg.File) (*job.Store, error) {
+	var confDir string
+	if c != nil {
+		confDir = c.Jobs.StateDir
+	}
+	dir, err := job.ResolveStateDir(flagDir, confDir)
+	if err != nil {
+		return nil, err
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	return job.Open(dir)
+}
+
+// retention is how long finished jobs are kept.
+func retention(c *cfg.File) time.Duration {
+	days := defaultRetentionDays
+	if c != nil && c.Jobs.RetentionDays > 0 {
+		days = c.Jobs.RetentionDays
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
+
+// localHost is this machine's hostname ("" if unknown).
+func localHost() string {
+	h, _ := os.Hostname()
+	return h
+}
+
+// assessNow reads the live view of rec.
+func assessNow(rec job.Record) job.Record {
+	return job.Assess(rec, time.Now(), job.LocalProbe())
+}
+
+// printDigest writes the digest of an assessed record.
+func printDigest(w io.Writer, rec job.Record) {
+	fmt.Fprintln(w, job.Digest(rec, localHost(), time.Now()))
+}
+
+// terminalExitCode maps a finished job to the exit code `run -d`
+// returns when the job ended inside the startup window: succeeded 0,
+// spawn failure 254, other failure 1, canceled or lost 2.
+func terminalExitCode(rec job.Record) int {
+	switch rec.State {
+	case job.StateSucceeded:
+		return 0
+	case job.StateFailed:
+		if rec.Exit != nil && rec.Exit.Code == 254 {
+			return 254
+		}
+		return 1
+	}
+	return 2
+}
