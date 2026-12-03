@@ -9,7 +9,7 @@ Every recipe records a local job; nothing leaves your machine.
 | Use case | Recipe |
 |---|---|
 | Start a long job and check on it later | [Detach, wait and ls](#detach-wait-and-ls) |
-| Track a Python script | [Auto-detect tqdm](#auto-detect-tqdm-pip-mlx-most-python-tools) |
+| Track a Python script | [Auto-detect tqdm](#auto-detect-tqdm-and-common-counters) |
 | Track a snakemake pipeline | [Snakemake](#snakemake) |
 | Track a long pytest run | [pytest](#pytest) |
 | Track a Docker build | [Docker build](#docker-build) |
@@ -36,13 +36,14 @@ fernsicht stop train
 `sleep` loop, and `--until progress:0.5` or `--until match:'epoch 3'`
 returns at the moment you care about.
 
-## Auto-detect: tqdm, pip, MLX, most Python tools
+## Auto-detect: tqdm and common counters
 
-Tier-1 detection handles tqdm and tqdm-derivative formats out of
-the box, no flags needed.
+Tier-1 detection handles tqdm and tqdm-derivative bars, `[n/N]`,
+`N of M`, `Epoch n/N` / `step n/N` and bare percentages out of the
+box, no flags needed. (pip's download bars are not detected; use
+`--pattern` or the magic prefix for tools whose format isn't listed.)
 
 ```bash
-fernsicht run -- pip install pandas
 fernsicht run -d -- python train.py     # if train.py uses tqdm
 ```
 
@@ -170,8 +171,9 @@ fernsicht run -d \
 ```
 
 The webhook is POSTed once when the job ends, with the final job
-record (the same fields as `job.json`, see
-[job-format.md](../../docs/job-format.md)):
+record (the fields of `job.json`, see
+[job-format.md](../../docs/job-format.md), minus `tail` and `errors`:
+an alert never carries the command's output):
 
 ```json
 {

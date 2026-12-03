@@ -5,7 +5,7 @@
 <h1 align="center">Fernsicht</h1>
 
 <p align="center">
-  Watch your long-running jobs finish — from your phone, from a train, from anywhere. No signup, no code changes.
+  A local job supervisor for long-running commands, built for AI agents and humans. Start a job, check on it, get told when it ends or stalls. No server, no signup, no code changes.
 </p>
 
 <p align="center">
@@ -32,13 +32,14 @@
 
 ## Why Fernsicht
 
-You kicked off a 6-hour training run, a nightly ETL, or a long bioinformatics pipeline. You want to know whether it's still alive and how far along — without SSH'ing back in, without opening a wandb account, without instrumenting your code.
+You (or your coding agent) kicked off a 6-hour training run, a nightly ETL, or a long bioinformatics pipeline. You want to know whether it's still alive, how far along it is and whether it got stuck — without babysitting a terminal and without instrumenting your code.
 
-Fernsicht wraps a command you already run and streams its progress (elapsed, ETA, items/sec, count) to a web viewer you can open on any device.
+Fernsicht runs the command you already run as a local job and records its progress (%, ETA, rate), its output and how it ended.
 
-- **No signup, no account, no config.** A viewer URL is printed to your terminal — share it, bookmark it, open it on your phone.
-- **No code changes.** `fernsicht run -- your-command` auto-detects tqdm, pip, snakemake, and similar progress formats.
-- **Your data stays yours.** Progress streams directly between your sender and viewer — never through a middleman.
+- **Built for agents and humans.** `fernsicht run -d` starts a job in the background and returns; `fernsicht wait` blocks until it ends or stalls and exits with a stable code (0 succeeded, 1 failed, 3 stalled, ...); `fernsicht ls` lists every job.
+- **Stall detection.** A job whose progress stops advancing, or whose output goes quiet, is reported as stalled instead of silently eating your night.
+- **No code changes.** `fernsicht run -- your-command` auto-detects tqdm bars and `[n/N]`, `N/M`, `N of M`, `Epoch n/N` and percent progress lines.
+- **No server, no signup, no telemetry.** Job state is plain files on your machine; nothing leaves it unless you pass `--webhook`.
 
 ## Quick Start
 
@@ -75,7 +76,7 @@ fernsicht wait train                               # block until it ends; the ex
 
 `wait` exits 0 when the job succeeded, 1 when it failed, 2 when it was canceled or lost, 3 when it stalled and 4 when it timed out still running. `fernsicht status train` prints a short digest, and `fernsicht watch train` prints one line per milestone.
 
-Auto-detects tqdm / pip / snakemake-style output. For explicit progress from any program, emit lines prefixed with `__fernsicht__`.
+Auto-detects tqdm bars and `[n/N]`, `N/M`, `N of M` (e.g. snakemake), `Epoch n/N` and percent progress lines. For explicit progress from any program, emit lines prefixed with `__fernsicht__`.
 
 See [`cli/README.md`](cli/README.md) and [`cli/docs/`](cli/docs/) for flags, recipes, and troubleshooting.
 </details>
@@ -120,11 +121,11 @@ result <- blick(1:100, function(i) {
 ```
 </details>
 
-After starting your job, a shareable viewer URL is printed. Open it on any device to watch the run in real time.
+The Python and R SDKs still target the 0.1 viewer: after starting your loop they print a shareable viewer URL. The CLI no longer uses a viewer or a server.
 
-## Open it anywhere
+## The SDK viewer
 
-Phone on the bus, tablet on the couch, second monitor at the desk — the viewer is responsive and designed for glanceability. Bookmark a room URL and it keeps working for the life of the run.
+With the Python or R SDK, the viewer is responsive and designed for glanceability on a phone, tablet or second monitor. Bookmark a room URL and it keeps working for the life of the run.
 
 <p align="center">
   <img src="./.github/assets/screenshots/mobile-progress.png" alt="Fernsicht viewer on a phone showing live training progress" width="280" />
@@ -132,7 +133,7 @@ Phone on the bus, tablet on the couch, second monitor at the desk — the viewer
 
 ## Progress Data
 
-Each update the viewer receives includes:
+Each update the SDK viewer receives includes:
 
 | Field | Example | Description |
 |-------|---------|-------------|
@@ -145,7 +146,7 @@ Each update the viewer receives includes:
 
 ## Self-Hosting
 
-Fernsicht is AGPL-3.0 and fully self-hostable. Point any publisher at your own endpoint:
+Fernsicht is AGPL-3.0 and fully self-hostable. The CLI needs no server at all; point the Python or R SDK at your own signaling endpoint:
 
 ```bash
 export FERNSICHT_SERVER_URL="https://your-signal-domain"
@@ -154,8 +155,8 @@ export FERNSICHT_SERVER_URL="https://your-signal-domain"
 ## Repository Layout
 
 ```text
-cli/             Go CLI — `fernsicht run -- <command>` (no SDK, no code change)
-bridge/          Shared Go bridge used by the CLI and SDKs
+cli/             Go CLI — local job supervisor: `fernsicht run -d -- <command>`, `wait`, `ls`
+bridge/          Go bridge used by the SDKs
 frontend/        Viewer web app → app.fernsicht.space
 publishers/
   python/        Python SDK (pip install fernsicht)

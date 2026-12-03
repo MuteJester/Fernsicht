@@ -16,8 +16,9 @@ for an offline copy.
 
 ## Why use the magic prefix?
 
-Tier-1 auto-detection (regexes for tqdm, pip, fraction patterns,
-bare percent) handles the common cases without code changes. But:
+Tier-1 auto-detection (regexes for tqdm, fraction patterns such as
+`[n/N]` and `N of M`, `Epoch n/N`, bare percent) handles the common
+cases without code changes. But:
 
 - Your tool's progress format isn't recognized.
 - You need explicit task lifecycle (start / end with custom labels).

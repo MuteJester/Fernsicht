@@ -58,7 +58,8 @@ recorded either way, so `status` and `logs` work afterwards. With `-d`
 a detached supervisor runs the command and `run` returns once the job
 is running, printing its number. A command that ends inside the
 startup window (`true`, `false`, a missing binary) prints its final
-digest instead and exits 0, 1 or 254.
+digest instead (with `--output json`, one `job_end` line) and exits 0,
+1 or 254.
 
 ### Examples
 
@@ -67,8 +68,8 @@ digest instead and exits 0, 1 or 254.
 fernsicht run -d --name train -- python train.py
 fernsicht wait train
 
-# Foreground, auto-detecting tqdm/pip-style progress:
-fernsicht run -- pip install pandas
+# Foreground, auto-detecting tqdm-style progress:
+fernsicht run -- python train.py
 
 # Manual markers (any program / language):
 #     for i in {1..100}; do echo "__fernsicht__ progress $i/100"; sleep 1; done
@@ -90,7 +91,7 @@ fernsicht run --strict -- ./long_test.sh
 | `--state-dir DIR` | (see above) | Job state directory. |
 | `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. |
 | `--error-pattern REGEX` | (none) | Extra regex marking an output line as an error (repeatable). |
-| `--webhook URL` | (none) | POST the final job record as JSON to URL when the job ends. The only network call fernsicht makes. |
+| `--webhook URL` | (none) | POST `{"event":"job_end","job":{...}}` to URL when the job ends; see [below](#--output-json-and---webhook). The only network call fernsicht makes. |
 | `--unit STRING` | `it` | Progress unit, e.g. `epoch`, `batch`, `row`. |
 
 ### Detection flags
@@ -119,6 +120,30 @@ The 0.1 flags `--server-url`, `--join-secret`, `--max-viewers`,
 `--no-fail-on-bridge` are still accepted so old scripts keep working.
 They print a warning and do nothing.
 
+### `--output json` and `--webhook`
+
+With `--output json`, `run` prints one JSON object per line on stdout
+(the wrapped command's own output still goes to the terminal):
+
+- Foreground: `{"event":"job_start","id":3,"name":"","dir":"...","ts":"..."}`
+  when recording starts, `{"event":"tick",...}` per progress tick, and
+  `{"event":"job_end","id":3,"state":"succeeded","exit_code":0,"duration_sec":182,"ts":"..."}`
+  at the end.
+- With `-d`: exactly one line. `{"event":"job_started","id":3,"name":"","dir":"..."}`
+  once the job is running, or, when it ended inside the startup window,
+  `{"event":"job_end","id":3,"name":"","dir":"...","state":"failed","exit_code":1,"duration_sec":0.1}`.
+
+`--webhook URL` POSTs `{"event":"job_end","job":{...}}` once, when the
+job ends. `job` is the final job record (the fields of `job.json`, see
+[job-format.md](../../docs/job-format.md)) **without `tail` and
+`errors`**: an alert never carries the command's output. Use
+`fernsicht status N` or `logs N` on the machine to see it. The POST
+is not retried and times out after 5 seconds.
+
+0.1 used different shapes (`session_open` / `session_close` events and
+a `{"event":"session_end","session":{...},"wrapped":{...}}` webhook);
+see the [changelog](../../CHANGELOG.md).
+
 ### Exit codes
 
 | Code | Meaning |
@@ -131,7 +156,10 @@ They print a warning and do nothing.
 
 With `-d`, the exit code is about starting: 0 once the job is running
 (or ended successfully inside the startup window), 1 if it already
-failed, 2 if it was canceled or lost, 254 and 255 as above.
+failed, 2 if it was canceled or lost, 254 and 255 as above. 255 also
+covers a detached supervisor that could not record the job: it marks
+the job failed and does not run the command, rather than running it
+unseen.
 
 ## `fernsicht ls`
 
@@ -190,6 +218,15 @@ condition and `--all` when every job has. `--timeout` defaults to `9m`
 (under the usual 10-minute tool-call limit); on timeout the job keeps
 running and the exit code is 4. Ctrl-C returns 130 and leaves the job
 alone. `--json` prints `{"code":N,"jobs":[...]}`.
+
+When the default condition returns 3, the digest ends with a hint:
+
+```
+hint: fernsicht wait 3 --until done keeps waiting through stalls
+```
+
+A job whose progress bar is complete (100%) but that is still running
+is only stalled when its output goes quiet for the stall window.
 
 | Exit code | Meaning |
 |---|---|

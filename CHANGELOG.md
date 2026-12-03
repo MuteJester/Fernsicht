@@ -45,7 +45,7 @@ machine unless you pass `--webhook`. No accounts, no telemetry, no server.
   (`state_dir`, `stall_after`, `retention_days`, `log_cap_mb`,
   `error_patterns`). Finished jobs are pruned after 30 days; logs are
   capped at 50 MB.
-- `run --error-pattern`, `run --webhook` now posts the final job record.
+- `run --error-pattern`.
 - **`demo`** starts a detached one-minute demo job and watches it.
 - **`doctor`** checks the state directory and detached start instead of
   the network. Error codes `E060` (state directory not writable) and
@@ -55,8 +55,37 @@ machine unless you pass `--webhook`. No accounts, no telemetry, no server.
 - Shell completion for all four shells covers every new command.
 - `docs/job-format.md`: the contract of the on-disk job format.
 
+### Changed (breaking)
+
+Scripts that read the 0.1 machine-readable output need updating:
+
+- **Webhook payload.** 0.1 posted
+  `{"event":"session_end","session":{"room_id","viewer_url","label","started_at","ended_at","duration_sec","max_viewers"},"wrapped":{"command","exit_code","killed_by_signal"}}`.
+  0.2 posts `{"event":"job_end","job":{...}}`, where `job` is the final
+  job record (the fields of `job.json`, see `docs/job-format.md`)
+  without `tail` and `errors`: an alert never carries the command's
+  output. Mapping: `session.label` → `job.label` (or `job.name`),
+  `session.started_at` / `ended_at` → `job.started_at` / `ended_at`,
+  `session.duration_sec` → `job.elapsed_sec`, `wrapped.command` (a
+  string) → `job.command` (an argv array), `wrapped.exit_code` →
+  `job.exit.code`, `wrapped.killed_by_signal` → `job.exit.signal`.
+  `room_id`, `viewer_url` and `max_viewers` are gone; `job.state`
+  (`succeeded`, `failed`, `canceled`) and `job.id` are new.
+- **`--output json` events.** `session_open`
+  (`room_id`, `viewer_url`, `ts`) → `job_start` (`id`, `name`, `dir`,
+  `ts`); `session_close` (`exit_code`, `duration_sec`,
+  `viewer_count_max`, `ts`) → `job_end` (`id`, `state`, `exit_code`,
+  `duration_sec`, `ts`). `tick` is unchanged. `run -d --output json`
+  prints exactly one line: `job_started` (`id`, `name`, `dir`), or
+  `job_end` (`id`, `name`, `dir`, `state`, `exit_code`,
+  `duration_sec`) when the job ended inside the startup window.
+
 ### Changed
 
+- `--help` / `-h` on every subcommand prints its usage and flags and
+  exits 0.
+- When `wait` returns 3 on its default condition, the digest ends with
+  `hint: fernsicht wait N --until done keeps waiting through stalls`.
 - The default job label is the command collapsed onto one line, so a
   multi-line `python -c "..."` no longer breaks `ls`.
 - Docker image: no bridge module, runs as an unprivileged user with
