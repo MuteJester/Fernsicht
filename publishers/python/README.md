@@ -67,4 +67,4 @@ any language can print the same lines without an SDK.
 
 ## License
 
-AGPL-3.0-or-later. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).

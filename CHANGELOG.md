@@ -15,6 +15,9 @@ their own files because they release on independent tag namespaces:
 
 Not released yet. 1.0 ships when the redesign is complete.
 
+- **License: Apache-2.0.** Fernsicht moves from AGPL-3.0 (with a commercial
+  option) to Apache-2.0. Releases up to 0.1.x remain under AGPL-3.0.
+
 Fernsicht is now a local, serverless job supervisor. You start a command
 as a job, then you, a script or a coding agent can check on it later.
 There is no signaling server, no viewer page and no QR code: job state

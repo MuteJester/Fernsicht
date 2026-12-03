@@ -16,10 +16,9 @@
 #   - HIGH:     warning on PR/push; release-blocking on tag pushes
 #   - MEDIUM/LOW: reported but non-blocking
 #
-# License policy (.github/license-policy.json):
-#   - Allow-list of SPDX identifiers compatible with AGPL-3.0.
-#   - Deny-list of known-incompatible identifiers.
-#   - Any dep matching neither list produces a WARNING (review needed).
+# License policy: Fernsicht is Apache-2.0, so dependencies must be
+# permissive or weak-copyleft. Strong copyleft (GPL/AGPL), forbidden
+# and unclassified licenses fail the Go check; the Python check warns.
 
 name: supply-chain
 
@@ -161,7 +160,7 @@ jobs:
 
   # ------------------------------------------------------------------
   # License compliance: Go + Python. Ensures no transitive dep sneaks
-  # in a license that's incompatible with AGPL-3.0.
+  # in a license that's incompatible with Apache-2.0.
   # ------------------------------------------------------------------
   license-scan:
     runs-on: ubuntu-latest
@@ -191,13 +190,11 @@ jobs:
           # go-licenses ships a built-in classifier:
           #   notice     — permissive (MIT, BSD, Apache-2.0, ISC, …)
           #   reciprocal — requires distribution of modifications
-          #                (MPL-2.0, LGPL, …) — allowed for AGPL
-          #   restricted — copyleft, source-must-be-AGPL (GPL-3.0)
-          #                — we're AGPL so accept these
+          #                (MPL-2.0, LGPL, …) — allowed
+          #   restricted — strong copyleft (GPL/AGPL) — not allowed
+          #                in an Apache-2.0 binary
           #   forbidden  — cannot link (non-OSS, proprietary)
           #   unknown    — license couldn't be classified — review
-          # For a pre-v0.1.0 AGPL release, only forbidden + unknown
-          # block CI. Revisit policy once we hit v1.0.
           #
           # `--ignore=github.com/MuteJester/fernsicht` — skip our own
           # first-party packages. go-licenses looks for a LICENSE
@@ -206,7 +203,7 @@ jobs:
           # and go-licenses can't walk up to find it. Ignoring our
           # own namespace is the standard pattern.
           go-licenses check ./... \
-            --disallowed_types=forbidden,unknown \
+            --disallowed_types=forbidden,restricted,unknown \
             --ignore=github.com/MuteJester/fernsicht
 
       - name: Generate license manifest
@@ -252,10 +249,9 @@ jobs:
 
       - name: Enforce allow-list
         run: |
-          # Flag any row whose license isn't on the AGPL-compatible
-          # allow-list. A simple grep is enough for v0.1.0; a richer
-          # SPDX parser can come later.
-          allowed='MIT|Apache Software License|Apache-2.0|BSD|Python Software Foundation License|Mozilla Public License 2.0|ISC License|AGPL|GPL'
+          # Flag any row whose license isn't on the permissive
+          # allow-list (Fernsicht is Apache-2.0).
+          allowed='MIT|Apache Software License|Apache-2.0|BSD|Python Software Foundation License|Mozilla Public License 2.0|ISC License|LGPL'
           bad="$(tail -n +2 license-reports/licenses-python.csv | awk -F',' '{print $3}' | grep -viE "$allowed" || true)"
           if [ -n "$bad" ]; then
             echo "::warning::Python deps with non-allow-listed licenses:"

@@ -21,7 +21,7 @@
   <a href="https://pypi.org/project/fernsicht/"><img src="https://img.shields.io/pypi/v/fernsicht?color=3776ab&label=pypi" alt="PyPI version" /></a>
   <a href="https://pypi.org/project/fernsicht/"><img src="https://img.shields.io/pypi/dm/fernsicht?color=3776ab&label=pypi%20downloads" alt="PyPI downloads" /></a>
   <a href="https://github.com/MuteJester/Fernsicht/releases/latest"><img src="https://img.shields.io/github/v/release/MuteJester/Fernsicht?include_prereleases&label=release" alt="Latest release" /></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0" /></a>
 </p>
 
 ---
@@ -129,9 +129,4 @@ docs/            Job format spec
 
 ## License
 
-Fernsicht is dual-licensed:
-
-- **Open source — [AGPL-3.0](./LICENSE).** Free for open-source projects, research, and personal use. If you modify Fernsicht, or integrate it into your own software (e.g., via the Python SDK), and then distribute or network-expose the combined work, that work must also be licensed under AGPL-3.0.
-- **Commercial license.** For closed-source products, SaaS that can't publish source, or any situation where AGPL-3.0 doesn't fit — reach out for commercial terms.
-
-Licensing questions: **thomas.konstat@gmail.com**.
+[Apache-2.0](./LICENSE). Use it, embed it and ship it in open or closed source; keep the license and notices. Releases up to 0.1.x were published under AGPL-3.0.

@@ -66,10 +66,9 @@ Common types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`,
 
 ## Licensing of contributions
 
-Fernsicht is dual-licensed (AGPL-3.0 + commercial — see
-[`LICENSE`](LICENSE)). By submitting a contribution you agree it
-may be distributed under both. If you're contributing something
-substantial and want to discuss this explicitly, raise it in your PR.
+Fernsicht is licensed under Apache-2.0 (see [`LICENSE`](LICENSE)).
+Contributions are accepted under the same license, as section 5 of the
+license describes.
 
 ## Questions
 

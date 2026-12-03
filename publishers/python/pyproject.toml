@@ -7,14 +7,13 @@ name = "fernsicht"
 version = "1.0.0.dev0"
 description = "A local job supervisor for long-running commands, built for AI agents and humans."
 readme = "README.md"
-license = "AGPL-3.0-or-later"
+license = "Apache-2.0"
 requires-python = ">=3.10"
 authors = [{ name = "Fernsicht Contributors" }]
 keywords = ["progress", "progress-bar", "jobs", "agents", "monitoring"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",

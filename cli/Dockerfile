@@ -86,5 +86,5 @@ ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/fernsicht"]
 LABEL org.opencontainers.image.title="fernsicht" \
       org.opencontainers.image.description="Run any command as a job you can check on later" \
       org.opencontainers.image.source="https://github.com/MuteJester/Fernsicht" \
-      org.opencontainers.image.licenses="AGPL-3.0" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.documentation="https://github.com/MuteJester/Fernsicht/blob/main/cli/README.md"

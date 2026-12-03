@@ -272,7 +272,7 @@ jobs:
           done
 
       # Phase 6.1 — Generate CycloneDX SBOM for the CLI source tree.
-      # Required for AGPL compliance + increasingly an enterprise
+      # Lists every shipped dependency; increasingly an enterprise
       # procurement checkbox. Uses Syft under the hood via Anchore's
       # reusable action.
       - name: Generate CycloneDX SBOM
