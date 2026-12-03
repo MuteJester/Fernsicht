@@ -14,9 +14,9 @@
 <!-- How did you verify this works? Commands you ran. -->
 
 - [ ] Tests added or updated
-- [ ] `make test` passes in affected Go component (if applicable)
+- [ ] `make test` passes in `cli/` (if applicable)
 - [ ] `pytest` passes in `publishers/python/` (if applicable)
-- [ ] `npm run build` passes in `frontend/` (if applicable)
+- [ ] `testthat::test_local()` passes in `publishers/r/` (if applicable)
 - [ ] Manual smoke test
 
 ## Checklist
