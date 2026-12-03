@@ -187,3 +187,26 @@ func TestCodeFor(t *testing.T) {
 		}
 	}
 }
+
+func TestWaitMatchOnlyLinesAfterCall(t *testing.T) {
+	fastPoll(t)
+	s := waitStore(t)
+	r := mk(t, s, StateRunning) // record LogLines stays 0 (stale)
+	w, err := NewLogWriter(s.JobDir(r.ID), DefaultLogCap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	w.Feed("Epoch 2 done", '\n')
+	u, _ := ParseUntil("match:Epoch 2")
+
+	res, err := Wait(t.Context(), s, []int{r.ID}, u, false, 300*time.Millisecond, testProbe)
+	if err != nil || res.Code != 4 {
+		t.Fatalf("pre-existing line matched: %v %+v", err, res)
+	}
+	go func() { time.Sleep(100 * time.Millisecond); w.Feed("Epoch 2 again", '\n') }()
+	res, err = Wait(t.Context(), s, []int{r.ID}, u, false, 3*time.Second, testProbe)
+	if err != nil || res.Code != 5 {
+		t.Fatalf("new line did not match: %v %+v", err, res)
+	}
+}

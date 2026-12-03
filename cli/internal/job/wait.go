@@ -113,7 +113,7 @@ func Wait(ctx context.Context, s *Store, ids []int, u Until, all bool, timeout t
 		if err != nil {
 			return WaitResult{}, fmt.Errorf("job %d: %w", id, err)
 		}
-		jobs[i] = &waitJob{id: id, cursor: rec.LogLines, rec: *rec}
+		jobs[i] = &waitJob{id: id, cursor: logBaseline(s, rec), rec: *rec}
 	}
 	deadline := time.Now().Add(timeout)
 	first := true
@@ -231,4 +231,21 @@ func evaluate(s *Store, j *waitJob, u Until) (bool, int) {
 		}
 	}
 	return false, 0
+}
+
+// logBaseline is the last committed log line number at call time, read
+// from the log files (job.json's LogLines can lag by up to a second).
+// It falls back to rec.LogLines if the log cannot be read.
+func logBaseline(s *Store, rec *Record) int64 {
+	lines, err := ReadLogFrom(s.JobDir(rec.ID), 0)
+	if err != nil {
+		return rec.LogLines
+	}
+	base := int64(0)
+	for _, l := range lines {
+		if l.No > base {
+			base = l.No
+		}
+	}
+	return base
 }
