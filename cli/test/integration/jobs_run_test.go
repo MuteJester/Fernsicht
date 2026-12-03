@@ -1,7 +1,7 @@
 // Integration tests for the local job supervisor: foreground `run`,
 // detached `run -d`, `stop`, lost supervisors, removed flags and the
 // job_end webhook. Job state is read straight from job.json in the
-// test's own FERNSICHT_STATE_DIR (ruling R5: `status` comes later).
+// test's own FERNSICHT_STATE_DIR.
 package integration
 
 import (

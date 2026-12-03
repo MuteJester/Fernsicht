@@ -110,7 +110,7 @@ cli/             Go CLI — local job supervisor: `fernsicht run -d -- <command>
 publishers/
   python/        Python SDK (pip install fernsicht)
 site/            Static website → app.fernsicht.space
-docs/            Job format spec and plans
+docs/            Job format spec
 ```
 
 ## Community & Support

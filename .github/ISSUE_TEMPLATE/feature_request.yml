@@ -27,7 +27,7 @@ body:
       options:
         - CLI
         - Python SDK
-        - Agent integration (Claude Code, MCP, AGENTS.md)
+        - Agent integrations (MCP, AGENTS.md, editor plugins)
         - Alerts / notifications
         - New SDK (JavaScript / Rust / C / C++)
         - Docs / onboarding
