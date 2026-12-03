@@ -3,6 +3,9 @@
 package integration
 
 import (
+	"bytes"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -30,18 +33,53 @@ func TestPhase6_MagicPrintsReference(t *testing.T) {
 // --- doctor ----------------------------------------------------------
 
 func TestPhase6_DoctorRunsAllChecks(t *testing.T) {
-	t.Skip("rewritten in Task 12")
-	out, _, _ := run(t, "doctor", "--no-color")
+	out, _, code := run(t, "doctor", "--no-color")
+	if code != 0 {
+		t.Errorf("doctor exit %d; output:\n%s", code, out)
+	}
 	for _, want := range []string{
 		"binary integrity",
 		"platform support",
-		"DNS resolution",
-		"tcp connectivity",
-		"signaling /healthz",
+		"state directory",
+		"detached start",
+		"pty allocation",
 		"telemetry-free",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor output missing check %q", want)
+		}
+	}
+	for _, bad := range []string{"signaling", "DNS", "tcp", "tls", "proxy"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("doctor output still mentions %q:\n%s", bad, out)
+		}
+	}
+}
+
+func TestPhase6_DoctorExplainDeprecated(t *testing.T) {
+	out, _, code := run(t, "doctor", "--explain", "E001")
+	if code != 0 || !strings.Contains(out, "deprecated") {
+		t.Errorf("E001 explain: exit %d, want 'deprecated' in %q", code, out)
+	}
+	out, _, code = run(t, "doctor", "--explain", "E061")
+	if code != 0 || !strings.Contains(out, "No such job") {
+		t.Errorf("E061 explain: exit %d, out %q", code, out)
+	}
+}
+
+func TestDemoFast(t *testing.T) {
+	cmd := exec.Command(fernsicht(t), "demo")
+	cmd.Env = append(os.Environ(),
+		"FERNSICHT_STATE_DIR="+t.TempDir(),
+		"FERNSICHT_DEMO_STEPS=3", "FERNSICHT_DEMO_INTERVAL_MS=50")
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("demo: %v\nstdout: %s\nstderr: %s", err, out.String(), errb.String())
+	}
+	for _, want := range []string{"started", "100%", "succeeded", "Try: fernsicht ls"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("demo output missing %q:\n%s", want, out.String())
 		}
 	}
 }
@@ -54,6 +92,22 @@ func TestPhase6_DoctorExplainE001(t *testing.T) {
 	for _, want := range []string{"E001", "cause:", "hint:", "docs:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--explain output missing %q; got: %q", want, out)
+		}
+	}
+}
+
+func TestPhase6_CompletionIncludesJobCommands(t *testing.T) {
+	for _, shell := range []string{"bash", "zsh", "fish", "powershell"} {
+		out, _, _ := run(t, "completion", shell)
+		for _, w := range []string{"wait", "watch", "ls", "status", "logs", "stop"} {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s completion missing %q", shell, w)
+			}
+		}
+		for _, bad := range []string{"--server-url", "--qr", "signaling"} {
+			if strings.Contains(out, bad) {
+				t.Errorf("%s completion still has %q", shell, bad)
+			}
 		}
 	}
 }
@@ -146,13 +200,18 @@ func TestPhase6_TopLevelHelpListsAllSubcommands(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	for _, sub := range []string{"run", "url", "doctor", "magic", "completion", "update", "version"} {
-		if !strings.Contains(out, sub) {
-			t.Errorf("--help missing subcommand %q", sub)
+	for _, sub := range []string{"run", "ls", "status", "wait", "watch", "logs", "stop",
+		"demo", "doctor", "magic", "completion", "update", "version"} {
+		if !strings.Contains(out, "    "+sub+" ") {
+			t.Errorf("--help missing command %q", sub)
 		}
 	}
-	// Privacy line is part of the standard footer.
-	if !strings.Contains(out, "Privacy") {
-		t.Errorf("--help missing privacy footer; got: %q", out)
+	for _, bad := range []string{"signaling", "viewer", "QR", "server-url", "url "} {
+		if strings.Contains(out, bad) {
+			t.Errorf("--help still mentions %q:\n%s", bad, out)
+		}
+	}
+	if !strings.Contains(out, "No accounts, no telemetry, no server: job state is local files under the state directory.") {
+		t.Errorf("--help missing privacy line:\n%s", out)
 	}
 }

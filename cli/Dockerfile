@@ -13,8 +13,8 @@
 # Image is built multi-arch (linux/amd64, linux/arm64) by the
 # .github/workflows/cli-docker.yml workflow on every CLI release.
 #
-# Build context: the repository root (so we can COPY both cli/ and
-# bridge/ — they're separate Go modules sharing a workspace).
+# Build context: the repository root (the CLI is the self-contained
+# module under cli/).
 
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
 
@@ -33,10 +33,7 @@ ENV CGO_ENABLED=0 \
 
 WORKDIR /src
 
-# Copy the bridge sibling module first so the cli's local replace
-# directive resolves.
-COPY bridge/ ./bridge/
-COPY cli/    ./cli/
+COPY cli/ ./cli/
 
 WORKDIR /src/cli
 
@@ -58,8 +55,8 @@ RUN go build \
 
 FROM alpine:3.20
 
-# ca-certificates so HTTPS to signal.fernsicht.space + GitHub release
-# downloads work out-of-the-box. tini for clean signal forwarding to
+# ca-certificates so `fernsicht update` and --webhook over HTTPS work
+# out-of-the-box. tini for clean signal forwarding to
 # wrapped subprocesses (Ctrl-C in `docker run` reaches the wrapped
 # command's process group correctly).
 #
@@ -70,7 +67,12 @@ FROM alpine:3.20
 # if the wrapped command is untrusted. Users who need root in the
 # wrapped process can pass `docker run --user 0` explicitly.
 RUN apk add --no-cache ca-certificates tini && \
-    adduser -D -H -u 10001 -s /sbin/nologin fernsicht
+    adduser -D -H -u 10001 -s /sbin/nologin fernsicht && \
+    mkdir -p /state && chown 10001:10001 /state
+
+# Job records live under the state directory; the user has no home.
+ENV FERNSICHT_STATE_DIR=/state
+VOLUME /state
 
 COPY --from=builder /out/fernsicht /usr/local/bin/fernsicht
 
@@ -82,7 +84,7 @@ ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/fernsicht"]
 
 # OCI labels for the GitHub Container Registry.
 LABEL org.opencontainers.image.title="fernsicht" \
-      org.opencontainers.image.description="Watch any command's progress from anywhere" \
+      org.opencontainers.image.description="Run any command as a job you can check on later" \
       org.opencontainers.image.source="https://github.com/MuteJester/Fernsicht" \
       org.opencontainers.image.licenses="AGPL-3.0" \
       org.opencontainers.image.documentation="https://github.com/MuteJester/Fernsicht/blob/main/cli/README.md"

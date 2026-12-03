@@ -1,18 +1,19 @@
 # bash-pipeline example
 
-A 20-step shell pipeline that emits magic-prefix progress so viewers
-see a live bar without any code in fernsicht knowing about your
+A 20-step shell pipeline that emits magic-prefix progress so
+`fernsicht status` shows a live bar without any code in fernsicht knowing about your
 specific tool.
 
 ## Run
 
 ```bash
 chmod +x pipeline.sh
-fernsicht run -- ./pipeline.sh
+fernsicht run -d --name pipeline -- ./pipeline.sh
+fernsicht watch pipeline
 ```
 
-The viewer URL is printed once. Open it in any browser; the bar
-fills 0% → 100% over the run, labeled "data pipeline".
+`watch` prints a line per 10% of progress, under the task
+"data pipeline", until the job ends.
 
 ## What's happening
 

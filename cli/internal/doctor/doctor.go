@@ -1,32 +1,29 @@
-// Package doctor self-diagnoses common installation / network /
-// environment issues so users can resolve them without filing an
-// issue.
+// Package doctor self-diagnoses common installation and environment
+// issues so users can resolve them without filing an issue.
 //
 // Each Check is a small unit that returns a Result. The doctor
 // runner runs them in order and prints a colored PASS/WARN/FAIL line
 // per check. Exit status: 0 when every check passed (or only
-// warned), 1 if anything FAILed.
+// warned), 1 if anything FAILed. Nothing here touches the network.
 //
 // Adding a new check: define a Check with a Name and a Run func.
 // Append to DefaultChecks(). Tests in doctor_test.go cover each
-// individual check via direct invocation, so checks should be small
-// and side-effect-free apart from network reads.
+// individual check via direct invocation.
 package doctor
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
+	"github.com/MuteJester/fernsicht/cli/internal/job"
 	"github.com/creack/pty"
 )
 
@@ -67,18 +64,15 @@ type Check struct {
 	Run  func(ctx context.Context) Result
 }
 
-// Config tunes the diagnostics — what server URL to probe, etc.
+// Config tunes the diagnostics.
 type Config struct {
-	ServerURL  string // default: https://signal.fernsicht.space
-	HTTPClient *http.Client
+	StateDir string // resolved job state directory
+	Exe      string // fernsicht binary used for the detached-start check (default: this one)
 }
 
 func (c Config) defaults() Config {
-	if c.ServerURL == "" {
-		c.ServerURL = "https://signal.fernsicht.space"
-	}
-	if c.HTTPClient == nil {
-		c.HTTPClient = &http.Client{Timeout: 10 * time.Second}
+	if c.Exe == "" {
+		c.Exe, _ = os.Executable()
 	}
 	return c
 }
@@ -87,17 +81,14 @@ func (c Config) defaults() Config {
 func DefaultChecks(cfg Config) []Check {
 	c := cfg.defaults()
 	return []Check{
-		{Name: "binary integrity",        Run: c.checkBinaryIntegrity},
-		{Name: "platform support",        Run: c.checkPlatformSupport},
-		{Name: "libc compatibility",      Run: c.checkLibc},
-		{Name: "DNS resolution",          Run: c.checkDNS},
-		{Name: "tcp connectivity",        Run: c.checkTCP},
-		{Name: "tls handshake",           Run: c.checkTLS},
-		{Name: "signaling /healthz",      Run: c.checkHealthz},
-		{Name: "proxy environment",       Run: c.checkProxyEnv},
-		{Name: "pty allocation",          Run: c.checkPty},
-		{Name: "magic-prefix parser",     Run: c.checkMagicPrefix},
-		{Name: "telemetry-free",          Run: c.checkTelemetry},
+		{Name: "binary integrity", Run: c.checkBinaryIntegrity},
+		{Name: "platform support", Run: c.checkPlatformSupport},
+		{Name: "libc compatibility", Run: c.checkLibc},
+		{Name: "state directory", Run: c.checkStateDir},
+		{Name: "detached start", Run: c.checkDetachedStart},
+		{Name: "pty allocation", Run: c.checkPty},
+		{Name: "magic-prefix parser", Run: c.checkMagicPrefix},
+		{Name: "telemetry-free", Run: c.checkTelemetry},
 	}
 }
 
@@ -147,94 +138,82 @@ func (c Config) checkLibc(_ context.Context) Result {
 	return Result{StatusPass, "glibc (assumed)", ""}
 }
 
-func (c Config) checkDNS(ctx context.Context) Result {
-	host := hostFromURL(c.ServerURL)
-	if host == "" {
-		return Result{StatusFail, fmt.Sprintf("could not parse host from %q", c.ServerURL), ""}
+func (c Config) checkStateDir(_ context.Context) Result {
+	dir := c.StateDir
+	if dir == "" {
+		return Result{StatusFail, "state directory could not be resolved",
+			"E060 - set FERNSICHT_STATE_DIR or pass --state-dir"}
 	}
-	// Use the resolver's context-aware API so a hostile resolver
-	// can't hang the whole doctor run.
-	addrs, err := net.DefaultResolver.LookupHost(ctx, host)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return Result{StatusFail, fmt.Sprintf("%s: %v", dir, err),
+			"E060 - state directory not writable; set FERNSICHT_STATE_DIR to a writable path"}
+	}
+	f, err := os.CreateTemp(dir, ".doctor-*")
 	if err != nil {
-		return Result{StatusFail, fmt.Sprintf("%s: %v", host, err),
-			"check /etc/resolv.conf or the system DNS settings"}
+		return Result{StatusFail, fmt.Sprintf("%s: %v", dir, err),
+			"E060 - state directory not writable; set FERNSICHT_STATE_DIR to a writable path"}
 	}
-	return Result{StatusPass, fmt.Sprintf("%s → %s", host, strings.Join(addrs, ", ")), ""}
+	name := f.Name()
+	_ = f.Close()
+	_ = os.Remove(name)
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(dir)
+		if err != nil {
+			return Result{StatusFail, fmt.Sprintf("%s: %v", dir, err), ""}
+		}
+		if mode := info.Mode().Perm(); mode != 0o700 {
+			return Result{StatusWarn, fmt.Sprintf("%s (mode %04o, want 0700)", dir, mode),
+				"job output may be readable by other users; run: chmod 700 " + dir}
+		}
+	}
+	return Result{StatusPass, dir + " (writable, 0700)", ""}
 }
 
-func (c Config) checkTCP(ctx context.Context) Result {
-	host := hostFromURL(c.ServerURL)
-	if host == "" {
-		return Result{StatusFail, "no host", ""}
+// detachedStartBudget is how long a detached demo job gets to succeed.
+const detachedStartBudget = 5 * time.Second
+
+func (c Config) checkDetachedStart(ctx context.Context) Result {
+	if c.Exe == "" {
+		return Result{StatusWarn, "could not resolve executable path", ""}
 	}
-	d := net.Dialer{Timeout: 10 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", host+":443")
+	tmp, err := os.MkdirTemp("", "fernsicht-doctor-")
 	if err != nil {
-		return Result{StatusFail, err.Error(),
-			"check firewall rules; the bridge needs outbound 443 to " + host}
+		return Result{StatusFail, err.Error(), "E060 - no writable temporary directory"}
 	}
-	_ = conn.Close()
-	return Result{StatusPass, host + ":443 reachable", ""}
-}
+	defer os.RemoveAll(tmp)
+	state := filepath.Join(tmp, "state")
 
-func (c Config) checkTLS(ctx context.Context) Result {
-	host := hostFromURL(c.ServerURL)
-	if host == "" {
-		return Result{StatusFail, "no host", ""}
+	cmd := exec.CommandContext(ctx, c.Exe, "run", "-d", "--quiet", "--name", "doctor-check",
+		"--state-dir", state, "--", c.Exe, "__demo-worker")
+	cmd.Env = append(os.Environ(), "FERNSICHT_DEMO_STEPS=1", "FERNSICHT_DEMO_INTERVAL_MS=10")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return Result{StatusFail, fmt.Sprintf("run -d failed: %v: %s", err, strings.TrimSpace(string(out))),
+			"the detached supervisor could not start; check that the binary is executable and the disk is writable"}
 	}
-	d := tls.Dialer{Config: &tls.Config{ServerName: host}, NetDialer: &net.Dialer{Timeout: 10 * time.Second}}
-	conn, err := d.DialContext(ctx, "tcp", host+":443")
+	st, err := job.Open(state)
 	if err != nil {
-		return Result{StatusFail, err.Error(),
-			"E002 — TLS-intercepting proxy? You may need to add a corporate CA to the system trust store"}
+		return Result{StatusFail, err.Error(), ""}
 	}
-	defer conn.Close()
-	cs := conn.(*tls.Conn).ConnectionState()
-	return Result{StatusPass,
-		fmt.Sprintf("%s, TLS %s", cs.PeerCertificates[0].Subject.CommonName, tlsVersionStr(cs.Version)),
-		""}
-}
-
-func (c Config) checkHealthz(ctx context.Context) Result {
-	url := strings.TrimRight(c.ServerURL, "/") + "/healthz"
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return Result{StatusFail, err.Error(), "E001 — server unreachable; see proxy + firewall checks above"}
+	deadline := time.Now().Add(detachedStartBudget)
+	last := "no job record"
+	for time.Now().Before(deadline) {
+		if rec, err := st.Read(1); err == nil {
+			last = string(rec.State)
+			if rec.State.Terminal() {
+				if rec.State == job.StateSucceeded {
+					return Result{StatusPass, "detached job ended succeeded", ""}
+				}
+				break
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return Result{StatusFail, "interrupted", ""}
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return Result{StatusFail,
-			fmt.Sprintf("HTTP %d", resp.StatusCode),
-			"signaling server is up but unhealthy; report at github.com/MuteJester/Fernsicht/issues"}
-	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-	if !strings.Contains(string(body), "ok") {
-		return Result{StatusWarn, "200 but body wasn't 'ok'", ""}
-	}
-	return Result{StatusPass, "200 ok", ""}
-}
-
-func (c Config) checkProxyEnv(_ context.Context) Result {
-	httpProxy := firstNonEmpty(os.Getenv("HTTP_PROXY"), os.Getenv("http_proxy"))
-	httpsProxy := firstNonEmpty(os.Getenv("HTTPS_PROXY"), os.Getenv("https_proxy"))
-	noProxy := firstNonEmpty(os.Getenv("NO_PROXY"), os.Getenv("no_proxy"))
-
-	if httpProxy == "" && httpsProxy == "" {
-		return Result{StatusPass, "no proxy configured (direct internet)", ""}
-	}
-	detail := []string{}
-	if httpsProxy != "" {
-		detail = append(detail, "HTTPS_PROXY="+redactProxyAuth(httpsProxy))
-	}
-	if httpProxy != "" {
-		detail = append(detail, "HTTP_PROXY="+redactProxyAuth(httpProxy))
-	}
-	if noProxy != "" {
-		detail = append(detail, "NO_PROXY="+noProxy)
-	}
-	return Result{StatusPass, strings.Join(detail, ", "),
-		"Go's HTTP client honors these automatically — no extra config needed"}
+	return Result{StatusFail, "detached job ended " + last + ", want succeeded within 5s",
+		"detached start is broken here; try `fernsicht run -d -- true` and see supervisor.log in the job directory"}
 }
 
 func (c Config) checkPty(_ context.Context) Result {
@@ -265,12 +244,10 @@ func (c Config) checkMagicPrefix(_ context.Context) Result {
 }
 
 func (c Config) checkTelemetry(_ context.Context) Result {
-	// Conceptual check: confirm that the binary's outbound-HTTP
-	// surface is limited to the configured signaling server. We don't
-	// instrument the network layer; we declare the property here for
-	// users who want a one-line confirmation.
+	// Conceptual check: we declare the property here for users who
+	// want a one-line confirmation.
 	return Result{StatusPass,
-		"no telemetry — the only outbound endpoint is " + c.ServerURL,
+		"no telemetry, no server - the only network call is your own --webhook",
 		""}
 }
 
@@ -279,8 +256,8 @@ func (c Config) checkTelemetry(_ context.Context) Result {
 // Runner executes Checks and prints a per-check colored line to w.
 // Returns the worst status seen (PASS < WARN < FAIL).
 type Runner struct {
-	Out      io.Writer
-	NoColor  bool
+	Out     io.Writer
+	NoColor bool
 }
 
 // Run executes every check in order. ctx applies a per-check budget.
@@ -329,58 +306,6 @@ func (r *Runner) print(name string, res Result) {
 		}
 	}
 	fmt.Fprintf(r.Out, "  [%s]  %-25s  %s\n", tag, name, res.Detail)
-}
-
-// --- helpers --------------------------------------------------------
-
-func hostFromURL(u string) string {
-	// Tiny URL parser to avoid pulling net/url for two strings.
-	s := strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
-	if i := strings.Index(s, "/"); i >= 0 {
-		s = s[:i]
-	}
-	if i := strings.Index(s, ":"); i >= 0 {
-		s = s[:i]
-	}
-	return s
-}
-
-func firstNonEmpty(s ...string) string {
-	for _, x := range s {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
-}
-
-// redactProxyAuth strips user:pass@ from a proxy URL so we don't
-// leak credentials into doctor output / pasted issue reports.
-func redactProxyAuth(proxyURL string) string {
-	if i := strings.Index(proxyURL, "@"); i >= 0 {
-		// Find scheme prefix; preserve it.
-		schemeEnd := strings.Index(proxyURL, "://")
-		if schemeEnd < 0 || schemeEnd > i {
-			// Malformed; just return as-is.
-			return proxyURL
-		}
-		return proxyURL[:schemeEnd+3] + "<redacted>@" + proxyURL[i+1:]
-	}
-	return proxyURL
-}
-
-func tlsVersionStr(v uint16) string {
-	switch v {
-	case tls.VersionTLS10:
-		return "1.0"
-	case tls.VersionTLS11:
-		return "1.1"
-	case tls.VersionTLS12:
-		return "1.2"
-	case tls.VersionTLS13:
-		return "1.3"
-	}
-	return fmt.Sprintf("%#x", v)
 }
 
 // ErrSomeFailed indicates at least one check returned FAIL. Used by

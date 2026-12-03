@@ -194,6 +194,9 @@ the old SHA256 cached and tries to verify.
 
 ## R SDK bridge-binary coupling
 
+(Applies to the R SDK and the `bridge/` module only. The CLI no longer
+depends on either; both are removed or rewritten in Phase 2.)
+
 The R SDK doesn't bundle the bridge binary — it downloads it lazily
 from the `bridge/v<VER>` GitHub release on first use. For that to
 work, THREE things must stay in sync:
@@ -377,20 +380,17 @@ cosign verify ghcr.io/mutejester/fernsicht:latest \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-## Bridge version coupling
+## No bridge coupling since 0.2
 
-The CLI binary statically links the bridge code (per CLI plan §6).
-This means every CLI release is pinned to a specific bridge version.
-`fernsicht --version` reports both:
+From `cli/v0.2.0` the CLI is a self-contained Go module: it has no
+`replace` directive and links no code from `bridge/`, so a CLI release
+does not depend on any other release. `fernsicht --version` reports
+the CLI alone:
 
 ```
-fernsicht 0.1.0
+fernsicht 0.2.0
   commit:   abc1234
-  built:    2026-04-19T18:32:00Z
+  built:    2026-12-03T18:32:00Z
   go:       go1.26.2
   os/arch:  linux/amd64
 ```
-
-When the bridge releases a fix, the CLI re-releases with the bumped
-`bridge` dependency in `cli/go.mod`. We don't ship "CLI updates the
-bridge in place" — the bridge IS the CLI, distribution-wise.

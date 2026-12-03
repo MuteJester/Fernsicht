@@ -33,7 +33,7 @@ type RunSection struct {
 	DefaultUnit          string `toml:"default_unit"`
 	RateLimitTicksPerSec int    `toml:"rate_limit_ticks_per_sec"`
 	Strict               bool   `toml:"strict"`
-	QR                   string `toml:"qr"` // "auto" | "always" | "never"
+	QR                   string `toml:"qr"` // ignored since 0.2; accepted so old configs still load
 }
 
 // DetectionSection covers parser tuning + custom Tier-3 patterns.

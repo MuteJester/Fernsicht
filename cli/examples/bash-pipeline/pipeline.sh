@@ -1,6 +1,6 @@
 #!/bin/sh
 # Worked example: bash data-processing pipeline using the
-# magic-prefix protocol so viewers see live progress per file.
+# magic-prefix protocol so `fernsicht status` shows live progress per file.
 #
 # Usage:
 #   fernsicht run -- ./pipeline.sh
@@ -10,14 +10,14 @@
 #   processing chunk 2/20 ...
 #   ...
 #
-# What viewers see in the browser:
-#   bar fills 0% → 100% over the run, labeled "data pipeline"
+# What `fernsicht status last` shows meanwhile:
+#   running · 0% → 100% over the run, task "data pipeline"
 
 set -eu
 
 TOTAL=20
 
-# `start` lifecycle gives viewers a labeled bar that resets to 0%.
+# `start` lifecycle gives the job a task label and resets progress to 0%.
 echo '__fernsicht__ start "data pipeline"'
 
 for i in $(seq 1 "$TOTAL"); do
@@ -27,7 +27,7 @@ for i in $(seq 1 "$TOTAL"); do
 
     # Tell fernsicht: i out of TOTAL items done. The CLI strips this
     # line from forwarded output so it doesn't clutter your terminal,
-    # then sends a tick to the bridge → viewers see the bar advance.
+    # then records a tick: status, ls and watch show the progress.
     echo "__fernsicht__ progress $i/$TOTAL chunk"
 
     # Normal user-facing log line — passes through unchanged.

@@ -14,10 +14,8 @@ import (
 // the bytes to the caller's terminal — minus magic-prefix lines —
 // and (b) feeds them through a LineBuffer for parsing.
 //
-// The Pump is the sole implementation of "Phase 2 reads bytes; Phase
-// 3 hands ticks to the bridge." Phase 3 will replace the
-// fmt.Fprintln in the OnTick callback with bridge.Tick(...) without
-// touching this file.
+// The Pump is the sole place that reads the wrapped command's bytes;
+// what happens to a parsed tick is decided by the OnTick callback.
 //
 // One Pump per stream: in pipe mode the wrap layer creates two (one
 // each for stdout / stderr); in pty mode there's one combined stream
@@ -42,13 +40,11 @@ type Pump struct {
 	EventLog io.Writer
 
 	// OnTick is called for every "real" tick (Tier-1 match that
-	// passes confidence + magic-prefix progress event). Phase 3 wires
-	// this to bridge.Tick. Phase 2 leaves it nil; Pump auto-falls
-	// back to printing `[parse]` lines via EventLog.
+	// passes confidence + magic-prefix progress event). When nil, Pump
+	// falls back to printing `[parse]` lines via EventLog.
 	OnTick func(parse.Tick)
 
 	// OnLifecycle is called for magic start/end/label/url events.
-	// Phase 3 wires this to bridge lifecycle calls.
 	OnLifecycle func(parse.MagicLine)
 
 	// OnLine, when non-nil, is called for every emitted line (ANSI
@@ -68,7 +64,7 @@ type Pump struct {
 
 	// Debug, when true, makes the pump emit `[parse]` lines to
 	// EventLog even when OnTick is set — useful for verifying the
-	// parser pipeline end-to-end without inspecting bridge state.
+	// parser pipeline end-to-end without inspecting job state.
 	Debug bool
 
 	// OnStrictViolation is invoked once on the first strict-magic

@@ -1,12 +1,19 @@
 # fernsicht CLI
 
-Wrap any shell command and broadcast its progress to a sharable
-viewer URL — no SDK, no code change, no account.
+Run any command as a job you can check on later. No SDK, no code
+change, no account, no server: a job is a directory of plain files on
+your machine.
 
 ```bash
-fernsicht run -- python train.py
-# → viewer URL printed; phone scans the QR; bar fills live.
+fernsicht run -d --name train -- python train.py   # start it in the background
+fernsicht ls                                       # every job: state, %, ETA, age
+fernsicht wait train                               # block until it ends; exit code says how
 ```
+
+`wait` exits 0 when the job succeeded, 1 when it failed, 2 when it was
+canceled or lost, 3 when it stalled and 4 when it timed out still
+running. Coding agents use it instead of a polling loop; people use
+`status` and `watch` to see where a job is.
 
 ## Install
 
@@ -16,13 +23,13 @@ Pick whichever fits your platform.
 SHA256 verification, PATH guidance):
 
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
 ```
 
 **Windows** (PowerShell):
 
 ```powershell
-$env:VERSION = "cli/v0.1.2"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.ps1 | iex
+$env:VERSION = "cli/v0.2.0"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.ps1 | iex
 ```
 
 **Homebrew** (macOS / Linux):
@@ -65,34 +72,44 @@ The installer:
 Pin a specific version:
 
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.0/install.sh | VERSION=cli/v0.1.0 sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
 ```
 
 Or download the binary directly from the
-[CLI release assets](https://github.com/MuteJester/Fernsicht/releases/tag/cli/v0.1.2) and
+[CLI release assets](https://github.com/MuteJester/Fernsicht/releases/tag/cli/v0.2.0) and
 drop it on your PATH.
 
 See [`RELEASE.md`](RELEASE.md) for full verification + reproducible-
 build instructions.
 
-## Try the viewer
+## Try it
 
-Run `fernsicht demo` and scan the QR code to watch progress for one minute. The demo command is available in builds from this checkout.
+Run `fernsicht demo` to start a one-minute demo job and watch it
+fill in, milestone by milestone. Then `fernsicht ls`, `fernsicht
+status N` and `fernsicht wait N` work on it like on any job.
 
 ## Subcommands
 
 | Command | What it does |
 |---|---|
-| `fernsicht demo` | Try a one-minute demo using the viewer and QR code. |
-| `fernsicht run -- <cmd>` | Wrap a command and broadcast its progress. |
-| `fernsicht url` | Print the viewer URL of a running session. |
-| `fernsicht doctor` | Diagnose installation + signaling-server reach. |
+| `fernsicht run [-d] -- <cmd>` | Run a command as a recorded job (`-d`: detach and return). |
+| `fernsicht ls` | List jobs. |
+| `fernsicht status <job>` | Show a job's digest. |
+| `fernsicht wait <job...>` | Block until a job ends, stalls or matches; exit code says which. |
+| `fernsicht watch <job>` | Follow a job live, one line per milestone. |
+| `fernsicht logs <job>` | Show a job's output (`--errors`, `--grep`, `--tail`). |
+| `fernsicht stop <job>` | Stop a running job. |
+| `fernsicht demo` | Run a one-minute demo job and watch it. |
+| `fernsicht doctor` | Check that fernsicht works on this machine. |
 | `fernsicht magic` | Print the magic-prefix protocol reference. |
 | `fernsicht completion <shell>` | Generate bash / zsh / fish / PowerShell completion. |
 | `fernsicht update` | Check for or install a newer version. |
 | `fernsicht version` | Print version + build info. |
 
-Run any subcommand with `--help` for full flags.
+A `<job>` is its number, its `--name`, or `last`. Run any subcommand
+with `--help` for its flags. No accounts, no telemetry, no server: job
+state is local files under the state directory
+(`~/.local/state/fernsicht` by default).
 
 ## How progress is detected
 
@@ -125,13 +142,11 @@ use the magic prefix in those cases.
 
 ## Other ways to use Fernsicht
 
-If you'd rather call from inside your code than wrap a command:
-
-- **Python**: `pip install fernsicht` — see [`publishers/python/`](../publishers/python/).
-- **R**: `remotes::install_github("MuteJester/Fernsicht", subdir="publishers/r")` — see [`publishers/r/`](../publishers/r/).
-
-All three speak the same wire protocol; pick whichever fits your
-workflow.
+If you'd rather emit progress from inside your code than wrap a
+command, print `__fernsicht__ progress 42/100` lines (see
+[`docs/magic-prefix.md`](docs/magic-prefix.md)). The Python and R SDKs
+under [`publishers/`](../publishers/) still target the 0.1 viewer and
+are being rewritten for the job model.
 
 ## Building locally
 

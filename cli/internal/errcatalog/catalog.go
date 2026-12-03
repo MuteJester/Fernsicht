@@ -8,12 +8,16 @@
 //
 // Code ranges (per CLI plan §10.2):
 //
+// E001-E019 and E040-E049 belong to the removed signaling server and are
+// deprecated since 0.2: they are no longer emitted but stay explainable.
+//
 //   E001–E009   network
 //   E010–E019   auth
 //   E020–E029   wrap (subprocess management)
 //   E030–E039   parse (regex / magic prefix)
 //   E040–E049   bridge
 //   E050–E059   config
+//   E060–E069   jobs (local job state)
 //   E090–E098   install / update
 //   E099        internal
 package errcatalog
@@ -36,6 +40,7 @@ const (
 	ClassConfig   Class = "config"
 	ClassInstall  Class = "install"
 	ClassInternal Class = "internal"
+	ClassJobs     Class = "jobs"
 )
 
 // Entry is one cataloged error.
@@ -150,6 +155,20 @@ var entries = []Entry{
 		Hint:  "Check the schema: see the [run] / [detection] sections in dist-templates / docs.",
 	},
 
+	// --- Jobs ---
+	{
+		Code: "E060", Class: ClassJobs,
+		Summary: "State directory not writable.",
+		Cause:   "Fernsicht records every job as files under its state directory, and that directory could not be created or written (permissions, read-only filesystem, full disk).",
+		Hint:    "Point FERNSICHT_STATE_DIR (or --state-dir) at a writable directory. `fernsicht doctor` shows the resolved path. `run --strict` exits 255 instead of running unrecorded.",
+	},
+	{
+		Code: "E061", Class: ClassJobs,
+		Summary: "No such job.",
+		Cause:   "The ID or name you passed matches no job in the state directory. The job may have been pruned (30 days by default) or belong to another state directory.",
+		Hint:    "List what exists with `fernsicht ls --all`. Check FERNSICHT_STATE_DIR if you use more than one.",
+	},
+
 	// --- Install ---
 	{
 		Code: "E090", Class: ClassInstall,
@@ -165,6 +184,25 @@ var entries = []Entry{
 		Cause: "Something we didn't anticipate. Run with --debug for full context.",
 		Hint:  "Please report at github.com/MuteJester/Fernsicht/issues with the --debug output.",
 	},
+}
+
+// deprecatedNote opens the cause of every entry from the removed server.
+const deprecatedNote = "deprecated in 0.2: Fernsicht no longer uses a server. "
+
+func init() {
+	for i := range entries {
+		e := &entries[i]
+		if isServerCode(e.Code) {
+			e.Cause = "This code is " + deprecatedNote + "It is no longer emitted. It used to mean: " + e.Cause
+			e.Hint = "Nothing to do on 0.2 and later. " + e.Hint
+		}
+	}
+}
+
+// isServerCode reports whether code is in a range that belonged to the
+// removed signaling server (network, auth, bridge).
+func isServerCode(code string) bool {
+	return (code >= "E001" && code <= "E019") || (code >= "E040" && code <= "E049")
 }
 
 // Lookup returns the Entry for code (case-insensitive), or false if

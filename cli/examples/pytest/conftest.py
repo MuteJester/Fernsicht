@@ -1,7 +1,7 @@
 """Fernsicht magic-prefix integration for pytest.
 
 Drop this file alongside your tests (pytest auto-discovers it).
-When run under `fernsicht run -- pytest ...`, viewers see one
+When run under `fernsicht run -- pytest ...`, `fernsicht status` shows one
 progress tick per completed test, with the suite size as the total.
 
 Without fernsicht wrapping, the magic-prefix lines just look like

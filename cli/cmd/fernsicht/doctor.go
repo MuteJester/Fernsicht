@@ -10,11 +10,12 @@ import (
 
 	"github.com/MuteJester/fernsicht/cli/internal/doctor"
 	"github.com/MuteJester/fernsicht/cli/internal/errcatalog"
+	"github.com/MuteJester/fernsicht/cli/internal/job"
 	"github.com/MuteJester/fernsicht/cli/internal/termui"
 )
 
 // doctorCommand handles `fernsicht doctor [--explain Exxx]
-// [--server-url URL]`.
+// [--state-dir DIR] [--no-color]`.
 //
 // Without --explain: runs the diagnostic suite and prints a per-
 // check colored line. Exits 0 on PASS/WARN, 1 on FAIL.
@@ -25,7 +26,9 @@ func doctorCommand(args []string) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	explain := fs.String("explain", "", "Look up an error code (e.g., E001) instead of running checks.")
-	serverURL := fs.String("server-url", "", "Override the signaling-server URL probed by network checks.")
+	stateDir := fs.String("state-dir", "", "Job state directory to check.")
+	config := fs.String("config", "", "Explicit .fernsicht.toml path.")
+	fs.String("server-url", "", "Removed in 0.2; ignored.")
 	noColor := fs.Bool("no-color", false, "Don't colorize PASS/FAIL output.")
 	if err := fs.Parse(args); err != nil {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
@@ -45,12 +48,19 @@ func doctorCommand(args []string) int {
 		return 0
 	}
 
-	resolvedURL := *serverURL
-	if resolvedURL == "" {
-		resolvedURL = os.Getenv("FERNSICHT_SERVER_URL")
-	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "server-url" {
+			fmt.Fprintln(os.Stderr,
+				"[fernsicht] warn: --server-url was removed in 0.2 (Fernsicht no longer uses a server); ignoring.")
+		}
+	})
 
-	cfg := doctor.Config{ServerURL: resolvedURL}
+	var confDir string
+	if c, err := loadConfig(*config); err == nil && c != nil {
+		confDir = c.Jobs.StateDir
+	}
+	dir, _ := job.ResolveStateDir(*stateDir, confDir)
+	cfg := doctor.Config{StateDir: dir}
 	checks := doctor.DefaultChecks(cfg)
 
 	useColor := !*noColor && termui.TerminalLikelySupportsOSC8()
@@ -67,7 +77,7 @@ func doctorCommand(args []string) int {
 	fmt.Println()
 	switch worst {
 	case doctor.StatusPass:
-		fmt.Println("All checks passed. fernsicht is ready to wrap.")
+		fmt.Println("All checks passed. fernsicht is ready to run jobs.")
 		return 0
 	case doctor.StatusWarn:
 		fmt.Println("All required checks passed; some warnings — see above.")

@@ -18,6 +18,73 @@ Landing in the next release.
 
 ---
 
+## [cli/v0.2.0] — 2026-12-03
+
+Fernsicht is now a local, serverless job supervisor. You start a command
+as a job, then you, a script or a coding agent can check on it later.
+There is no signaling server, no viewer page and no QR code: job state
+is plain files under the state directory, and nothing leaves your
+machine unless you pass `--webhook`. No accounts, no telemetry, no server.
+
+### Added
+
+- **Jobs.** Every `fernsicht run` records a job (state, progress, ETA,
+  error lines, output) under the state directory, mode `0700`, files
+  `0600`. `run -d` (`--detach`) runs it under a detached supervisor and
+  returns; `--name` names it.
+- **New commands:** `ls`, `status`, `wait`, `watch`, `logs` and `stop`.
+  A job is addressed by number, name or `last`.
+- **`wait` exit codes** an agent can branch on: 0 succeeded, 1 failed,
+  2 canceled or lost, 3 stalled, 4 timed out while running, 5 condition
+  matched, 64 usage error or unknown job. `--until done|stalled|
+  progress:F|match:REGEX`, `--timeout` (default 9m), `--any|--all`,
+  `--json`.
+- **Stall detection** (`--stall-after`, floor 10m) and **lost-job
+  detection** (a vanished supervisor is reported as `lost`).
+- `FERNSICHT_STATE_DIR`, `--state-dir` and `[jobs]` in `.fernsicht.toml`
+  (`state_dir`, `stall_after`, `retention_days`, `log_cap_mb`,
+  `error_patterns`). Finished jobs are pruned after 30 days; logs are
+  capped at 50 MB.
+- `run --error-pattern`, `run --webhook` now posts the final job record.
+- **`demo`** starts a detached one-minute demo job and watches it.
+- **`doctor`** checks the state directory and detached start instead of
+  the network. Error codes `E060` (state directory not writable) and
+  `E061` (no such job).
+- Windows CI job (`windows-latest`) for the internal packages and
+  detached start.
+- Shell completion for all four shells covers every new command.
+- `docs/job-format.md`: the contract of the on-disk job format.
+
+### Changed
+
+- The default job label is the command collapsed onto one line, so a
+  multi-line `python -c "..."` no longer breaks `ls`.
+- Docker image: no bridge module, runs as an unprivileged user with
+  `FERNSICHT_STATE_DIR=/state`.
+- The CLI is a self-contained module and no longer depends on `bridge/`.
+
+### Removed
+
+- **The signaling server and the viewer.** `fernsicht url` now prints
+  `fernsicht url was removed in 0.2; use: fernsicht ls` and exits 2.
+- Flags `--server-url`, `--join-secret`, `--max-viewers`, `--share`,
+  `--qr`, `--no-qr`, `--copy-url`, `--url-file` and
+  `--no-fail-on-bridge`. They are still accepted with a warning so old
+  scripts keep working. The config keys `qr`, `default_label` and
+  `rate_limit_ticks_per_sec` are accepted and ignored.
+- `run --strict` no longer concerns a bridge: it exits 255 when the job
+  cannot be recorded (exit 200 is gone).
+- The `doctor` DNS, TCP, TLS, `/healthz` and proxy checks, the QR code
+  renderer and the viewer-URL banner.
+
+### Deprecated
+
+- Error codes `E001`-`E019` and `E040`-`E049` belonged to the removed
+  server. They stay in the catalog (codes are stable) as "deprecated in
+  0.2: Fernsicht no longer uses a server" and are no longer emitted.
+
+---
+
 ## [cli/v0.1.2] — 2026-04-20
 
 ### Fixed

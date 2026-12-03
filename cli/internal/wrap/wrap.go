@@ -4,8 +4,8 @@
 // command alone: forwarded input/output, mirrored exit code, signals
 // delivered to the wrapped command's process group.
 //
-// Phase 1: no progress detection, no bridge integration. Phase 2 hooks
-// the parser into the stdout/stderr stream; Phase 3 wires the bridge.
+// Progress detection hooks the parser into the stdout/stderr stream;
+// the supervisor package records what it finds.
 package wrap
 
 import (
@@ -55,12 +55,12 @@ type Options struct {
 	StrictMagic bool // exit 250 on invalid magic-prefix lines
 
 	// OnTick is called for every parsed Tick (Tier-1 or magic).
-	// Phase 3 wires this to bridge.Tick. nil → fall back to printing
+	// The supervisor records ticks here. nil → fall back to printing
 	// `[parse]` lines via ErrLog.
 	OnTick func(parse.Tick)
 
 	// OnLifecycle is called for magic start/end/label/url events.
-	// Phase 3 wires this to bridge lifecycle calls.
+	// The supervisor records lifecycle events here.
 	OnLifecycle func(parse.MagicLine)
 
 	// OnLine is called for every emitted output line (ANSI-stripped,
@@ -97,8 +97,8 @@ type Options struct {
 	SignalSource <-chan os.Signal
 
 	// OnSIGUSR1 is fired on each SIGUSR1 the wrap layer receives.
-	// Phase 4: the run subcommand uses this to re-print the viewer
-	// URL banner on demand. Nil ≡ ignore the signal.
+	// Hook for callers that want to react to SIGUSR1. Nil ≡ ignore
+	// the signal.
 	OnSIGUSR1 func()
 
 	// SecondInterruptWindow / TermDeadline override the defaults from
@@ -497,8 +497,7 @@ func pumpSignals(ctx context.Context, cmd *exec.Cmd,
 			}
 			if isReprintSignal(ssig) {
 				// Caller-defined hook; doesn't propagate to the
-				// wrapped command. Used by the run subcommand to
-				// re-print the viewer URL on demand.
+				// wrapped command.
 				if opts.OnSIGUSR1 != nil {
 					opts.OnSIGUSR1()
 				}

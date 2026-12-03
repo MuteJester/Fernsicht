@@ -3,45 +3,55 @@
 Top issues users hit and how to fix them. Run `fernsicht doctor`
 first — it catches most environment problems automatically.
 
-## "Could not reach signaling server" (E001)
+## "State directory not writable" (E060)
 
-**Symptoms:** session-open fails; you see `E001` or "POST /session:
-Post ...: dial tcp ...".
+**Symptoms:** `run` prints `job recording unavailable`, or runs
+unrecorded; `fernsicht doctor` shows `[FAIL] state directory`.
 
-Most common causes:
-
-- **Behind a corporate proxy** — set `HTTPS_PROXY=http://proxy.corp:8080`
-  (Go's HTTP client honors this automatically). If you also need
-  basic auth: `HTTPS_PROXY=http://user:pw@proxy.corp:8080`.
-- **Firewall blocking outbound 443** — fernsicht only needs HTTPS to
-  the signaling server (default `signal.fernsicht.space`). Check
-  with `curl -v https://signal.fernsicht.space/healthz`.
-- **DNS resolution failed** — `nslookup signal.fernsicht.space`
-  should resolve. If your network has a captive portal or filtered
-  DNS, you'll see this fail.
+Fernsicht keeps every job as files under the state directory. Check
+where it is and whether you can write there:
 
 ```bash
-# Use the doctor to find which check fails:
-fernsicht doctor
+fernsicht doctor            # shows the resolved path
+export FERNSICHT_STATE_DIR=$HOME/.fernsicht-jobs   # or pass --state-dir
 ```
 
-If the signaling service is unavailable, Fernsicht warns and runs your
-command without monitoring. To require monitoring before a job starts,
-use `fernsicht run --strict -- ./script.sh`.
+Without `--strict`, the wrapped command still runs (its exit code is
+mirrored) and fernsicht prints one warning. With `--strict`, `run`
+exits 255 instead of running unrecorded.
 
-## "TLS handshake failed" (E002)
+A read-only home, a full disk, or a container user with no home
+directory are the usual causes. The official Docker image sets
+`FERNSICHT_STATE_DIR=/state` for this reason.
 
-You're behind a TLS-intercepting corporate proxy. Most enterprise
-firewalls re-sign HTTPS traffic with a corporate CA installed in the
-OS trust store; if fernsicht doesn't trust that CA, the handshake
-fails.
+## "No such job" (E061)
 
-Workaround: **add the corporate CA to the system trust store**.
-Go's `crypto/x509` reads the OS trust store automatically, so once
-the CA is installed system-wide, fernsicht picks it up with no flag.
+`status`, `wait`, `watch`, `logs` and `stop` answer an unknown job at
+once with exit 64. Check `fernsicht ls --all`, and that you use the
+same state directory as the run that created the job (finished jobs
+are pruned after 30 days).
 
-Verify with: `openssl s_client -connect signal.fernsicht.space:443`.
-If openssl's chain validation fails, fernsicht's will too.
+## A job shows `lost`
+
+The supervisor process vanished (killed with `kill -9`, machine
+rebooted) without finishing the job: its heartbeat stopped for more
+than 2 minutes, or its process is gone on this host. The wrapped
+command may or may not still be running; check with `ps`. `fernsicht
+wait` returns exit 2 for a lost job.
+
+## A detached job never starts
+
+`fernsicht doctor` has a `detached start` check that runs a one-step
+detached job and expects `succeeded` within 5 seconds. If it fails,
+look at `supervisor.log` in the job directory
+(`<state-dir>/jobs/<id>/supervisor.log`).
+
+## Old error codes (E001-E019, E040-E049)
+
+These belonged to the signaling server that 0.2 removed. They stay in
+the catalog as deprecated (`fernsicht doctor --explain E001`) and are
+never emitted. If you still see "signaling server" errors you are
+running a 0.1 binary: `fernsicht version`.
 
 ## "Wrapped command not found" (E020)
 
@@ -72,7 +82,7 @@ fernsicht --version
 quarantine attribute after installation:
 
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
 xattr -d com.apple.quarantine /usr/local/bin/fernsicht
 fernsicht --version
 ```
@@ -143,56 +153,29 @@ Common causes:
   Use the [magic prefix](magic-prefix.md) instead.
 - **`--no-detect` was passed** — disables Tier-1 entirely.
 
-## Viewers see nothing in the browser
+## Progress stays empty
 
-The CLI says `viewer:` and prints a URL, but the browser stays on
-"Awaiting signal" forever.
+`fernsicht status` shows `running no progress reported`.
 
-- **Wait** — if no progress events have been emitted yet, the bar
-  has nothing to show. The handshake completes immediately; ticks
-  arrive when the wrapped command produces parseable output.
-- **Check the wrapped command's output** — does it actually print
-  anything matching a Tier-1 pattern or magic prefix?
+- **Wait** - nothing is shown until the command prints a line the
+  parser recognises.
+- **Check the wrapped command's output** - does it print anything
+  matching a Tier-1 pattern or the magic prefix? `fernsicht logs last`
+  shows what was recorded.
 - **Run with `--debug`** to see the parser's view of stdout:
 
   ```bash
   fernsicht run --debug --no-pty -- ./your-script.sh 2>&1 | grep '\[parse\]'
   ```
 
-## "Browser refused to connect"
-
-The viewer URL points at `app.fernsicht.space` (the GH Pages-hosted
-viewer). If the browser can't reach it:
-
-- Check your network / firewall — `app.fernsicht.space` is on
-  GitHub Pages CDN.
-- The URL fragment (`#room=abc12345&role=viewer`) MUST be preserved.
-  If you're sharing the URL via tools that strip fragments (rare
-  but possible), wrap it.
-
-## Session disconnected mid-run (heartbeat lost)
-
-Sessions have a 12-hour ceiling enforced by the signaling server
-(E011). The CLI will warn at ~80% of the budget. For longer jobs,
-restart fernsicht periodically:
-
-```bash
-# Naive periodic restart wrapper:
-while true; do
-    fernsicht run -- ./long-job.sh
-    sleep 5
-done
-```
-
-Or split work into 8-hour chunks.
-
-## Performance: bar lags way behind wrapped command's actual progress
+## Performance: progress lags behind the wrapped command
 
 - **Buffering** — see "magic-prefix lines aren't being detected"
   above; same root cause.
-- **Tick volume** — fernsicht caps tick rate to ~10/sec by design
-  (avoids saturating the bridge). If your tool emits 1000 progress
-  lines/second, you'll see ~1% of them ticked.
+- **Event volume** - progress events in `events.jsonl` are thinned to
+  a change of at least 1% or one every 30 s, and `job.json` is written
+  at most once a second. If your tool emits 1000 progress lines per
+  second, `status` still shows the latest value within a second.
 
 ## "fernsicht run: unknown command"
 
@@ -203,23 +186,6 @@ You meant `fernsicht run -- <command>` but typed `fernsicht run
 [fernsicht] error: missing `--` separator before the wrapped command.
             Did you mean: fernsicht run -- python train.py
 ```
-
-## Self-hosted signaling server: misc errors
-
-If you run your own signaling server, set:
-
-```bash
-export FERNSICHT_SERVER_URL=https://your-signal.example.com
-export FERNSICHT_JOIN_SECRET=<your-secret-from-fernsicht.env>
-```
-
-Or pass via flags. Common gotchas:
-
-- The server's `SENDER_JOIN_SECRET` must match `FERNSICHT_JOIN_SECRET`
-  exactly. A trailing newline or whitespace in the env file breaks
-  this silently — check `cat -A /etc/fernsicht/fernsicht.env`.
-- The `MAX_VIEWERS_PER_ROOM` server cap can shadow your `--max-viewers`
-  flag. Check `journalctl -u fernsicht -n 100`.
 
 ## Reporting a bug
 

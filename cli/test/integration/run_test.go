@@ -50,11 +50,15 @@ func TestMain(m *testing.M) {
 // there but the integration tests assume a unix shell environment).
 func fernsicht(t *testing.T) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
+	// Only the Windows-named tests avoid unix shell tools.
+	if runtime.GOOS == "windows" && !strings.Contains(t.Name(), "Windows") {
 		t.Skip("integration tests require unix shell tools")
 	}
 	binOnce.Do(func() {
 		out := filepath.Join(binTmpDir, "fernsicht")
+		if runtime.GOOS == "windows" {
+			out += ".exe"
+		}
 		cmd := exec.Command("go", "build", "-o", out,
 			"github.com/MuteJester/fernsicht/cli/cmd/fernsicht")
 		cmd.Dir = "../.." // run from cli/ directory

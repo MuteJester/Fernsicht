@@ -31,8 +31,8 @@ fernsicht run -- pytest tests/
 ```
 
 The conftest hooks pytest's `pytest_runtest_logreport` to emit a
-magic-prefix line per completed test. Viewers see N/M ticks with
-the test name as the label.
+magic-prefix line per completed test. `status` and `watch` show N/M
+progress with the test name as the task label.
 
 ## How `conftest.py` works
 

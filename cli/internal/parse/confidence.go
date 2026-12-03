@@ -22,7 +22,7 @@ import (
 //      Counters reset.
 //
 // The wrap layer holds one Confidence per session and consults it
-// before forwarding a Tier-1 match to the bridge.
+// before recording a Tier-1 match.
 //
 // Magic-prefix matches BYPASS confidence — explicit user intent
 // always wins.

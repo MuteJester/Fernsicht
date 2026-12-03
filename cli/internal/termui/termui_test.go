@@ -1,35 +1,9 @@
 package termui
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 )
-
-func TestQR_RendersBlockArt(t *testing.T) {
-	var buf bytes.Buffer
-	if err := QR(&buf, "https://app.example/#room=abc"); err != nil {
-		t.Fatal(err)
-	}
-	out := buf.String()
-	if !strings.ContainsAny(out, "█▀▄") {
-		t.Errorf("expected QR block characters in output; got %d bytes:\n%s",
-			len(out), out)
-	}
-	// Should have multiple rows.
-	rows := strings.Count(out, "\n")
-	if rows < 5 {
-		t.Errorf("expected QR to span ≥ 5 rows; got %d", rows)
-	}
-}
-
-func TestQR_AcceptsLongURLs(t *testing.T) {
-	var buf bytes.Buffer
-	long := "https://app.fernsicht.space/#room=" + strings.Repeat("x", 60)
-	if err := QR(&buf, long); err != nil {
-		t.Errorf("QR refused long URL: %v", err)
-	}
-}
 
 func TestHyperlink_NoTermProgram_ReturnsBare(t *testing.T) {
 	t.Setenv("TERM_PROGRAM", "")
@@ -72,22 +46,3 @@ func TestHyperlink_KittyTERMSupported(t *testing.T) {
 	}
 }
 
-func TestQREnabled(t *testing.T) {
-	cases := []struct {
-		on, off, tty bool
-		want         bool
-	}{
-		{false, false, true, true},
-		{false, false, false, false},
-		{true, false, false, true},
-		{false, true, true, false},
-		{true, true, true, false}, // off wins
-	}
-	for _, tc := range cases {
-		got := QREnabled(tc.on, tc.off, tc.tty)
-		if got != tc.want {
-			t.Errorf("QREnabled(on=%v off=%v tty=%v): got %v want %v",
-				tc.on, tc.off, tc.tty, got, tc.want)
-		}
-	}
-}

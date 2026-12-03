@@ -6,9 +6,9 @@
 //	run         — run a command as a recorded job, -d to detach (run.go)
 //	stop        — stop a running job (stop.go)
 //	__supervise — hidden: the detached supervisor of `run -d` (supervise.go)
-//	demo        — try live progress for one minute (demo.go)
+//	demo        — one-minute demo job, watched in-process (demo.go)
 //	url         — removed in 0.2 (this file)
-//	doctor      — diagnose installation / network (doctor.go)
+//	doctor      — diagnose this installation (doctor.go)
 //	magic       — magic-prefix protocol reference (magic.go)
 //	completion  — generate shell completion scripts (completion.go)
 //	update      — check for / install a newer version (update.go)
@@ -129,53 +129,49 @@ func printVersion(w io.Writer) {
 	fmt.Fprintf(w, "  os/arch:  %s/%s\n", runtime.GOOS, runtime.GOARCH)
 }
 
-// printHelp renders the top-level help. Layout matches CLI plan §4.5.
+// printHelp renders the top-level help.
 func printHelp(w io.Writer) {
 	fmt.Fprint(w, `fernsicht — run commands as jobs you can check on later.
 
 USAGE
     fernsicht <command> [flags]
-    fernsicht run -- <wrapped command> [args...]
+    fernsicht run [-d] [--name NAME] -- <wrapped command> [args...]
 
 COMMANDS
     run         Run a command as a recorded job (-d: detach and return).
-    stop        Stop a running job.
-    wait        Block until a job ends, stalls or matches; print one digest.
-    watch       Follow a job live: one line per milestone (for humans).
-    ls          List jobs.
+    ls          List jobs (AGE is the time since the job started).
     status      Show a job's digest.
+    wait        Block until a job ends, stalls or matches; print one digest.
+    watch       Follow a job live: one line per milestone.
     logs        Show a job's output.
-    demo        Try a one-minute live progress demo.
-    url         Removed in 0.2.
-    doctor      Check that fernsicht can reach the signaling server.
+    stop        Stop a running job.
+    demo        Run a one-minute demo job and watch it.
+    doctor      Check that fernsicht works on this machine.
     magic       Show the magic-prefix protocol reference.
     completion  Generate shell completion scripts.
     update      Check for or install a newer version.
     version     Print version + build info.
 
 EXAMPLES
-    # Try the viewer on your phone:
-    fernsicht demo
-
-    # Wrap a Python script:
-    fernsicht run -- python train.py
-
-    # Start a job in the background, then stop it:
+    # Start a long job in the background:
     fernsicht run -d --name train -- python train.py
-    fernsicht stop train
 
-    # Check that fernsicht is working:
-    fernsicht doctor
+    # Block until it ends; the exit code says how it went:
+    fernsicht wait train
+
+    # See every job:
+    fernsicht ls
+
+    # Try it without writing anything first:
+    fernsicht demo
 
     # Tab completion for your shell (one-time):
     fernsicht completion bash > /etc/bash_completion.d/fernsicht
 
 LEARN MORE
-    fernsicht <subcommand> --help   per-subcommand reference
+    fernsicht <command> --help   per-command reference
     https://github.com/MuteJester/Fernsicht
 
-    Privacy: no telemetry, no accounts, no server. Jobs are recorded
-    as plain files on this machine; nothing leaves it unless you
-    pass --webhook.
+    No accounts, no telemetry, no server: job state is local files under the state directory.
 `)
 }

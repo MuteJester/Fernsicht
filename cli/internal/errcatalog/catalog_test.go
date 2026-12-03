@@ -64,3 +64,21 @@ func TestEachEntry_HasNonEmptyFields(t *testing.T) {
 		}
 	}
 }
+
+func TestServerCodesDeprecatedAndJobCodesPresent(t *testing.T) {
+	for _, code := range []string{"E001", "E002", "E003", "E040", "E041", "E042"} {
+		e, ok := Lookup(code)
+		if !ok || !strings.Contains(e.Cause, "deprecated in 0.2: Fernsicht no longer uses a server") {
+			t.Errorf("%s: want deprecated entry, got %+v", code, e)
+		}
+	}
+	for code, summary := range map[string]string{"E060": "state directory not writable", "E061": "no such job"} {
+		e, ok := Lookup(code)
+		if !ok || e.Class != ClassJobs || !strings.EqualFold(strings.TrimSuffix(e.Summary, "."), summary) {
+			t.Errorf("%s: got %+v", code, e)
+		}
+	}
+	if e, _ := Lookup("E020"); strings.Contains(e.Cause, "deprecated") {
+		t.Error("E020 must not be deprecated")
+	}
+}

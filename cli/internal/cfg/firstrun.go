@@ -7,7 +7,7 @@ import (
 )
 
 // firstRunMarkerPath returns the path to the file whose presence
-// signals "this user has run fernsicht at least once before."
+// means "this user has run fernsicht at least once before."
 //
 // Honors $XDG_CONFIG_HOME with the conventional ~/.config fallback
 // (mirrors the spec at https://specifications.freedesktop.org/basedir-spec).

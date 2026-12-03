@@ -17,7 +17,6 @@ The bundled `.fernsicht.toml` contributes:
 
 ```toml
 [run]
-default_label = "snakemake"
 default_unit  = "step"
 
 [[detection.patterns]]
@@ -28,7 +27,7 @@ total_capture = 2
 ```
 
 Now ticks fire with `n` + `total` (computed `value = n/total`),
-labeled "snakemake", unit "step". Viewers see a clean labeled bar.
+unit "step". `fernsicht status` shows a clean N/M progress.
 
 ## With magic prefix instead
 
@@ -48,7 +47,7 @@ rule align:
         '''
 ```
 
-The bridge implicitly ends any previous task on each new `start`.
+Fernsicht implicitly ends any previous task on each new `start`.
 
 ## Verifying
 

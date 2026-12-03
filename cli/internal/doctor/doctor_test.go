@@ -2,11 +2,11 @@ package doctor
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestPlatformSupport_RecognizesCurrentPlatform(t *testing.T) {
@@ -18,74 +18,60 @@ func TestPlatformSupport_RecognizesCurrentPlatform(t *testing.T) {
 	}
 }
 
-func TestDNS_LocalhostResolves(t *testing.T) {
-	cfg := Config{ServerURL: "https://localhost"}.defaults()
-	res := cfg.checkDNS(context.Background())
-	if res.Status != StatusPass {
-		t.Errorf("expected PASS for localhost; got %v: %s", res.Status, res.Detail)
+func TestStateDir_OKAndMode(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	res := Config{StateDir: dir}.checkStateDir(context.Background())
+	if res.Status != StatusPass || !strings.Contains(res.Detail, dir) {
+		t.Errorf("want PASS showing the path; got %v: %s", res.Status, res.Detail)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	loose := t.TempDir()
+	if err := os.Chmod(loose, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if res := (Config{StateDir: loose}).checkStateDir(context.Background()); res.Status != StatusWarn {
+		t.Errorf("0755 dir: want WARN; got %v: %s", res.Status, res.Detail)
 	}
 }
 
-func TestDNS_BadHostFails(t *testing.T) {
-	cfg := Config{ServerURL: "https://no.such.host.example.invalid"}.defaults()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	res := cfg.checkDNS(ctx)
+func TestStateDir_UnwritableFails(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs unix permissions and a non-root user")
+	}
+	ro := filepath.Join(t.TempDir(), "ro")
+	if err := os.Mkdir(ro, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	res := Config{StateDir: ro}.checkStateDir(context.Background())
+	if res.Status != StatusFail || !strings.Contains(res.Hint, "E060") {
+		t.Errorf("want FAIL with E060; got %v: %s / %s", res.Status, res.Detail, res.Hint)
+	}
+}
+
+func TestDetachedStart_BadExeFails(t *testing.T) {
+	res := Config{Exe: filepath.Join(t.TempDir(), "nope")}.checkDetachedStart(context.Background())
 	if res.Status != StatusFail {
-		t.Errorf("expected FAIL for bogus host; got %v: %s", res.Status, res.Detail)
+		t.Errorf("want FAIL for missing binary; got %v: %s", res.Status, res.Detail)
 	}
 }
 
-func TestHealthz_OKFromFakeServer(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(200)
-		_, _ = w.Write([]byte("ok"))
-	}))
-	defer srv.Close()
-	cfg := Config{ServerURL: srv.URL, HTTPClient: srv.Client()}.defaults()
-	res := cfg.checkHealthz(context.Background())
-	if res.Status != StatusPass {
-		t.Errorf("expected PASS; got %v: %s", res.Status, res.Detail)
+func TestDefaultChecks_NoNetworkChecks(t *testing.T) {
+	var names []string
+	for _, c := range DefaultChecks(Config{StateDir: t.TempDir()}) {
+		names = append(names, c.Name)
 	}
-}
-
-func TestHealthz_NonOKFails(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "boom", 500)
-	}))
-	defer srv.Close()
-	cfg := Config{ServerURL: srv.URL, HTTPClient: srv.Client()}.defaults()
-	res := cfg.checkHealthz(context.Background())
-	if res.Status != StatusFail {
-		t.Errorf("expected FAIL; got %v: %s", res.Status, res.Detail)
+	all := strings.Join(names, ",")
+	for _, want := range []string{"state directory", "detached start"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing check %q in %s", want, all)
+		}
 	}
-}
-
-func TestProxyEnv_NoProxyDefaultsToPass(t *testing.T) {
-	t.Setenv("HTTP_PROXY", "")
-	t.Setenv("HTTPS_PROXY", "")
-	t.Setenv("http_proxy", "")
-	t.Setenv("https_proxy", "")
-	cfg := Config{}.defaults()
-	res := cfg.checkProxyEnv(context.Background())
-	if res.Status != StatusPass {
-		t.Errorf("expected PASS when no proxy; got %v: %s", res.Status, res.Detail)
-	}
-	if !strings.Contains(res.Detail, "no proxy") {
-		t.Errorf("expected 'no proxy' message; got %q", res.Detail)
-	}
-}
-
-func TestProxyEnv_RedactsAuth(t *testing.T) {
-	t.Setenv("HTTPS_PROXY", "http://alice:supersecret@proxy.corp:8080")
-	t.Setenv("HTTP_PROXY", "")
-	cfg := Config{}.defaults()
-	res := cfg.checkProxyEnv(context.Background())
-	if strings.Contains(res.Detail, "supersecret") {
-		t.Errorf("proxy password leaked into detail: %q", res.Detail)
-	}
-	if !strings.Contains(res.Detail, "<redacted>") {
-		t.Errorf("expected '<redacted>' marker; got: %q", res.Detail)
+	for _, bad := range []string{"DNS", "tcp", "tls", "signaling", "proxy"} {
+		if strings.Contains(all, bad) {
+			t.Errorf("unexpected check %q in %s", bad, all)
+		}
 	}
 }
 
@@ -126,20 +112,5 @@ func TestRunner_FAILDominatesWARN(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "fix me") {
 		t.Errorf("expected hint in output; got: %q", buf.String())
-	}
-}
-
-func TestRedactProxyAuth(t *testing.T) {
-	cases := map[string]string{
-		"http://alice:pw@host:8080":          "http://<redacted>@host:8080",
-		"https://user:pw@proxy:443":          "https://<redacted>@proxy:443",
-		"http://proxy:8080":                  "http://proxy:8080", // no auth
-		"":                                   "",
-	}
-	for in, want := range cases {
-		got := redactProxyAuth(in)
-		if got != want {
-			t.Errorf("redactProxyAuth(%q): got %q want %q", in, got, want)
-		}
 	}
 }

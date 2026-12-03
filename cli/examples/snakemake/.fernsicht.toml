@@ -3,7 +3,6 @@
 # these defaults apply automatically.
 
 [run]
-default_label = "snakemake"
 default_unit  = "step"
 
 [[detection.patterns]]

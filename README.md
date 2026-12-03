@@ -49,12 +49,12 @@ Fernsicht wraps a command you already run and streams its progress (elapsed, ETA
 
 **macOS / Linux**
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
 ```
 
 **Windows (PowerShell)**
 ```powershell
-$env:VERSION = "cli/v0.1.2"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.ps1 | iex
+$env:VERSION = "cli/v0.2.0"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.ps1 | iex
 ```
 
 Verify:
@@ -62,22 +62,20 @@ Verify:
 fernsicht --version
 ```
 
-### 2. Try it on your phone
+### 2. Try the demo
 
-Run `fernsicht demo`, then scan the QR code or open the viewer link. The demo runs for one minute and needs no sample project. The demo command is available in builds from this checkout.
+Run `fernsicht demo`. It starts a one-minute demo job in the background and watches it fill in. Nothing to set up, nothing leaves your machine.
 
-### 3. Wrap any long-running command
+### 3. Run a long command as a job
 ```bash
-fernsicht run -- python train.py
-fernsicht run -- snakemake --cores 4
-fernsicht run -- pip install pandas
+fernsicht run -d --name train -- python train.py   # start it in the background
+fernsicht ls                                       # every job: state, %, ETA, age
+fernsicht wait train                               # block until it ends; the exit code says how
 ```
 
-Auto-detects tqdm / pip / snakemake-style output. For explicit progress from any program, emit lines prefixed with `__fernsicht__`.
+`wait` exits 0 when the job succeeded, 1 when it failed, 2 when it was canceled or lost, 3 when it stalled and 4 when it timed out still running. `fernsicht status train` prints a short digest, and `fernsicht watch train` prints one line per milestone.
 
-<p align="center">
-  <img src="./.github/assets/screenshots/terminal-qr.png" alt="Terminal showing fernsicht run printing a shareable viewer URL and QR code" width="720" />
-</p>
+Auto-detects tqdm / pip / snakemake-style output. For explicit progress from any program, emit lines prefixed with `__fernsicht__`.
 
 See [`cli/README.md`](cli/README.md) and [`cli/docs/`](cli/docs/) for flags, recipes, and troubleshooting.
 </details>

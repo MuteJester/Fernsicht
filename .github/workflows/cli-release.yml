@@ -70,9 +70,7 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: true
-          cache-dependency-path: |
-            cli/go.sum
-            bridge/go.sum
+          cache-dependency-path: cli/go.sum
 
       - name: Resolve version + reproducible timestamp
         id: vars
@@ -122,14 +120,10 @@ jobs:
           echo "Tag/manifest assertion passed."
 
       # Phase 0.2 — pre-publish green-CI gate. Only test the code
-      # this workflow actually ships: the CLI binary and the bridge
-      # (linked in via bridge/pkg/embed). Python / R / frontend tests
+      # this workflow actually ships: the CLI binary (a self-contained
+      # module with no other Fernsicht dependency). Python / R / frontend tests
       # belong to their own release workflows — a Python regression
       # shouldn't block a CLI release.
-      - name: Bridge tests
-        working-directory: bridge
-        run: go test -race -timeout 120s ./...
-
       - name: CLI tests
         working-directory: cli
         run: go test -race -timeout 120s ./...

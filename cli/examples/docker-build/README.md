@@ -75,9 +75,8 @@ output AND fernsicht's parser gets clean lines:
 
 ```yaml
 # GitHub Actions
-- name: Watchable Docker build
+- name: Recorded Docker build
   run: |
-    curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
-    fernsicht run --share -- docker build --progress=plain -t myapp . > viewer-url.txt
-    echo "::notice::Build viewer: $(cat viewer-url.txt)"
+    curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
+    fernsicht run --state-dir "$RUNNER_TEMP/fernsicht" -- docker build --progress=plain -t myapp .
 ```

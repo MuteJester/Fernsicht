@@ -490,9 +490,11 @@ func defaultLabel(explicit string, cmdArgs []string) string {
 	if explicit != "" {
 		return explicit
 	}
-	full := strings.Join(cmdArgs, " ")
-	if len(full) > 60 {
-		return full[:57] + "..."
+	// Collapse whitespace runs (including newlines from a multi-line
+	// `python -c` script) so the label is one line.
+	full := strings.Join(strings.Fields(strings.Join(cmdArgs, " ")), " ")
+	if r := []rune(full); len(r) > 60 {
+		return string(r[:57]) + "..."
 	}
 	return full
 }

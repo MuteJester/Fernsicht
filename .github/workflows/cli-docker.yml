@@ -62,13 +62,7 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: true
-          cache-dependency-path: |
-            cli/go.sum
-            bridge/go.sum
-
-      - name: Bridge tests
-        working-directory: bridge
-        run: go test -race -timeout 120s ./...
+          cache-dependency-path: cli/go.sum
 
       - name: CLI tests
         working-directory: cli

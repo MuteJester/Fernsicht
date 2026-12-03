@@ -1,19 +1,45 @@
 # fernsicht CLI reference
 
-Full reference for every subcommand and flag. For a friendlier
+Fernsicht runs commands as local jobs you can check on later. There is
+no server, no account and no telemetry: every job is a directory of
+plain files under the state directory (see
+[job-format.md](../../docs/job-format.md)). For a friendlier
 walkthrough start at [examples.md](examples.md).
 
 ## Subcommand index
 
 | Subcommand | What it does |
 |---|---|
-| [`run`](#fernsicht-run) | Wrap a command; broadcast its progress. |
-| [`url`](#fernsicht-url) | Print the viewer URL of running session(s). |
-| [`doctor`](#fernsicht-doctor) | Diagnose installation / network. |
+| [`run`](#fernsicht-run) | Run a command as a recorded job (`-d`: detach and return). |
+| [`ls`](#fernsicht-ls) | List jobs. |
+| [`status`](#fernsicht-status) | Show a job's digest. |
+| [`wait`](#fernsicht-wait) | Block until a job ends, stalls or matches; print one digest. |
+| [`watch`](#fernsicht-watch) | Follow a job live, one line per milestone. |
+| [`logs`](#fernsicht-logs) | Show a job's output. |
+| [`stop`](#fernsicht-stop) | Stop a running job. |
+| [`demo`](#fernsicht-demo) | Run a one-minute demo job and watch it. |
+| [`doctor`](#fernsicht-doctor) | Check that fernsicht works on this machine. |
 | [`magic`](#fernsicht-magic) | Show the magic-prefix protocol reference. |
 | [`completion`](#fernsicht-completion) | Generate shell completion scripts. |
 | [`update`](#fernsicht-update) | Check for / install a newer version. |
 | [`version`](#fernsicht-version) | Print version + build info. |
+
+## Job references and the state directory
+
+A `<job>` argument is the job's number (`7`), its `--name`
+(`train`, the newest job with that name) or `last`. An unknown job
+answers at once with exit 64 and a one-line message.
+
+The state directory is resolved in this order, first match wins:
+
+1. `--state-dir DIR`
+2. `FERNSICHT_STATE_DIR`
+3. `[jobs] state_dir` in `.fernsicht.toml`
+4. `$XDG_STATE_HOME/fernsicht`
+5. `~/.local/state/fernsicht` (Windows: `%LOCALAPPDATA%\fernsicht`)
+
+Directories are mode `0700` and files `0600`. Finished jobs are pruned
+after 30 days (`[jobs] retention_days`).
 
 ## `fernsicht run`
 
@@ -21,83 +47,77 @@ walkthrough start at [examples.md](examples.md).
 fernsicht run [flags] -- <command> [args...]
 ```
 
-Wraps a command, broadcasts its progress to a viewer URL.
-The `--` is required to separate fernsicht flags from the wrapped
-command's args (otherwise `fernsicht run python -V` is ambiguous —
-is `-V` ours or python's?).
+Runs a command as a recorded job. The wrapped command is never
+changed: its output, exit code and signals pass through untouched, and
+if recording breaks the command still runs. The `--` is required to
+separate fernsicht flags from the wrapped command's args.
+
+Without `-d` the command runs in the foreground, with the terminal as
+its stdio, and `run` exits with the command's exit code. The job is
+recorded either way, so `status` and `logs` work afterwards. With `-d`
+a detached supervisor runs the command and `run` returns once the job
+is running, printing its number. A command that ends inside the
+startup window (`true`, `false`, a missing binary) prints its final
+digest instead and exits 0, 1 or 254.
 
 ### Examples
 
 ```bash
-# Auto-detect tqdm/pip-style progress:
+# Run something long in the background, then check on it:
+fernsicht run -d --name train -- python train.py
+fernsicht wait train
+
+# Foreground, auto-detecting tqdm/pip-style progress:
 fernsicht run -- pip install pandas
 
 # Manual markers (any program / language):
-fernsicht run -- bash my_script.sh
-# ... where my_script.sh emits:
-#     for i in {1..100}; do
-#         echo "__fernsicht__ progress $i/100"
-#         sleep 1
-#     done
+#     for i in {1..100}; do echo "__fernsicht__ progress $i/100"; sleep 1; done
 
 # Custom regex for a tool we don't know about:
 fernsicht run --pattern '\[(\d+)/(\d+)\]' -- ./mytool
 
-# Strict mode for CI (fails the run if monitoring breaks):
+# CI: fail with exit 255 instead of running unrecorded:
 fernsicht run --strict -- ./long_test.sh
 ```
 
-### Core flags
+### Job flags
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--label STRING` | (deparsed cmd) | Task label shown to viewers. |
+| `-d`, `--detach` | off | Run under a detached supervisor; print the job number and return. |
+| `--name NAME` | (none) | Job name, usable instead of the number. `^[A-Za-z][A-Za-z0-9._-]{0,63}$`. |
+| `--label STRING` | the command, on one line, cut to 60 chars | Display label when there is no name. |
+| `--state-dir DIR` | (see above) | Job state directory. |
+| `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. |
+| `--error-pattern REGEX` | (none) | Extra regex marking an output line as an error (repeatable). |
+| `--webhook URL` | (none) | POST the final job record as JSON to URL when the job ends. The only network call fernsicht makes. |
 | `--unit STRING` | `it` | Progress unit, e.g. `epoch`, `batch`, `row`. |
-| `--max-viewers INT` | `8` | Cap on concurrent viewers. |
-| `--webhook URL` | — | POST JSON to URL on session end. |
 
 ### Detection flags
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--no-detect` | off | Disable Tier-1 auto-detection; only the magic prefix runs. |
+| `--no-detect` | off | Disable auto-detection; only the magic prefix runs. |
 | `--no-magic` | off | Don't intercept `__fernsicht__` lines. |
-| `--strict-magic` | off | Exit 250 on invalid magic-prefix line. |
-| `--pattern REGEX` | (none) | Add a custom regex (repeatable). See [magic-prefix.md](magic-prefix.md#custom-patterns). |
+| `--strict-magic` | off | Exit 250 on an invalid magic-prefix line. |
+| `--pattern REGEX` | (none) | Add a custom progress regex (repeatable). See [magic-prefix.md](magic-prefix.md#custom-patterns). |
 
-### Output flags
-
-| Flag | Default | Notes |
-|---|---|---|
-| `--share` | off | Print URL on stdout, suppress chrome. Useful for `URL=$(fernsicht run --share -- ./script.sh &)`. |
-| `--copy-url` | off | Copy URL to system clipboard (uses xclip/wl-copy/pbcopy/clip.exe). |
-| `--qr` / `--no-qr` | auto | QR code in terminal (default: on when stderr is a tty). |
-| `--quiet` | off | Suppress fernsicht's own output (URL still printed). |
-| `--output {text,json}` | text | Machine-readable mode. |
-
-### Environment flags
+### Output and environment flags
 
 | Flag | Default | Notes |
 |---|---|---|
-| `--no-pty` | off | Don't allocate a pty (for restricted CI / no-tty environments). |
+| `--quiet` | off | Suppress fernsicht's own output. |
+| `--output {text,json}` | text | Machine-readable event lines on stdout. |
+| `--no-pty` | off | Don't allocate a pty (restricted CI / no-tty environments). |
 | `--no-unbuffer` | off | Don't set `PYTHONUNBUFFERED=1` etc. |
-| `--strict` | off | Require monitoring at startup (exit 255 if unavailable). Stop the wrapped command if monitoring fails mid-run (exit 200). |
-| `--no-fail-on-bridge` | off | Allow the command to start without monitoring even with `--strict`. The default behavior without `--strict` already allows it. |
+| `--strict` | off | Exit 255 instead of running unrecorded when the job cannot be recorded. |
+| `--config PATH` | (auto) | Explicit `.fernsicht.toml`; otherwise searched cwd, home, XDG. |
+| `--debug` | off | Verbose internal logging (parser hits). Same as `FERNSICHT_DEBUG=1`. |
 
-### Config / network flags
-
-| Flag | Default | Notes |
-|---|---|---|
-| `--server-url URL` | `https://signal.fernsicht.space` | Signaling server URL. |
-| `--join-secret STR` | `$FERNSICHT_JOIN_SECRET` | Server auth (when configured). |
-| `--config PATH` | (auto) | Explicit `.fernsicht.toml` path; otherwise searched cwd → home → XDG. |
-| `--url-file PATH` | (auto) | Where to write the per-PID URL file. |
-
-### Debug
-
-| Flag | Notes |
-|---|---|
-| `--debug` | Verbose internal logging (parser hits, bridge state). Equivalent to `FERNSICHT_DEBUG=1`. |
+The 0.1 flags `--server-url`, `--join-secret`, `--max-viewers`,
+`--share`, `--qr`, `--no-qr`, `--copy-url`, `--url-file` and
+`--no-fail-on-bridge` are still accepted so old scripts keep working.
+They print a warning and do nothing.
 
 ### Exit codes
 
@@ -105,86 +125,160 @@ fernsicht run --strict -- ./long_test.sh
 |---|---|
 | 0..127 | Wrapped command's exit code (mirrored). |
 | 128+N | Wrapped command killed by signal N. |
-| 200 | `--strict` mode: bridge failed mid-run. |
 | 250 | `--strict-magic`: invalid magic-prefix line encountered. |
-| 254 | Couldn't spawn wrapped command (not found, permission). |
-| 255 | Bridge / signaling failure that prevented wrapping at all. |
+| 254 | Couldn't spawn the wrapped command (not found, permission). |
+| 255 | `--strict`: the job could not be recorded (state directory unusable). |
 
-The default behavior **never overrides** on mid-run failure: if the
-bridge dies but the wrapped command keeps going, you get the wrapped
-command's exit code. CI users opt into stricter semantics with
-`--strict` / `--strict-magic`.
+With `-d`, the exit code is about starting: 0 once the job is running
+(or ended successfully inside the startup window), 1 if it already
+failed, 2 if it was canceled or lost, 254 and 255 as above.
 
-## `fernsicht url`
+## `fernsicht ls`
 
 ```
-fernsicht url [--all] [--pid PID]
+fernsicht ls [--all] [--json] [--state-dir DIR]
 ```
 
-Prints the viewer URL of currently-running fernsicht sessions on
-this host. Useful for headless workflows where the original
-`viewer:` line scrolled out of your terminal hours ago.
+Lists jobs: `ID`, `NAME`, `STATE`, `PROGRESS`, `ETA` and `AGE`. `AGE` is
+the time since the job started. By default it shows running jobs, plus
+jobs that ended in the last 24 hours or that no reader has looked at
+yet (marked `(new)`). `--all` shows every job still in the store;
+`--json` prints the records as a JSON array. A `HOST` column appears
+when the store holds jobs from other machines (shared home).
 
-### Examples
-
-```bash
-# Single session running → just the URL.
-fernsicht url
-
-# Multiple sessions → table.
-fernsicht url --all
-
-# A specific PID:
-fernsicht url --pid 12345
-
-# Pipe to slack-cli or similar:
-slack-cli post "$(fernsicht url --pid $!)"
+```
+ID  NAME   STATE            PROGRESS  ETA   AGE
+3   train  running          63%       38m   1h02m
+4   eval   succeeded (new)  100%      -     12m
 ```
 
-Sessions are discovered by reading URL files at
-`$XDG_RUNTIME_DIR/fernsicht/<pid>.url` (or `/tmp/fernsicht-<pid>.url`).
-Stale entries (PID gone) are silently filtered.
+Exit code: 0.
 
-### Exit codes
+## `fernsicht status`
 
-| Code | Meaning |
+```
+fernsicht status <job> [--json] [--state-dir DIR]
+```
+
+Prints the job's digest: a short text of at most a screen with the
+state, progress, rate, ETA, elapsed time, the first 3 and last 5
+spotted error lines and the last output lines (each cut to 300
+characters). `--json` prints the full assessed record instead.
+Reading a finished job marks it seen. Exit code: 0, or 64 for an
+unknown job.
+
+## `fernsicht wait`
+
+```
+fernsicht wait <job...> [--until COND] [--timeout 9m] [--any|--all] [--json]
+```
+
+Blocks, silently, until the condition holds, then prints one digest per
+job and exits with a code that says what happened. This is the
+primitive for agents and scripts: one call replaces a polling loop.
+
+| `--until` | Returns when |
 |---|---|
-| 0 | Found a session and printed its URL. |
-| 1 | No sessions found, or `--pid N` didn't match. |
+| (default) | the job ended or stalled. |
+| `done` | the job ended (succeeded, failed, canceled or lost). |
+| `stalled` | the job stalled, or ended. |
+| `progress:F` | progress reached fraction `F` (`0.5` = 50%), or the job ended. |
+| `match:REGEX` | a new output line matches, or the job ended. |
+
+With several jobs, `--any` (default) returns when the first meets the
+condition and `--all` when every job has. `--timeout` defaults to `9m`
+(under the usual 10-minute tool-call limit); on timeout the job keeps
+running and the exit code is 4. Ctrl-C returns 130 and leaves the job
+alone. `--json` prints `{"code":N,"jobs":[...]}`.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | succeeded |
+| 1 | failed |
+| 2 | canceled or lost |
+| 3 | stalled |
+| 4 | timed out while still running |
+| 5 | condition matched |
+| 64 | usage error or unknown job |
+
+## `fernsicht watch`
+
+```
+fernsicht watch <job> [--every 10] [--state-dir DIR]
+```
+
+Follows a job live for humans and for agent monitor tools: one plain
+text line per milestone, no cursor control. A line is printed when
+progress crosses a multiple of `--every` percent (default 10), at task
+changes, error lines, stalls and resumes, and when the job ends:
+
+```
+17:07:53 job 1  started "train"
+17:09:10 job 1  10% (1/10 epoch) · ETA 11m
+17:21:40 job 1  STALLED · no progress for 10m
+17:48:02 job 1  FAILED (exit 1)
+```
+
+Ctrl-C stops watching, not the job (exit 130). When the job ends the
+exit code is the same as `wait`'s for that job (0, 1 or 2).
+
+## `fernsicht logs`
+
+```
+fernsicht logs <job> [--tail N] [--errors] [--grep REGEX] [--all] [--state-dir DIR]
+```
+
+Prints the job's committed output with line numbers: the last 50 lines
+by default. `--tail N` and `--all` change how much, `--grep` keeps
+matching lines, and `--errors` prints only the spotted error lines.
+Output is ANSI-stripped with `\r` redraws collapsed, so progress bars
+do not flood the log. When the cap (50 MB) dropped the middle, a
+`[fernsicht: N lines omitted]` line shows where.
+
+## `fernsicht stop`
+
+```
+fernsicht stop <job> [--state-dir DIR]
+```
+
+Asks the job's supervisor to stop the command (it sends SIGTERM to the
+command's process group) and waits up to 15 seconds for the job to end,
+then prints its digest. Stopping a job that has already ended just
+prints its digest. Exit 0 once the job ended; 1 if it did not stop in
+time; 64 for an unknown job.
+
+## `fernsicht demo`
+
+```
+fernsicht demo
+```
+
+Starts a detached 30-step demo job named `demo` (2 seconds per step,
+one minute in all), watches it with the same logic as `watch`, then
+prints the final digest and `Try: fernsicht ls · fernsicht status N ·
+fernsicht wait N`. Ctrl-C stops watching, not the job. Nothing leaves
+your machine.
 
 ## `fernsicht doctor`
 
 ```
-fernsicht doctor [--server-url URL] [--no-color]
+fernsicht doctor [--state-dir DIR] [--no-color]
 fernsicht doctor --explain Exxx
 ```
 
-Runs the diagnostic suite. 11 checks covering: binary integrity,
-platform support, libc compatibility, DNS resolution, TCP
-connectivity, TLS handshake, signaling `/healthz`, proxy
-environment, pty allocation, magic-prefix parser smoke, telemetry-
-free declaration. Each check shows PASS / WARN / FAIL with an
-actionable hint when not PASS.
+Runs a local diagnostic suite: binary integrity, platform support,
+libc compatibility, `state directory` (resolves, is writable, mode
+`0700`, shows the path), `detached start` (spawns a detached demo job
+and confirms it ends `succeeded` within 5 seconds), pty allocation,
+the magic-prefix parser and a telemetry-free declaration. It makes no
+network calls. Each check shows PASS / WARN / FAIL with a hint when
+not PASS.
 
-`--explain Exxx` looks up an error code in the catalog and prints
-the four-line summary / cause / hint / docs block. Use this when a
-log line says "[fernsicht] error: E001 ..." and you want context.
-
-### Examples
-
-```bash
-fernsicht doctor
-# → PASS  binary integrity        /usr/local/bin/fernsicht (10 MB)
-# → PASS  platform support        linux/amd64
-# → PASS  DNS resolution          signal.fernsicht.space → 172.86.93.90
-# → ...
-
-fernsicht doctor --explain E001
-# E001 — Could not reach signaling server.
-#   cause: DNS resolved but TCP / TLS failed within 30s.
-#   hint:  Check internet; behind a proxy? Set HTTPS_PROXY=...
-#   docs:  https://github.com/MuteJester/Fernsicht/blob/main/SECURITY.md
-```
+`--explain Exxx` looks up an error code in the catalog and prints the
+summary / cause / hint / docs block. Codes `E001`-`E019` and
+`E040`-`E049` belonged to the removed signaling server; they stay
+explainable and say "deprecated in 0.2". `E060` (state directory not
+writable) and `E061` (no such job) are the job codes.
 
 ### Exit codes
 
@@ -229,8 +323,8 @@ fernsicht completion powershell >> $PROFILE
 # (open a new shell)
 ```
 
-After install, `fernsicht <Tab>` completes subcommands;
-`fernsicht run -<Tab>` completes flags; `fernsicht completion <Tab>`
+After install, `fernsicht <Tab>` completes subcommands (`run`, `ls`, `status`,
+`wait`, `watch`, `logs`, `stop`, ...); `fernsicht run -<Tab>` completes flags; `fernsicht completion <Tab>`
 completes shell names.
 
 ## `fernsicht update`

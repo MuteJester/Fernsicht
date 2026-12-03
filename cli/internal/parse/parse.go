@@ -5,8 +5,7 @@
 //   regex parsers → confidence locking → Tick events
 //
 // All parsers are pure (line in, Tick out, no I/O). The wrap package
-// drives the pipeline and forwards Tick events to the bridge (Phase
-// 3) or stderr (Phase 2 verification).
+// drives the pipeline and hands Tick events to the supervisor.
 package parse
 
 import (
@@ -16,9 +15,8 @@ import (
 
 // Tick is one parsed progress observation.
 //
-// Mirrors bridge/pkg/embed.Tick; we keep the type local to parse so
-// the package is self-contained and testable. wrap converts between
-// the two when forwarding.
+// The type lives in parse so the package is self-contained and
+// testable.
 type Tick struct {
 	// TaskID is set by magic-prefix events that explicitly nest tasks.
 	// Empty for Tier-1 detections — wrap supplies a default.

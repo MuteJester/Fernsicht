@@ -6,7 +6,7 @@ literal prefix `__fernsicht__ ` (one trailing space), fernsicht:
 1. **Strips** the line from forwarded output (it doesn't appear in
    logs, pipes, or the user's terminal).
 2. **Parses** it as a progress / lifecycle event.
-3. **Forwards** the result to the bridge → viewer browser.
+3. **Records** the result in the job: progress, ETA and task label in `status`, `ls`, `wait` and `watch`.
 
 This is the universal escape hatch: any program in any language can
 emit progress without an SDK, just by `print`ing one line.
@@ -67,15 +67,12 @@ COMPACT FORM
 - `progress` (default if omitted): one progress observation. Use
   `value` OR `n`+`total`.
 - `start`: begin a new task. Provide `label` (and optionally `task_id`).
-  Bridge implicitly ends any previous task.
+  This implicitly ends any previous task.
 - `end`: end a task. Empty body ends the active one; pass `task_id`
   to be specific.
-- `label`: rename the current task without ending it. (Note: the
-  bridge has no per-task label-update wire frame in this release;
-  the CLI records the change locally but viewers see the label set
-  at `start` time.)
-- `url`: signal the CLI to re-print the viewer URL banner. Same
-  effect as sending SIGUSR1 to the fernsicht process.
+- `label`: rename the current task without ending it.
+- `url`: accepted and ignored since 0.2 (there is no viewer URL any
+  more). Use `fernsicht ls` to find jobs.
 
 ## Examples by language
 
@@ -150,8 +147,8 @@ for phase in download preprocess train evaluate; do
 done
 ```
 
-Viewers see each phase as a discrete bar, advancing 0→100% then
-ending and starting fresh on the next phase.
+`fernsicht watch` prints a `task "..."` line at each phase and the
+progress restarts from 0% for the next phase.
 
 ## Validation behavior
 

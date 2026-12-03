@@ -74,7 +74,7 @@ CUSTOM CAPTURE FIELDS (JSON only)
     value     0..1; if missing and (n,total) given, computed as n/total
     n         items completed (any non-negative integer)
     total     total items (positive integer; 0 rejected)
-    label     human-readable task label shown to viewers
+    label     human-readable task label shown in the digest
     unit      progress unit (default "it")
     task_id   stable identifier for nested / parallel tasks
     event     one of: progress, start, end, label, url
@@ -84,8 +84,9 @@ LEARN MORE
     fernsicht doctor         diagnose installation
     fernsicht --help         top-level help
 
-Privacy: no telemetry, no accounts. Magic-prefix lines never leave
-your machine — they go to your local viewers via WebRTC.
+Privacy: no accounts, no telemetry, no server. Magic-prefix lines are
+read by the local supervisor and recorded in the job's files on this
+machine.
 `
 
 // printMagicReference is split out so other places (help text, docs

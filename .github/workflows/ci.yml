@@ -41,6 +41,22 @@ jobs:
         working-directory: cli
         run: go test ./...
 
+  cli-windows:
+    name: CLI - Windows (internal + detach tests)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # pin v4.2.2
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5  # pin v5.5.0
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+      - name: go test ./internal/...
+        working-directory: cli
+        run: go test ./internal/...
+      - name: go test integration (Windows)
+        working-directory: cli
+        run: go test ./test/integration/ -run Windows
+
   bridge:
     name: Bridge — go vet + test -race
     runs-on: ubuntu-latest

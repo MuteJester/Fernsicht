@@ -19,11 +19,16 @@ unless you specified one explicitly via `--config`.
 ```toml
 # Per-run defaults applied when the corresponding flag isn't set.
 [run]
-default_label             = "{command}"   # task label fallback
 default_unit              = "it"           # progress unit
-rate_limit_ticks_per_sec  = 10             # cap tick frequency to bridge
 strict                    = false          # default for --strict
-qr                        = "auto"         # "auto" | "always" | "never"
+
+# The local job store (see docs/job-format.md).
+[jobs]
+state_dir      = ""      # default: $XDG_STATE_HOME/fernsicht
+stall_after    = "10m"   # stall window floor
+retention_days = 30      # prune finished jobs older than this
+log_cap_mb     = 50      # per-job output.log cap
+error_patterns = []      # extra regexes marking an output line as an error
 
 # Detection tuning + custom regex patterns.
 [detection]
@@ -51,11 +56,21 @@ total_capture  = 2
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `default_label` | string | (deparsed cmd) | Task label when `--label` isn't passed. |
 | `default_unit` | string | `"it"` | Progress unit when `--unit` isn't passed. |
-| `rate_limit_ticks_per_sec` | int | 10 | Cap on bridge ticks per second (informational; the bridge enforces a hard cap of ~10 ticks/sec internally). |
 | `strict` | bool | false | Default value for `--strict` (CI users frequently want strict on). |
-| `qr` | string | `"auto"` | `"always"` forces QR even when stderr isn't a tty; `"never"` suppresses. |
+
+The 0.1 keys `default_label`, `rate_limit_ticks_per_sec` and `qr` are still
+accepted so old files load, and are ignored.
+
+### `[jobs]`
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `state_dir` | string | (XDG state dir) | Where jobs are stored. Overridden by `FERNSICHT_STATE_DIR` and `--state-dir`. |
+| `stall_after` | string | `"10m"` | Floor of the stall window, a Go duration. Overridden by `--stall-after`. |
+| `retention_days` | int | 30 | Finished jobs older than this are pruned at the next `run`. |
+| `log_cap_mb` | int | 50 | Cap of a job's `output.log`; the middle of a longer log is dropped. |
+| `error_patterns` | string[] | (none) | Extra regexes marking an output line as an error, added to the built-in ones. |
 
 ### `[detection]`
 
@@ -107,8 +122,7 @@ the snakemake-aware pattern + project label. No flags needed.
 
 ```toml
 [run]
-strict = true   # every fernsicht run in this account treats bridge failure as fatal
-qr     = "never"  # I don't use QR; suppress the visual noise
+strict = true   # a job that cannot be recorded fails (exit 255) instead of running unrecorded
 ```
 
 ### Disable Tier-1 entirely (use only magic prefix)
@@ -131,11 +145,8 @@ flag > env var > .fernsicht.toml > built-in default
 Examples:
 
 - `--strict` (or absent): wins over `[run].strict = true`.
-- `FERNSICHT_SERVER_URL`: env var wins over the built-in default
-  `https://signal.fernsicht.space`. The server URL is intentionally
-  flag/env-only (not in `.fernsicht.toml`) — checking a config file
-  into a repo shouldn't silently route a colleague's traffic to a
-  different signaling server.
+- `FERNSICHT_STATE_DIR`: wins over `[jobs] state_dir`; `--state-dir`
+  wins over both.
 
 ## Validation
 
