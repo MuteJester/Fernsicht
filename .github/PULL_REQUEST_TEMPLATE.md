@@ -16,7 +16,6 @@
 - [ ] Tests added or updated
 - [ ] `make test` passes in `cli/` (if applicable)
 - [ ] `pytest` passes in `publishers/python/` (if applicable)
-- [ ] `testthat::test_local()` passes in `publishers/r/` (if applicable)
 - [ ] Manual smoke test
 
 ## Checklist

@@ -144,9 +144,9 @@ use the magic prefix in those cases.
 
 If you'd rather emit progress from inside your code than wrap a
 command, print `__fernsicht__ progress 42/100` lines (see
-[`docs/magic-prefix.md`](docs/magic-prefix.md)). The Python and R SDKs
-under [`publishers/`](../publishers/) are thin emitters of these lines:
-they print them only when `FERNSICHT_JOB` is set, which `fernsicht run`
+[`docs/magic-prefix.md`](docs/magic-prefix.md)). The Python SDK
+in [`publishers/python/`](../publishers/python/) is a thin emitter of these lines:
+it prints them only when `FERNSICHT_JOB` is set, which `fernsicht run`
 does for every wrapped command.
 
 ## Building locally

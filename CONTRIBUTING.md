@@ -1,8 +1,8 @@
 # Contributing to Fernsicht
 
 Thanks for helping make Fernsicht better. This repo is a monorepo
-with independently released components (the CLI, the Python SDK and the
-R SDK) plus a static website. Each has its own README; this file is a
+with independently released components (the CLI and the Python SDK)
+plus a static website. Each has its own README; this file is a
 high-level orchestrator.
 
 ## Before you start
@@ -22,7 +22,6 @@ high-level orchestrator.
 |---|---|---|
 | [`cli/`](cli/) | Go 1.26+ | `cd cli && make test` |
 | [`publishers/python/`](publishers/python/) | Python ≥ 3.10, no dependencies | `cd publishers/python && pytest` |
-| [`publishers/r/`](publishers/r/) | R ≥ 4.1, no dependencies | `cd publishers/r && Rscript -e 'testthat::test_local()'` |
 | [`site/`](site/) | Static HTML (GitHub Pages) | open `site/index.html` |
 
 Each component's README has detailed dev setup, build targets, and
@@ -37,12 +36,9 @@ release notes.
 # Python SDK
 (cd publishers/python && pip install -e ".[dev]" && pytest)
 
-# R SDK (requires R with testthat, withr and jsonlite)
-(cd publishers/r && Rscript -e 'testthat::test_local()')
 ```
 
-CI runs the Go and Python checks on every pull request (the R SDK is
-tested locally for now) —
+CI runs the Go and Python checks on every pull request —
 see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## Commit messages

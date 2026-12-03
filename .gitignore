@@ -48,11 +48,3 @@ htmlcov/
 # Private working notes (plans, audits, scratch)
 .private/
 
-# R package build / check artifacts
-*.Rcheck/
-*.Rproj.user/
-.Rhistory
-.RData
-.Ruserdata
-publishers/r/*.tar.gz
-publishers/r/inst/doc/

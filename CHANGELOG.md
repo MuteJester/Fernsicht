@@ -10,7 +10,6 @@ their own files because they release on independent tag namespaces:
 
 - **CLI** — this file
 - **Python SDK** — [`publishers/python/CHANGELOG.md`](publishers/python/CHANGELOG.md)
-- **R SDK** — [`publishers/r/NEWS.md`](publishers/r/NEWS.md)
 
 ## [Unreleased]
 
@@ -56,8 +55,8 @@ machine unless you pass `--webhook`. No accounts, no telemetry, no server.
 - `docs/job-format.md`: the contract of the on-disk job format.
 - The wrapped command sees `FERNSICHT_JOB=<job id>` in its environment
   (replacing any inherited value), so SDKs and scripts know they are
-  supervised and may print `__fernsicht__` lines. The Python and R SDKs
-  0.2.0 rely on it.
+  supervised and may print `__fernsicht__` lines. The Python SDK
+  0.2.0 relies on it.
 
 ### Changed (breaking)
 
@@ -109,7 +108,7 @@ Scripts that read the 0.1 machine-readable output need updating:
   cannot be recorded (exit 200 is gone).
 - The `doctor` DNS, TCP, TLS, `/healthz` and proxy checks, the QR code
   renderer and the viewer-URL banner.
-- From the repo: the WebRTC bridge module (`bridge/`), `PROTOCOL.md`,
+- From the repo: the R SDK (`publishers/r/`), the WebRTC bridge module (`bridge/`), `PROTOCOL.md`,
   `BRIDGE_PROTOCOL.md`, the browser viewer (`frontend/`, replaced by a
   static page in `site/`) and the `bridge-release` workflow.
 

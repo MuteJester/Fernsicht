@@ -191,7 +191,7 @@ use a `.fernsicht.toml` file with explicit `n_capture` /
 the wrapped command's environment, replacing any inherited value so a
 nested job reports to the innermost supervisor. Emit `__fernsicht__`
 lines only when it is set; outside fernsicht they would land in your
-real stdout. The Python and R SDKs follow this rule.
+real stdout. The Python SDK follows this rule.
 
 ```bash
 [ -n "$FERNSICHT_JOB" ] && echo "__fernsicht__ progress 42/100"

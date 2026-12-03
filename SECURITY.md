@@ -1,7 +1,7 @@
 # Security Policy
 
 Fernsicht ships software that runs on user machines (the CLI and the
-Python and R SDKs) plus a static website. We take security reports
+Python SDK) plus a static website. We take security reports
 seriously and aim to acknowledge within 48 hours.
 
 ## Reporting a vulnerability
@@ -16,7 +16,7 @@ needed encryption.
 
 Include in the report:
 
-- Component (CLI / Python SDK / R SDK / website / install scripts)
+- Component (CLI / Python SDK / website / install scripts)
 - Version (`fernsicht --version`, package version, or commit SHA)
 - Steps to reproduce
 - Impact assessment (your view of the worst-case)
@@ -41,7 +41,7 @@ In scope:
 
 - The CLI (`cli/`) — `fernsicht run` and friends, including the job
   state directory it writes and the `--webhook` payload it sends.
-- Publisher SDKs (`publishers/python/`, `publishers/r/`).
+- The Python SDK (`publishers/python/`).
 - The website (`site/`, served at `app.fernsicht.space`).
 - Distribution paths: `install.sh`, GitHub releases, package-manager
   artifacts.

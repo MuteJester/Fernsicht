@@ -101,32 +101,7 @@ fernsicht status train   # running · 42% (42/100 it) · ETA ...
 ```
 </details>
 
-<details>
-<summary><b>R SDK</b></summary>
-
-### 1. Install
-
-```r
-remotes::install_github("MuteJester/Fernsicht", subdir = "publishers/r")
-```
-
-### 2. Wrap your loop
-```r
-library(fernsicht)
-
-result <- blick(1:100, function(i) {
-  Sys.sleep(0.1)
-  i * 2
-}, label = "Training")
-```
-
-### 3. Run it as a job
-```bash
-fernsicht run -d --name train -- Rscript train.R
-```
-</details>
-
-The SDKs are optional: they report exact progress to `fernsicht` when your script runs under it (`fernsicht run` sets `FERNSICHT_JOB`), and are plain progress bars otherwise. Any language can do the same by printing `__fernsicht__` lines; see [`cli/docs/magic-prefix.md`](cli/docs/magic-prefix.md).
+The Python SDK is optional: it reports exact progress to `fernsicht` when your script runs under it (`fernsicht run` sets `FERNSICHT_JOB`), and is a plain progress bar otherwise. Any language can do the same by printing `__fernsicht__` lines; see [`cli/docs/magic-prefix.md`](cli/docs/magic-prefix.md).
 
 ## Repository Layout
 
@@ -134,7 +109,6 @@ The SDKs are optional: they report exact progress to `fernsicht` when your scrip
 cli/             Go CLI — local job supervisor: `fernsicht run -d -- <command>`, `wait`, `ls`
 publishers/
   python/        Python SDK (pip install fernsicht)
-  r/             R SDK (remotes::install_github(...))
 site/            Static website → app.fernsicht.space
 docs/            Job format spec and plans
 ```
@@ -149,7 +123,7 @@ docs/            Job format spec and plans
 
 Fernsicht is dual-licensed:
 
-- **Open source — [AGPL-3.0](./LICENSE).** Free for open-source projects, research, and personal use. If you modify Fernsicht, or integrate it into your own software (e.g., via the Python or R SDK), and then distribute or network-expose the combined work, that work must also be licensed under AGPL-3.0.
+- **Open source — [AGPL-3.0](./LICENSE).** Free for open-source projects, research, and personal use. If you modify Fernsicht, or integrate it into your own software (e.g., via the Python SDK), and then distribute or network-expose the combined work, that work must also be licensed under AGPL-3.0.
 - **Commercial license.** For closed-source products, SaaS that can't publish source, or any situation where AGPL-3.0 doesn't fit — reach out for commercial terms.
 
 Licensing questions: **thomas.konstat@gmail.com**.

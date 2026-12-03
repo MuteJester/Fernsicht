@@ -10,7 +10,7 @@ import (
 )
 
 // The wrapped command learns it is supervised through FERNSICHT_JOB,
-// which the Python and R SDKs check before emitting __fernsicht__ lines.
+// which the Python SDK checks before emitting __fernsicht__ lines.
 
 func TestFernsichtJobEnvForeground(t *testing.T) {
 	dir := jobsDir(t)
