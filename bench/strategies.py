@@ -7,7 +7,10 @@ would read. Only the decision policy is scripted.
 from __future__ import annotations
 
 import json
+import math
 import os
+import random
+import re
 import shutil
 import subprocess
 import tempfile
@@ -25,7 +28,19 @@ SCENARIOS = {
     "pipeline-fail": ("pipeline.py", "0.7"),
 }
 
-MAX_CALLS = 30  # guards a strategy loop against a bug
+def max_calls(duration: float, interval: float) -> int:
+    """Upper bound on a waiting loop's calls: guards a strategy against a bug."""
+    return max(30, math.ceil(duration / interval) + 10)
+
+
+def scrub(text: str, home: str = os.path.expanduser("~")) -> str:
+    """Hide temp and home paths, keeping every string's length (so costs do not change)."""
+    def mask(m: re.Match) -> str:
+        return ("<tmp" + "_" * len(m.group(0)))[: len(m.group(0)) - 1] + ">"
+    text = re.sub(r"/tmp/fbench-[A-Za-z0-9_.-]+", mask, text)
+    if home and home != "/":
+        text = text.replace(home, ("<home" + "_" * len(home))[: len(home) - 1] + ">")
+    return text
 
 
 @dataclass
@@ -54,6 +69,8 @@ class Ctx:
     env: dict
     fernsicht: str
     poll_scale: float
+    duration: float
+    rng: random.Random
     calls: list[Call] = field(default_factory=list)
 
     def tool(self, cmd: str) -> tuple[str, int]:
@@ -73,15 +90,45 @@ class Ctx:
         return max(0.2, s * self.poll_scale)
 
 
+def _nohup(c: Ctx) -> str:
+    out, _ = c.tool(f"nohup {c.job} > job.log 2>&1 & echo $!")
+    return out.strip().splitlines()[-1]
+
+
 def _poll_tail(every: float, lines: int) -> Callable[[Ctx], None]:
     def strategy(c: Ctx) -> None:
-        out, _ = c.tool(f"nohup {c.job} > job.log 2>&1 & echo $!")
-        pid = out.strip().splitlines()[-1]
-        for _ in range(MAX_CALLS):
-            out, _ = c.tool(f"sleep {c.secs(every):g}; tail -n {lines} job.log; "
+        pid = _nohup(c)
+        # The agent's poll clock has no relation to when the job ends: the
+        # first poll comes after a random part of the interval.
+        wait = every * (1 - c.rng.random())
+        for _ in range(max_calls(c.duration, every)):
+            out, _ = c.tool(f"sleep {c.secs(wait):.3f}; tail -n {lines} job.log; "
                             f"kill -0 {pid} 2>/dev/null || echo EXITED")
             if "EXITED" in out:
                 return
+            wait = every
+    return strategy
+
+
+def _wait_pid(c: Ctx) -> None:
+    """A bounded blocking wait without fernsicht: plain shell tools only."""
+    pid = _nohup(c)
+    for _ in range(max_calls(c.duration, 100)):
+        out, _ = c.tool(f"timeout {c.secs(100):.3f} tail --pid={pid} -f /dev/null; "
+                        f"if kill -0 {pid} 2>/dev/null; then echo RUNNING; "
+                        f"else echo EXITED; tail -n 20 job.log; fi")
+        if "EXITED" in out:
+            return
+
+
+def _bg_native(read: str) -> Callable[[Ctx], None]:
+    """The agent's own background command and completion notice, no fernsicht."""
+    def strategy(c: Ctx) -> None:
+        cmd = f"{c.job} > job.log 2>&1"
+        c.note(cmd, "Command running in background with ID: bg1. You will be notified when it completes.")
+        p = subprocess.run(["bash", "-c", cmd], cwd=c.workdir, env=c.env, start_new_session=True)
+        c.note("(notification)", f'Background command "{cmd}" completed (exit code {p.returncode})', "notify")
+        c.tool(read)
     return strategy
 
 
@@ -95,8 +142,8 @@ def _start(c: Ctx) -> None:
 
 def _fernsicht_wait(c: Ctx) -> None:
     _start(c)
-    timeout = f"{max(1, round(100 * c.poll_scale))}s"
-    for _ in range(MAX_CALLS):
+    timeout = f"{c.secs(100):.3f}s"
+    for _ in range(max_calls(c.duration, 100)):
         _, code = c.tool(f"fernsicht wait job --timeout {timeout}")
         if code != 4:
             return
@@ -130,6 +177,9 @@ def _fernsicht_watch(c: Ctx) -> None:
 STRATEGIES: dict[str, Callable[[Ctx], None]] = {
     "poll-tail-30": _poll_tail(30, 50),
     "poll-tail-60": _poll_tail(60, 20),
+    "wait-pid-100": _wait_pid,
+    "bg-native": _bg_native("cat job.log"),
+    "bg-native-tail": _bg_native("tail -n 50 job.log"),
     "foreground": _foreground,
     "fernsicht-wait": _fernsicht_wait,
     "fernsicht-wait-bg": _fernsicht_wait_bg,
@@ -148,19 +198,27 @@ def _cleanup(workdir: str) -> None:
             time.sleep(0.1)
 
 
+def make_env(workdir: Path, fernsicht: str, duration: float, fail_at: str | None) -> dict:
+    """The run's environment: no BENCH_/FERNSICHT_ settings or user config leak in."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENCH_", "FERNSICHT_"))}
+    env.update(BENCH_DURATION=str(duration), FERNSICHT_STATE_DIR=str(workdir / "state"),
+               XDG_CONFIG_HOME=str(workdir / "config"),
+               PATH=os.path.dirname(os.path.abspath(fernsicht)) + os.pathsep + env.get("PATH", ""))
+    if fail_at:
+        env["BENCH_FAIL_AT"] = fail_at
+    return env
+
+
 def run_one(strategy: str, scenario: str, duration: float = 240, fernsicht: str = "fernsicht",
-            poll_scale: float = 1.0, keep: bool = False) -> Run:
+            poll_scale: float = 1.0, keep: bool = False, seed: int | None = None) -> Run:
     """Run one strategy on one scenario in a fresh temp dir and return its call log."""
     script, fail_at = SCENARIOS[scenario]
     workdir = Path(tempfile.mkdtemp(prefix=f"fbench-{strategy}-{scenario}-"))
     for f in ("_common.py", "train.py", "pipeline.py"):
         shutil.copy(JOBS / f, workdir / f)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENCH_", "FERNSICHT_"))}
-    env.update(BENCH_DURATION=str(duration), FERNSICHT_STATE_DIR=str(workdir / "state"),
-               PATH=os.path.dirname(os.path.abspath(fernsicht)) + os.pathsep + env.get("PATH", ""))
-    if fail_at:
-        env["BENCH_FAIL_AT"] = fail_at
-    ctx = Ctx(workdir, f"python3 {workdir / script}", env, fernsicht, poll_scale)
+    env = make_env(workdir, fernsicht, duration, fail_at)
+    ctx = Ctx(workdir, f"python3 {workdir / script}", env, fernsicht, poll_scale, duration,
+              random.Random(seed))
     run = Run(strategy, scenario, str(workdir), time.time())
     try:
         STRATEGIES[strategy](ctx)

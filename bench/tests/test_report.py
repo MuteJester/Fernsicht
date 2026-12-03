@@ -72,3 +72,30 @@ def test_extrapolation():
     assert report.extrapolate(fg, two_hours) is None  # past the 10-minute foreground limit
     assert report.extrapolate(fg, 300)["turns"] == 1
     assert report.extrapolate(bg, two_hours)["turns"] == 4
+
+
+def test_wait_timeout_is_not_detection():
+    r = run([(1, "tool", "started"), (11, "tool", "job 1 running · 90%\nExit code 4"),
+             (14, "tool", "job 1 FAILED MissingInputException\nExit code 1")], strategy="fernsicht-wait")
+    assert report.cost(r)["detect_sec"] == 4.0
+
+
+def test_polling_detects_at_its_own_stop_condition():
+    r = run([(1, "tool", "123"), (11, "tool", "MissingInputException in rule align"),
+             (14, "tool", "MissingInputException in rule align\nEXITED")], strategy="poll-tail-30")
+    assert report.cost(r)["detect_sec"] == 4.0
+
+
+def test_summary_takes_median_over_reps():
+    rows = []
+    for n in (1, 3, 5):  # 1, 3 and 5 polls after the start call
+        calls = [(0, "tool", "1")] + [(i + 1, "tool", "x") for i in range(n - 1)] + [(12, "tool", "EXITED MissingInputException")]
+        rows.append(run(calls, strategy="poll-tail-30"))
+    md = report.summary(rows)
+    assert "| poll-tail-30 | 4 |" in md  # median of 2, 4 and 6 tool calls
+
+
+def test_error_read_just_before_the_outcome_line_counts():
+    r = run([(1, "tool", "started"), (12, "notify", "error L10: RuntimeError: MissingInputException in rule align"),
+             (12, "notify", "job 1  FAILED (exit 1)")], strategy="fernsicht-watch")
+    assert report.cost(r)["correct"] is True

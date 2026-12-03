@@ -1,22 +1,30 @@
 # Scripted-agent benchmark
 
 Real jobs and real commands on real timing; only the agent's decisions are scripted.
+Each cell is the median over the repetitions; polling starts at a random point of its interval.
 Token figures are estimates: ceil(bytes/4) per output (longer than 30,000 characters: cut in the middle),
 40 tokens per tool call, and a context that starts at 20,000 tokens and
-is re-read on every turn. Re-read tokens are what a long wait mostly costs.
+is re-read on every turn. Re-read tokens are what a long wait mostly costs; with prompt
+caching most of them are cache reads, billed at a fraction of fresh input, so compare
+ratios rather than reading them as a bill.
 
 ## train-ok
 
 | strategy | tool calls | turns | tokens read | re-read tokens | noticed after (s) | correct |
 |---|---:|---:|---:|---:|---:|:---:|
-| poll-tail-30 | 10 | 10 | 5,947 | 222,160 | 29.9 | yes |
-| poll-tail-60 | 6 | 6 | 3,818 | 129,286 | 59.9 | yes |
-| foreground | 1 | 1 | 1,147 | 21,147 | 0 | yes |
-| fernsicht-wait | 4 | 4 | 270 | 80,667 | 0.5 | yes |
-| fernsicht-wait-bg | 3 | 4 | 202 | 80,520 | 0.2 | yes |
-| fernsicht-watch | 2 | 14 | 232 | 282,320 | 0.2 | yes |
+| poll-tail-30 | 10 | 10 | 5,627 | 220,474 | 20.3 | 3/3 |
+| poll-tail-60 | 6 | 6 | 3,320 | 127,503 | 31 | 3/3 |
+| wait-pid-100 | 4 | 4 | 1,275 | 81,527 | 0.7 | 3/3 |
+| bg-native | 2 | 3 | 1,237 | 61,388 | 0 | 3/3 |
+| bg-native-tail | 2 | 3 | 1,239 | 61,392 | 0 | 3/3 |
+| foreground | 1 | 1 | 1,147 | 21,147 | 0 | 3/3 |
+| fernsicht-wait | 4 | 4 | 279 | 80,676 | 0.2 | 3/3 |
+| fernsicht-wait-bg | 3 | 4 | 212 | 80,530 | 0.3 | 3/3 |
+| fernsicht-watch | 2 | 14 | 232 | 282,320 | 0.3 | 3/3 |
 
-Best fernsicht strategy vs best polling: 0.62× the re-read tokens, 0.05× the tokens read.
+Best fernsicht strategy vs best polling or bounded wait: 0.99× the re-read tokens, 0.17× the tokens read.
+
+Best fernsicht strategy vs best native background + notice: 1.31× the re-read tokens, 0.17× the tokens read.
 
 Best fernsicht strategy vs best foreground (only under 10 min): 3.81× the re-read tokens, 0.18× the tokens read.
 
@@ -24,43 +32,58 @@ Best fernsicht strategy vs best foreground (only under 10 min): 3.81× the re-re
 
 | strategy | tool calls | turns | tokens read | re-read tokens | noticed after (s) | correct |
 |---|---:|---:|---:|---:|---:|:---:|
-| poll-tail-30 | 6 | 6 | 2,030 | 124,884 | 5.9 | yes |
-| poll-tail-60 | 4 | 4 | 1,517 | 82,703 | 35.9 | yes |
-| foreground | 1 | 1 | 690 | 20,690 | 0 | yes |
-| fernsicht-wait | 3 | 3 | 437 | 60,629 | 0.4 | yes |
-| fernsicht-wait-bg | 3 | 4 | 442 | 80,760 | 0.6 | yes |
-| fernsicht-watch | 2 | 12 | 245 | 241,957 | 0 | yes |
+| poll-tail-30 | 7 | 7 | 2,255 | 145,775 | 13.1 | 3/3 |
+| poll-tail-60 | 4 | 4 | 1,470 | 82,558 | 24.7 | 3/3 |
+| wait-pid-100 | 3 | 3 | 792 | 60,918 | 0.5 | 3/3 |
+| bg-native | 2 | 3 | 795 | 60,947 | 0.1 | 3/3 |
+| bg-native-tail | 2 | 3 | 799 | 60,952 | 0.1 | 3/3 |
+| foreground | 1 | 1 | 708 | 20,708 | 0.1 | 3/3 |
+| fernsicht-wait | 3 | 3 | 467 | 60,659 | 0.2 | 3/3 |
+| fernsicht-wait-bg | 3 | 4 | 475 | 80,793 | 0.2 | 3/3 |
+| fernsicht-watch | 2 | 12 | 245 | 241,957 | 0.3 | 3/3 |
 
-Best fernsicht strategy vs best polling: 0.73× the re-read tokens, 0.29× the tokens read.
+Best fernsicht strategy vs best polling or bounded wait: 1.00× the re-read tokens, 0.59× the tokens read.
 
-Best fernsicht strategy vs best foreground (only under 10 min): 2.93× the re-read tokens, 0.63× the tokens read.
+Best fernsicht strategy vs best native background + notice: 1.00× the re-read tokens, 0.59× the tokens read.
+
+Best fernsicht strategy vs best foreground (only under 10 min): 2.93× the re-read tokens, 0.66× the tokens read.
 
 ## pipeline-fail
 
 | strategy | tool calls | turns | tokens read | re-read tokens | noticed after (s) | correct |
 |---|---:|---:|---:|---:|---:|:---:|
-| poll-tail-30 | 8 | 8 | 5,167 | 180,990 | 30 | yes |
-| poll-tail-60 | 5 | 5 | 1,396 | 103,676 | 59.9 | yes |
-| foreground | 1 | 1 | 7,540 | 27,540 | 0 | yes |
-| fernsicht-wait | 3 | 3 | 329 | 60,518 | 0 | yes |
-| fernsicht-wait-bg | 3 | 4 | 337 | 80,655 | 0.1 | yes |
-| fernsicht-watch | 2 | 6 | 168 | 120,765 | 0.1 | yes |
+| poll-tail-30 | 8 | 8 | 4,928 | 180,029 | 19.4 | 3/3 |
+| poll-tail-60 | 5 | 5 | 1,246 | 103,226 | 26.7 | 3/3 |
+| wait-pid-100 | 3 | 3 | 382 | 60,508 | 0.8 | 3/3 |
+| bg-native | 2 | 3 | 7,632 | 67,785 | 0 | 3/3 |
+| bg-native-tail | 2 | 3 | 779 | 60,934 | 0 | 3/3 |
+| foreground | 1 | 1 | 7,540 | 27,540 | 0 | 3/3 |
+| fernsicht-wait | 3 | 3 | 340 | 60,529 | 0.4 | 3/3 |
+| fernsicht-wait-bg | 3 | 4 | 349 | 80,667 | 0 | 3/3 |
+| fernsicht-watch | 2 | 6 | 168 | 120,765 | 0.5 | 3/3 |
 
-Best fernsicht strategy vs best polling: 0.58× the re-read tokens, 0.24× the tokens read.
+Best fernsicht strategy vs best polling or bounded wait: 1.00× the re-read tokens, 0.89× the tokens read.
 
-Best fernsicht strategy vs best foreground (only under 10 min): 2.20× the re-read tokens, 0.04× the tokens read.
+Best fernsicht strategy vs best native background + notice: 0.99× the re-read tokens, 0.44× the tokens read.
+
+Best fernsicht strategy vs best foreground (only under 10 min): 2.20× the re-read tokens, 0.05× the tokens read.
 
 ## Extrapolated to longer jobs
 
 From the measured train-ok outputs: polling repeats once per interval, the bounded
-wait once per 100 s; foreground is impossible past 10 minutes. Estimates, not runs.
+waits once per 100 s; foreground is impossible past 10 minutes. A background
+command with a completion notice (native or fernsicht) does not grow with the job, as long
+as the agent's tool offers one. Estimates, not runs; watch assumes no stall events.
 
 | strategy | 30 min: turns | 30 min: re-read tokens | 2 h: turns | 2 h: re-read tokens |
 |---|---:|---:|---:|---:|
-| poll-tail-30 | 61 | 2,310,137 | 241 | 22,009,157 |
-| poll-tail-60 | 31 | 923,123 | 121 | 7,130,063 |
+| poll-tail-30 | 61 | 2,207,713 | 241 | 20,389,693 |
+| poll-tail-60 | 31 | 865,587 | 121 | 6,229,947 |
+| wait-pid-100 | 19 | 389,087 | 73 | 1,574,549 |
+| bg-native | 3 | 61,388 | 3 | 61,388 |
+| bg-native-tail | 3 | 61,392 | 3 | 61,392 |
 | foreground | not possible | – | not possible | – |
-| fernsicht-wait | 19 | 393,445 | 73 | 1,653,589 |
-| fernsicht-wait-bg | 4 | 80,520 | 4 | 80,520 |
+| fernsicht-wait | 19 | 393,454 | 73 | 1,653,598 |
+| fernsicht-wait-bg | 4 | 80,530 | 4 | 80,530 |
 | fernsicht-watch | 14 | 282,320 | 14 | 282,320 |
 

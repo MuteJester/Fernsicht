@@ -24,11 +24,26 @@ FOREGROUND_LIMIT = 600  # seconds; the longest foreground command Claude Code al
 
 EXPECTED_CODE = {"train-ok": 0, "train-oom": 1, "pipeline-fail": 1}
 ERROR_TEXT = {"train-oom": "CUDA out of memory", "pipeline-fail": "MissingInputException"}
-BASELINES = ("poll-tail-30", "poll-tail-60", "foreground")
-ORDER = BASELINES + ("fernsicht-wait", "fernsicht-wait-bg", "fernsicht-watch")
+POLLING = ("poll-tail-30", "poll-tail-60", "wait-pid-100")
+NATIVE_BG = ("bg-native", "bg-native-tail")
+BASELINES = POLLING + NATIVE_BG + ("foreground",)
+FERNSICHT = ("fernsicht-wait", "fernsicht-wait-bg", "fernsicht-watch")
+ORDER = BASELINES + FERNSICHT
+LOOPED_100 = ("wait-pid-100", "fernsicht-wait")  # repeat a 100 s bounded wait
 
-_REVEALS = re.compile(r"EXITED|succeeded|FAILED|Exit code|completed \(exit|training complete|"
-                      r"Exiting because|Complete log:|CUDA out of memory|MissingInputException")
+# What tells each strategy that the job has ended. Polling only knows at its
+# own stop condition; a "still running" wait timeout (exit 4) is not news.
+_OUTCOME = re.compile(r"succeeded|FAILED|canceled|\blost\b|Exit code (?!4\b)\d+")
+
+
+def _reveals(strategy: str, out: str) -> bool:
+    if strategy in POLLING:
+        return "EXITED" in out
+    if strategy in NATIVE_BG or strategy == "fernsicht-wait-bg":
+        return "completed (exit" in out
+    if strategy == "foreground":
+        return True
+    return bool(_OUTCOME.search(out))
 
 
 def _cap(out: str) -> str:
@@ -65,7 +80,7 @@ def extrapolate(run: dict, seconds: float) -> dict | None:
     if strategy.startswith("poll-tail-"):
         n = math.ceil(seconds / int(strategy.rsplit("-", 1)[1]))
         toks = [first] + [round(statistics.median(mid)) if mid else last] * (n - 1) + [last]
-    elif strategy == "fernsicht-wait":
+    elif strategy in LOOPED_100:
         k = math.ceil(seconds / 100)
         toks = [first] + [round(statistics.median(mid)) if mid else last] * (k - 1) + [last]
     elif strategy == "foreground" and seconds > FOREGROUND_LIMIT:
@@ -88,11 +103,10 @@ def cost(run: dict) -> dict:
         context_tokens += tokens
         reread += BASE_CONTEXT + context_tokens
         end = run.get("job_end")
-        if detect_at is None and end is not None and c["t"] >= end and _REVEALS.search(out):
+        if detect_at is None and end is not None and c["t"] >= end and _reveals(run["strategy"], out):
             detect_at = c["t"]
-        if detect_at is not None:
-            tail_text.append(out)
-    seen = "".join(tail_text)
+        tail_text.append(out)
+    seen = "".join(tail_text)  # everything the agent read, including just before the outcome line
     scenario = run["scenario"]
     correct = detect_at is not None and run.get("job_code") == EXPECTED_CODE[scenario]
     if scenario in ERROR_TEXT:
@@ -112,15 +126,33 @@ def _n(v) -> str:
     return "–" if v is None else f"{v:,}" if isinstance(v, int) else f"{v:g}"
 
 
+def _median(vals):
+    vals = [v for v in vals if v is not None]
+    if not vals:
+        return None
+    m = statistics.median(vals)
+    return round(m) if all(isinstance(v, int) for v in vals) else round(m, 1)
+
+
 def summary(runs: list[dict]) -> str:
     out = ["# Scripted-agent benchmark", "",
            "Real jobs and real commands on real timing; only the agent's decisions are scripted.",
+           "Each cell is the median over the repetitions; polling starts at a random point of its interval.",
            f"Token figures are estimates: ceil(bytes/4) per output (longer than {OUTPUT_CAP:,} characters: cut in the middle),",
            f"{CALL_TOKENS} tokens per tool call, and a context that starts at {BASE_CONTEXT:,} tokens and",
-           "is re-read on every turn. Re-read tokens are what a long wait mostly costs.", ""]
-    by_scn: dict[str, dict[str, dict]] = {}
+           "is re-read on every turn. Re-read tokens are what a long wait mostly costs; with prompt",
+           "caching most of them are cache reads, billed at a fraction of fresh input, so compare",
+           "ratios rather than reading them as a bill.", ""]
+    grouped: dict[str, dict[str, list[dict]]] = {}
     for r in runs:
-        by_scn.setdefault(r["scenario"], {})[r["strategy"]] = cost(r)
+        grouped.setdefault(r["scenario"], {}).setdefault(r["strategy"], []).append(cost(r))
+    by_scn: dict[str, dict[str, dict]] = {}
+    for scn, strats in grouped.items():
+        for s, cs in strats.items():
+            m = {k: _median([c[k] for c in cs]) for k in cs[0] if k != "correct"}
+            m["correct"] = all(c["correct"] for c in cs)
+            m["n"], m["ok"] = len(cs), sum(c["correct"] for c in cs)
+            by_scn.setdefault(scn, {})[s] = m
     for scn in ("train-ok", "train-oom", "pipeline-fail"):
         if scn not in by_scn:
             continue
@@ -132,9 +164,10 @@ def summary(runs: list[dict]) -> str:
             if s in rows:
                 c = rows[s]
                 out.append(f"| {s} | {c['tool_calls']} | {c['turns']} | {_n(c['context_tokens'])} | "
-                           f"{_n(c['reread_tokens'])} | {_n(c['detect_sec'])} | {'yes' if c['correct'] else 'NO'} |")
-        fern = [rows[s] for s in ORDER[3:] if s in rows and rows[s]["correct"]]
-        for label, names in (("polling", BASELINES[:2]), ("foreground (only under 10 min)", BASELINES[2:])):
+                           f"{_n(c['reread_tokens'])} | {_n(c['detect_sec'])} | {c['ok']}/{c['n']} |")
+        fern = [rows[s] for s in FERNSICHT if s in rows and rows[s]["correct"]]
+        for label, names in (("polling or bounded wait", POLLING), ("native background + notice", NATIVE_BG),
+                             ("foreground (only under 10 min)", ("foreground",))):
             base = [rows[s] for s in names if s in rows and rows[s]["correct"]]
             if base and fern:
                 b = min(base, key=lambda c: c["reread_tokens"])
@@ -143,11 +176,18 @@ def summary(runs: list[dict]) -> str:
                            f"{f['reread_tokens'] / b['reread_tokens']:.2f}× the re-read tokens, "
                            f"{f['context_tokens'] / max(1, b['context_tokens']):.2f}× the tokens read.")
         out.append("")
-    ref = {r["strategy"]: r for r in runs if r["scenario"] == "train-ok"}
+    ref: dict[str, dict] = {}
+    for s in ORDER:  # the repetition with the median re-read cost stands for its strategy
+        reps = sorted((r for r in runs if r["scenario"] == "train-ok" and r["strategy"] == s),
+                      key=lambda r: cost(r)["reread_tokens"])
+        if reps:
+            ref[s] = reps[len(reps) // 2]
     if ref:
         out += ["## Extrapolated to longer jobs", "",
                 "From the measured train-ok outputs: polling repeats once per interval, the bounded",
-                f"wait once per 100 s; foreground is impossible past {FOREGROUND_LIMIT // 60} minutes. Estimates, not runs.", "",
+                f"waits once per 100 s; foreground is impossible past {FOREGROUND_LIMIT // 60} minutes. A background",
+                "command with a completion notice (native or fernsicht) does not grow with the job, as long",
+                "as the agent's tool offers one. Estimates, not runs; watch assumes no stall events.", "",
                 "| strategy | 30 min: turns | 30 min: re-read tokens | 2 h: turns | 2 h: re-read tokens |",
                 "|---|---:|---:|---:|---:|"]
         for s in ORDER:
