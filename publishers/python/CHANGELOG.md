@@ -5,9 +5,7 @@ All notable changes to the `fernsicht` package on PyPI.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning: [SemVer](https://semver.org/) + [PEP 440](https://peps.python.org/pep-0440/).
 
-## [Unreleased]
-
-## [0.2.0]
+## [Unreleased] — 1.0.0
 
 `blick` is now a thin emitter for the local `fernsicht` supervisor. This
 release is breaking: the 0.1 browser viewer and the server it used are

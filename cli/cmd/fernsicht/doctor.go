@@ -56,7 +56,7 @@ func doctorCommand(args []string) int {
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "server-url" {
 			fmt.Fprintln(os.Stderr,
-				"[fernsicht] warn: --server-url was removed in 0.2 (Fernsicht no longer uses a server); ignoring.")
+				"[fernsicht] warn: --server-url was removed in 1.0 (Fernsicht no longer uses a server); ignoring.")
 		}
 	})
 

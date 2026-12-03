@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fernsicht"
-version = "0.2.0"
+version = "1.0.0.dev0"
 description = "A local job supervisor for long-running commands, built for AI agents and humans."
 readme = "README.md"
 license = "AGPL-3.0-or-later"

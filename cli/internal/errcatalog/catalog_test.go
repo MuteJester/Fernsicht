@@ -68,7 +68,7 @@ func TestEachEntry_HasNonEmptyFields(t *testing.T) {
 func TestServerCodesDeprecatedAndJobCodesPresent(t *testing.T) {
 	for _, code := range []string{"E001", "E002", "E003", "E040", "E041", "E042"} {
 		e, ok := Lookup(code)
-		if !ok || !strings.Contains(e.Cause, "deprecated in 0.2: Fernsicht no longer uses a server") {
+		if !ok || !strings.Contains(e.Cause, "deprecated in 1.0: Fernsicht no longer uses a server") {
 			t.Errorf("%s: want deprecated entry, got %+v", code, e)
 		}
 	}
@@ -96,7 +96,7 @@ func TestNoEntryPointsAtTheRetiredServer(t *testing.T) {
 
 func TestDeprecatedHintIsUpgradeOnly(t *testing.T) {
 	e, _ := Lookup("E001")
-	if e.Hint != "Nothing to do on 0.2 and later. If you still see this, you are running a 0.1.x binary: reinstall fernsicht." {
+	if e.Hint != "Nothing to do on 1.0 and later. If you still see this, you are running a 0.1.x binary: reinstall fernsicht." {
 		t.Errorf("E001 hint = %q", e.Hint)
 	}
 }

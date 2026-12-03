@@ -60,7 +60,7 @@ Common types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`,
 
 - `main` is the trunk. CI must pass before merge.
 - Releases are driven by tags of the form `<scope>/vX.Y.Z` —
-  e.g., `cli/v0.2.0`, `py/v0.2.0`. Each scope has
+  e.g., `cli/v1.0.0`, `py/v1.0.0`. Each scope has
   its own release workflow in [`.github/workflows/`](.github/workflows/).
 - See [`cli/RELEASE.md`](cli/RELEASE.md) for the release playbook.
 

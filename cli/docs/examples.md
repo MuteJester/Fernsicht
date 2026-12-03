@@ -134,7 +134,7 @@ Wrap a long step and keep the job record as an artifact:
 ```yaml
 - name: Run integration tests
   run: |
-    curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
+    curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.sh | VERSION=cli/v1.0.0 sh
     fernsicht run --state-dir "$RUNNER_TEMP/fernsicht" -- pytest tests/integration/
 - name: Keep the job record
   if: always()
@@ -150,7 +150,7 @@ Use `before_script` to install fernsicht once per job:
 
 ```yaml
 before_script:
-  - curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
+  - curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.sh | VERSION=cli/v1.0.0 sh
 script:
   - fernsicht run --strict -- ./long-build.sh
 ```

@@ -264,7 +264,7 @@ func TestRemovedFlagWarns(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d stderr %q", code, errOut)
 	}
-	want := "[fernsicht] warn: --share was removed in 0.2 (Fernsicht no longer uses a server); ignoring."
+	want := "[fernsicht] warn: --share was removed in 1.0 (Fernsicht no longer uses a server); ignoring."
 	if !strings.Contains(errOut, want) {
 		t.Errorf("stderr missing %q: %q", want, errOut)
 	}
@@ -303,7 +303,7 @@ func TestWebhookJobEndPayload(t *testing.T) {
 
 func TestURLRemoved(t *testing.T) {
 	_, errOut, code := run(t, "url")
-	if code != 2 || !strings.Contains(errOut, "fernsicht url was removed in 0.2; use: fernsicht ls") {
+	if code != 2 || !strings.Contains(errOut, "fernsicht url was removed in 1.0; use: fernsicht ls") {
 		t.Errorf("exit %d stderr %q", code, errOut)
 	}
 }

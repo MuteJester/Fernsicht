@@ -3,4 +3,4 @@
 from fernsicht._blick import FernsichtBar, blick, manual
 
 __all__ = ["FernsichtBar", "blick", "manual"]
-__version__ = "0.2.0"
+__version__ = "1.0.0.dev0"

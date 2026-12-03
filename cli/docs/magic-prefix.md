@@ -72,7 +72,7 @@ COMPACT FORM
 - `end`: end a task. Empty body ends the active one; pass `task_id`
   to be specific.
 - `label`: rename the current task without ending it.
-- `url`: accepted and ignored since 0.2 (there is no viewer URL any
+- `url`: accepted and ignored since 1.0 (there is no viewer URL any
   more). Use `fernsicht ls` to find jobs.
 
 ## Examples by language

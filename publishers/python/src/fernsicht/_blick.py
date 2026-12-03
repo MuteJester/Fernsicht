@@ -33,7 +33,7 @@ def _pop_legacy(kwargs: dict[str, Any], where: str) -> None:
         if name in kwargs:
             kwargs.pop(name)
             warnings.warn(
-                f"{where}(): `{name}` is ignored since fernsicht 0.2 "
+                f"{where}(): `{name}` is ignored since fernsicht 1.0 "
                 "(there is no server or viewer any more)",
                 DeprecationWarning,
                 stacklevel=3,

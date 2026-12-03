@@ -314,7 +314,7 @@ not PASS.
 `--explain Exxx` looks up an error code in the catalog and prints the
 summary / cause / hint / docs block. Codes `E001`-`E019` and
 `E040`-`E049` belonged to the removed signaling server; they stay
-explainable and say "deprecated in 0.2". `E060` (state directory not
+explainable and say "deprecated in 1.0". `E060` (state directory not
 writable) and `E061` (no such job) are the job codes.
 
 ### Exit codes

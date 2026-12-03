@@ -7,7 +7,7 @@
 //	stop        — stop a running job (stop.go)
 //	__supervise — hidden: the detached supervisor of `run -d` (supervise.go)
 //	demo        — one-minute demo job, watched in-process (demo.go)
-//	url         — removed in 0.2 (this file)
+//	url         — removed in 1.0 (this file)
 //	doctor      — diagnose this installation (doctor.go)
 //	magic       — magic-prefix protocol reference (magic.go)
 //	completion  — generate shell completion scripts (completion.go)
@@ -64,7 +64,7 @@ func main() {
 	case "__demo-worker":
 		runDemoWorker()
 	case "url":
-		fmt.Fprintln(os.Stderr, "fernsicht url was removed in 0.2; use: fernsicht ls")
+		fmt.Fprintln(os.Stderr, "fernsicht url was removed in 1.0; use: fernsicht ls")
 		os.Exit(2)
 	case "doctor":
 		os.Exit(doctorCommand(os.Args[2:]))

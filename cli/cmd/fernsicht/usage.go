@@ -59,7 +59,7 @@ func printUsage(w io.Writer, cmd string, fs *flag.FlagSet) {
 
 // removedFlagUsage is the usage text of flags kept only so 0.1 command
 // lines still parse.
-const removedFlagUsage = "Removed in 0.2; ignored."
+const removedFlagUsage = "Removed in 1.0; ignored."
 
 // isHelpFlag reports whether arg asks for help.
 func isHelpFlag(arg string) bool {

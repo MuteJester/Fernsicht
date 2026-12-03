@@ -48,7 +48,7 @@ look at `supervisor.log` in the job directory
 
 ## Old error codes (E001-E019, E040-E049)
 
-These belonged to the signaling server that 0.2 removed. They stay in
+These belonged to the signaling server that 1.0 removed. They stay in
 the catalog as deprecated (`fernsicht doctor --explain E001`) and are
 never emitted. If you still see "signaling server" errors you are
 running a 0.1 binary: `fernsicht version`.
@@ -82,7 +82,7 @@ fernsicht --version
 quarantine attribute after installation:
 
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.sh | VERSION=cli/v1.0.0 sh
 xattr -d com.apple.quarantine /usr/local/bin/fernsicht
 fernsicht --version
 ```

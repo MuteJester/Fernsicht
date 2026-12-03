@@ -17,19 +17,27 @@ running. Coding agents use it instead of a polling loop; people use
 
 ## Install
 
+**1.0 is not released yet.** The published 0.1.x releases relied on a server that has been shut down. Until 1.0 ships, build from source (Go 1.26+):
+
+```bash
+go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main
+```
+
+Once 1.0 is out:
+
 Pick whichever fits your platform.
 
 **Linux / macOS** (one-liner — installer handles platform detection,
 SHA256 verification, PATH guidance):
 
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.sh | VERSION=cli/v1.0.0 sh
 ```
 
 **Windows** (PowerShell):
 
 ```powershell
-$env:VERSION = "cli/v0.2.0"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.ps1 | iex
+$env:VERSION = "cli/v1.0.0"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.ps1 | iex
 ```
 
 **Homebrew** (macOS / Linux):
@@ -72,11 +80,11 @@ The installer:
 Pin a specific version:
 
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.sh | VERSION=cli/v1.0.0 sh
 ```
 
 Or download the binary directly from the
-[CLI release assets](https://github.com/MuteJester/Fernsicht/releases/tag/cli/v0.2.0) and
+[CLI release assets](https://github.com/MuteJester/Fernsicht/releases/tag/cli/v1.0.0) and
 drop it on your PATH.
 
 See [`RELEASE.md`](RELEASE.md) for full verification + reproducible-

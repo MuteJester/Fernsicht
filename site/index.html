@@ -46,13 +46,8 @@
   <p class="muted">Start a job, check on it, get told when it ends or stalls. No server, no signup, no code changes.</p>
 
   <h2>Install</h2>
-  <p class="label">macOS / Linux</p>
-  <pre><code>curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh</code></pre>
-  <p class="label">Homebrew</p>
-  <pre><code>brew install MuteJester/fernsicht/fernsicht</code></pre>
-  <p class="label">Windows (Scoop)</p>
-  <pre><code>scoop bucket add fernsicht https://github.com/MuteJester/scoop-fernsicht
-scoop install fernsicht</code></pre>
+  <p class="muted">Fernsicht 1.0 is in development. Until it ships, build it from source (Go 1.26+). Release binaries, Homebrew and Scoop arrive with 1.0.</p>
+  <pre><code>go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main</code></pre>
 
   <h2>Use</h2>
   <pre><code>fernsicht run -d --name train -- python train.py   # start a background job
@@ -72,7 +67,7 @@ fernsicht logs train                                 # its output</code></pre>
   <a class="cta" href="https://github.com/MuteJester/Fernsicht">Read more on GitHub</a>
 
   <footer>
-    The 0.1 live browser viewer was retired in 0.2; Fernsicht no longer uses a server.
+    The 0.1 live browser viewer and its server are retired; Fernsicht 1.0 runs entirely on your machine.
     · <a href="https://github.com/MuteJester/Fernsicht/issues">Issues</a>
   </footer>
 </main>

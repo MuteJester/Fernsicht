@@ -11,13 +11,9 @@ their own files because they release on independent tag namespaces:
 - **CLI** — this file
 - **Python SDK** — [`publishers/python/CHANGELOG.md`](publishers/python/CHANGELOG.md)
 
-## [Unreleased]
+## [Unreleased] — cli/v1.0.0
 
-Landing in the next release.
-
----
-
-## [cli/v0.2.0] — 2026-12-03
+Not released yet. 1.0 ships when the redesign is complete.
 
 Fernsicht is now a local, serverless job supervisor. You start a command
 as a job, then you, a script or a coding agent can check on it later.
@@ -56,7 +52,7 @@ machine unless you pass `--webhook`. No accounts, no telemetry, no server.
 - The wrapped command sees `FERNSICHT_JOB=<job id>` in its environment
   (replacing any inherited value), so SDKs and scripts know they are
   supervised and may print `__fernsicht__` lines. The Python SDK
-  0.2.0 relies on it.
+  1.0.0 relies on it.
 
 ### Changed (breaking)
 
@@ -64,7 +60,7 @@ Scripts that read the 0.1 machine-readable output need updating:
 
 - **Webhook payload.** 0.1 posted
   `{"event":"session_end","session":{"room_id","viewer_url","label","started_at","ended_at","duration_sec","max_viewers"},"wrapped":{"command","exit_code","killed_by_signal"}}`.
-  0.2 posts `{"event":"job_end","job":{...}}`, where `job` is the final
+  1.0 posts `{"event":"job_end","job":{...}}`, where `job` is the final
   job record (the fields of `job.json`, see `docs/job-format.md`)
   without `tail` and `errors`: an alert never carries the command's
   output. Mapping: `session.label` → `job.label` (or `job.name`),
@@ -98,7 +94,7 @@ Scripts that read the 0.1 machine-readable output need updating:
 ### Removed
 
 - **The signaling server and the viewer.** `fernsicht url` now prints
-  `fernsicht url was removed in 0.2; use: fernsicht ls` and exits 2.
+  `fernsicht url was removed in 1.0; use: fernsicht ls` and exits 2.
 - Flags `--server-url`, `--join-secret`, `--max-viewers`, `--share`,
   `--qr`, `--no-qr`, `--copy-url`, `--url-file` and
   `--no-fail-on-bridge`. They are still accepted with a warning so old
@@ -123,7 +119,7 @@ Scripts that read the 0.1 machine-readable output need updating:
 
 - Error codes `E001`-`E019` and `E040`-`E049` belonged to the removed
   server. They stay in the catalog (codes are stable) as "deprecated in
-  0.2: Fernsicht no longer uses a server" and are no longer emitted.
+  1.0: Fernsicht no longer uses a server" and are no longer emitted.
 
 ---
 

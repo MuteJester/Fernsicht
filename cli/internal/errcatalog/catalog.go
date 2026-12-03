@@ -9,7 +9,7 @@
 // Code ranges (per CLI plan §10.2):
 //
 // E001-E019 and E040-E049 belong to the removed signaling server and are
-// deprecated since 0.2: they are no longer emitted but stay explainable.
+// deprecated since 1.0: they are no longer emitted but stay explainable.
 //
 //	E001–E009   network
 //	E010–E019   auth
@@ -155,10 +155,10 @@ var entries = []Entry{
 }
 
 // deprecatedNote opens the cause of every entry from the removed server.
-const deprecatedNote = "deprecated in 0.2: Fernsicht no longer uses a server. "
+const deprecatedNote = "deprecated in 1.0: Fernsicht no longer uses a server. "
 
 // deprecatedHint is the hint of every entry from the removed server.
-const deprecatedHint = "Nothing to do on 0.2 and later. If you still see this, you are running a 0.1.x binary: reinstall fernsicht."
+const deprecatedHint = "Nothing to do on 1.0 and later. If you still see this, you are running a 0.1.x binary: reinstall fernsicht."
 
 func init() {
 	for i := range entries {

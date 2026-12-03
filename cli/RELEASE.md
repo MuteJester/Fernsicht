@@ -28,7 +28,7 @@ post-`1.0.0` we follow strict semver:
 - **MINOR** — new flags, new subcommands, new built-in parsers.
 - **PATCH** — bug fixes, parser tweaks, performance, docs.
 
-Pre-release identifiers (`cli/v0.2.0-rc1`) automatically mark the
+Pre-release identifiers (`cli/v1.0.0-rc1`) automatically mark the
 GitHub release as pre-release.
 
 ## What gets built
@@ -329,15 +329,15 @@ cosign verify ghcr.io/mutejester/fernsicht:latest \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-## No bridge since 0.2
+## No bridge since 1.0
 
-From `cli/v0.2.0` the CLI is a self-contained Go module with no
+From `cli/v1.0.0` the CLI is a self-contained Go module with no
 `replace` directive. The WebRTC bridge module it used to link has been
 deleted from the repo, so a CLI release depends on no other release. `fernsicht --version` reports
 the CLI alone:
 
 ```
-fernsicht 0.2.0
+fernsicht 1.0.0
   commit:   abc1234
   built:    2026-12-03T18:32:00Z
   go:       go1.26.2

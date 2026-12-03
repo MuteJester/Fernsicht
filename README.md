@@ -44,14 +44,22 @@ Fernsicht runs the command you already run as a local job and records its progre
 
 ### 1. Install
 
+**1.0 is not released yet.** The published 0.1.x releases relied on a server that has been shut down. Until 1.0 ships, build from source (Go 1.26+):
+
+```bash
+go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main
+```
+
+Once 1.0 is out:
+
 **macOS / Linux**
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.sh | VERSION=cli/v1.0.0 sh
 ```
 
 **Windows (PowerShell)**
 ```powershell
-$env:VERSION = "cli/v0.2.0"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.ps1 | iex
+$env:VERSION = "cli/v1.0.0"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.ps1 | iex
 ```
 
 Verify:

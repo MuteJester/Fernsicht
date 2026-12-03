@@ -1,4 +1,4 @@
-"""Tests for the thin-emitter blick (0.2.0).
+"""Tests for the thin-emitter blick (1.0).
 
 Under fernsicht (FERNSICHT_JOB set) blick prints __fernsicht__ lines to
 stdout for the supervisor to strip and parse; otherwise it never writes
@@ -36,7 +36,7 @@ def unsupervised(monkeypatch):
 
 def test_public_api():
     assert fernsicht.__all__ == ["FernsichtBar", "blick", "manual"]
-    assert fernsicht.__version__ == "0.2.0"
+    assert fernsicht.__version__ == "1.0.0.dev0"
 
 
 def test_supervised_emits_start_progress_end(supervised, capsys):

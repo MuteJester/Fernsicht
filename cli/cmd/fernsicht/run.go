@@ -178,7 +178,7 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 	s.fs.Visit(func(fl *flag.Flag) {
 		if removedRunFlags[fl.Name] {
 			fmt.Fprintf(os.Stderr,
-				"[fernsicht] warn: --%s was removed in 0.2 (Fernsicht no longer uses a server); ignoring.\n", fl.Name)
+				"[fernsicht] warn: --%s was removed in 1.0 (Fernsicht no longer uses a server); ignoring.\n", fl.Name)
 		}
 	})
 

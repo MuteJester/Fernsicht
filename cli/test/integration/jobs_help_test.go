@@ -33,7 +33,7 @@ func TestSubcommandHelp(t *testing.T) {
 						t.Errorf("stdout missing %q:\n%s", w, out)
 					}
 				}
-				if strings.Contains(out, "Removed in 0.2") {
+				if strings.Contains(out, "Removed in 1.0") {
 					t.Errorf("help lists removed flags:\n%s", out)
 				}
 			})
