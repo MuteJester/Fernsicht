@@ -1,0 +1,132 @@
+package job
+
+import (
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+func TestFormatDuration(t *testing.T) {
+	cases := map[time.Duration]string{
+		4 * time.Second:  "4s",
+		59 * time.Second: "59s",
+		38 * time.Minute: "38m",
+		72 * time.Minute: "1h12m",
+		51 * time.Hour:   "2d3h",
+		-5 * time.Second: "0s",
+		90 * time.Second: "1m",
+	}
+	for d, want := range cases {
+		if got := FormatDuration(d); got != want {
+			t.Errorf("FormatDuration(%v)=%q want %q", d, got, want)
+		}
+	}
+}
+
+func TestFormatCount(t *testing.T) {
+	cases := map[int]string{6301: "6,301", 999: "999", 1234567: "1,234,567", 0: "0", -1500: "-1,500"}
+	for n, want := range cases {
+		if got := FormatCount(n); got != want {
+			t.Errorf("FormatCount(%d)=%q want %q", n, got, want)
+		}
+	}
+}
+
+func fp(v float64) *float64 { return &v }
+
+func digestBase(now time.Time) Record {
+	return Record{
+		ID: 7, Name: "train", Host: "h", State: StateRunning,
+		StartedAt: now.Add(-72 * time.Minute), ElapsedSec: 72 * 60,
+		HeartbeatAt: now, LogPath: "/x/output.log", LogLines: 42,
+	}
+}
+
+func TestDigestStates(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	prog := func(upd time.Duration) *Progress {
+		return &Progress{Fraction: 0.63, N: 6301, Total: 10000, Unit: "samples",
+			RatePerSec: fp(12.4), EtaSec: fp(38 * 60), UpdatedAt: now.Add(-upd)}
+	}
+	end := now
+	tests := []struct {
+		name string
+		mod  func(*Record)
+		want string
+	}{
+		{"running progress", func(r *Record) { r.Progress = prog(4 * time.Second) },
+			"job 7 \"train\" · running · 63% (6,301/10,000 samples) · 12.4 samples/s · ETA 38m\nelapsed 1h12m · last progress 4s ago"},
+		{"running no progress", func(r *Record) {
+			lo := now.Add(-3 * time.Second)
+			r.LastOutputAt = &lo
+		}, "job 7 \"train\" · running · no progress reported\nelapsed 1h12m · last output 3s ago"},
+		{"stalled", func(r *Record) { r.Stalled = true; r.Progress = prog(21 * time.Minute) },
+			"job 7 \"train\" · STALLED · 63% (6,301/10,000 samples) · no progress for 21m\nelapsed 1h12m · last progress 21m ago"},
+		{"stalled no progress", func(r *Record) {
+			r.Stalled = true
+			lo := now.Add(-21 * time.Minute)
+			r.LastOutputAt = &lo
+		}, "job 7 \"train\" · STALLED · no output for 21m\nelapsed 1h12m · last output 21m ago"},
+		{"succeeded", func(r *Record) {
+			r.State = StateSucceeded
+			r.EndedAt = &end
+			r.ElapsedSec = 110 * 60
+			p := prog(0)
+			p.Fraction, p.N = 1, 10000
+			r.Progress = p
+			r.Exit = &Exit{}
+		}, "job 7 \"train\" · succeeded · 100% (10,000/10,000 samples) · took 1h50m\nlog: /x/output.log (42 lines)"},
+		{"failed", func(r *Record) {
+			r.State = StateFailed
+			r.EndedAt = &end
+			r.Progress = prog(0)
+			r.Exit = &Exit{Code: 1}
+			r.Errors = []ErrorLine{{Line: 40, Text: "Traceback (most recent call last):"}}
+			r.Tail = []string{"a", "b"}
+		}, "job 7 \"train\" · FAILED (exit 1) after 1h12m at 63%\nerrors:\n  40: Traceback (most recent call last):\nlast lines:\n  a\n  b\nlog: /x/output.log (42 lines)"},
+		{"canceled", func(r *Record) {
+			r.State = StateCanceled
+			r.EndedAt = &end
+			r.ElapsedSec = 12 * 60
+			p := prog(0)
+			p.Fraction = 0.4
+			r.Progress = p
+		}, "job 7 \"train\" · canceled after 12m at 40%\nlog: /x/output.log (42 lines)"},
+		{"lost", func(r *Record) {
+			r.State = StateLost
+			r.HeartbeatAt = now.Add(-5 * time.Minute)
+			r.Progress = prog(10 * time.Minute)
+		}, "job 7 \"train\" · LOST (supervisor gone, last heartbeat 5m ago) at 63%\nlog: /x/output.log (42 lines)"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := digestBase(now)
+			tc.mod(&r)
+			if got := Digest(r, "h", now); got != tc.want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDigestTruncatesAndRemoteHost(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	r := digestBase(now)
+	r.Host = "gpu-node-3"
+	if got := Digest(r, "h", now); !strings.Contains(got, "· host gpu-node-3") {
+		t.Errorf("missing host: %q", got)
+	}
+	r = digestBase(now)
+	r.State = StateFailed
+	r.Exit = &Exit{Code: 1}
+	r.Tail = []string{strings.Repeat("é", 1000), "bad\xff\x00utf"}
+	for _, l := range strings.Split(Digest(r, "h", now), "\n") {
+		if n := utf8.RuneCountInString(l); n > 300 {
+			t.Errorf("line has %d runes", n)
+		}
+		if !utf8.ValidString(l) || strings.ContainsRune(l, 0) {
+			t.Errorf("invalid line %q", l)
+		}
+	}
+}

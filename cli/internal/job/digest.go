@@ -1,0 +1,192 @@
+package job
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	digestLineMax   = 300
+	digestTailLines = 10
+	digestSep       = " · "
+)
+
+// FormatDuration renders d compactly: 4s, 38m, 1h12m, 2d3h.
+func FormatDuration(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d/time.Second))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh%dm", int(d/time.Hour), int(d%time.Hour/time.Minute))
+	}
+	return fmt.Sprintf("%dd%dh", int(d/(24*time.Hour)), int(d%(24*time.Hour)/time.Hour))
+}
+
+// FormatCount renders n with thousands separators: 6,301.
+func FormatCount(n int) string {
+	s := strconv.Itoa(n)
+	neg := strings.HasPrefix(s, "-")
+	if neg {
+		s = s[1:]
+	}
+	var b strings.Builder
+	for i, c := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(c)
+	}
+	if neg {
+		return "-" + b.String()
+	}
+	return b.String()
+}
+
+func secs(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
+
+func pct(f float64) string { return fmt.Sprintf("%d%%", int(f*100+0.5)) }
+
+// Digest renders the short status text for an assessed record.
+func Digest(rec Record, localHost string, now time.Time) string {
+	var lines []string
+	add := func(s string) { lines = append(lines, cleanLine(s)) }
+	head := fmt.Sprintf("job %d %q", rec.ID, rec.DisplayName())
+	p := rec.Progress
+	elapsed := FormatDuration(secs(rec.ElapsedSec))
+	quiet := now.Sub(rec.StartedAt)
+	if rec.LastOutputAt != nil {
+		quiet = now.Sub(*rec.LastOutputAt)
+	}
+	at := ""
+	if p != nil {
+		at = " at " + pct(p.Fraction)
+	}
+
+	var progSeg []string
+	if p != nil {
+		seg := pct(p.Fraction)
+		if p.Total > 0 {
+			count := FormatCount(p.N) + "/" + FormatCount(p.Total)
+			if p.Unit != "" {
+				count += " " + p.Unit
+			}
+			seg += " (" + count + ")"
+		}
+		progSeg = append(progSeg, seg)
+	}
+
+	switch {
+	case rec.State == StateRunning || rec.State == StateStarting:
+		parts := []string{head}
+		switch {
+		case rec.Stalled:
+			parts = append(parts, "STALLED")
+			parts = append(parts, progSeg...)
+			if p != nil {
+				parts = append(parts, "no progress for "+FormatDuration(now.Sub(p.UpdatedAt)))
+			} else {
+				parts = append(parts, "no output for "+FormatDuration(quiet))
+			}
+		case p != nil:
+			parts = append(parts, "running")
+			parts = append(parts, progSeg...)
+			if p.RatePerSec != nil {
+				rate := fmt.Sprintf("%.1f ", *p.RatePerSec)
+				if p.Unit != "" {
+					rate += p.Unit
+				} else {
+					rate = strings.TrimSuffix(rate, " ")
+				}
+				parts = append(parts, rate+"/s")
+			}
+			if p.EtaSec != nil {
+				parts = append(parts, "ETA "+FormatDuration(secs(*p.EtaSec)))
+			}
+		default:
+			parts = append(parts, "running", "no progress reported")
+		}
+		add(strings.Join(parts, digestSep))
+		l2 := []string{"elapsed " + elapsed}
+		if p != nil {
+			l2 = append(l2, "last progress "+FormatDuration(now.Sub(p.UpdatedAt))+" ago")
+		} else {
+			l2 = append(l2, "last output "+FormatDuration(quiet)+" ago")
+		}
+		if rec.Host != "" && rec.Host != localHost {
+			l2 = append(l2, "host "+rec.Host)
+		}
+		add(strings.Join(l2, digestSep))
+		return strings.Join(lines, "\n")
+
+	case rec.State == StateSucceeded:
+		parts := append([]string{head, "succeeded"}, progSeg...)
+		parts = append(parts, "took "+elapsed)
+		add(strings.Join(parts, digestSep))
+		addLog(&lines, rec)
+		return strings.Join(lines, "\n")
+
+	case rec.State == StateFailed:
+		what := "FAILED"
+		if rec.Exit != nil {
+			what = fmt.Sprintf("FAILED (exit %d)", rec.Exit.Code)
+			if rec.Exit.Signal != nil {
+				what = fmt.Sprintf("FAILED (exit %d, signal %d)", rec.Exit.Code, *rec.Exit.Signal)
+			}
+		}
+		add(head + digestSep + what + " after " + elapsed + at)
+		if rec.Error != "" {
+			add("error: " + rec.Error)
+		}
+	case rec.State == StateCanceled:
+		add(head + digestSep + "canceled after " + elapsed + at)
+	case rec.State == StateLost:
+		hb := FormatDuration(now.Sub(rec.HeartbeatAt))
+		add(head + digestSep + "LOST (supervisor gone, last heartbeat " + hb + " ago)" + at)
+	default:
+		add(head + digestSep + string(rec.State))
+	}
+
+	if len(rec.Errors) > 0 {
+		add("errors:")
+		for _, e := range rec.Errors {
+			add(fmt.Sprintf("  %d: %s", e.Line, e.Text))
+		}
+	}
+	if len(rec.Tail) > 0 {
+		tail := rec.Tail
+		if len(tail) > digestTailLines {
+			tail = tail[len(tail)-digestTailLines:]
+		}
+		add("last lines:")
+		for _, l := range tail {
+			add("  " + l)
+		}
+	}
+	addLog(&lines, rec)
+	return strings.Join(lines, "\n")
+}
+
+func addLog(lines *[]string, rec Record) {
+	if rec.LogPath != "" {
+		*lines = append(*lines, cleanLine(fmt.Sprintf("log: %s (%d lines)", rec.LogPath, rec.LogLines)))
+	}
+}
+
+// cleanLine makes s a single valid-UTF-8 line of at most 300 runes.
+func cleanLine(s string) string {
+	s = strings.ToValidUTF8(s, "�")
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 && r != '\t' || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+	return truncateRunes(s, digestLineMax)
+}

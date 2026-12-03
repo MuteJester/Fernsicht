@@ -1,0 +1,23 @@
+#outcome exit=0
+Reading configuration
+Connecting to database
+Fetching rows from table users
+Normalising records
+Writing output file
+Compacting archive
+Uploading artifact
+Verifying checksum
+Cleaning temporary files
+Done
+worker a heartbeat ok
+worker b heartbeat ok
+worker c heartbeat ok
+worker d heartbeat ok
+worker e heartbeat ok
+worker f heartbeat ok
+worker g heartbeat ok
+worker h heartbeat ok
+worker i heartbeat ok
+worker j heartbeat ok
+worker k heartbeat ok
+worker l heartbeat ok

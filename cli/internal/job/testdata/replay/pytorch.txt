@@ -1,0 +1,38 @@
+#outcome exit=0
+Using device cuda:0
+Epoch 1/6 step 1/5 loss=0.8532 lr=0.0010
+Epoch 1/6 step 2/5 loss=0.7778 lr=0.0010
+Epoch 1/6 step 3/5 loss=0.7179 lr=0.0010
+Epoch 1/6 step 4/5 loss=0.6690 lr=0.0010
+Epoch 1/6 step 5/5 loss=0.6280 lr=0.0010
+Epoch 1/6 done, val_loss=1.3543
+Epoch 2/6 step 1/5 loss=0.5931 lr=0.0010
+Epoch 2/6 step 2/5 loss=0.5629 lr=0.0010
+Epoch 2/6 step 3/5 loss=0.5365 lr=0.0010
+Epoch 2/6 step 4/5 loss=0.5132 lr=0.0010
+Epoch 2/6 step 5/5 loss=0.4924 lr=0.0010
+Epoch 2/6 done, val_loss=1.0196
+Epoch 3/6 step 1/5 loss=0.4737 lr=0.0010
+Epoch 3/6 step 2/5 loss=0.4567 lr=0.0010
+Epoch 3/6 step 3/5 loss=0.4413 lr=0.0010
+Epoch 3/6 step 4/5 loss=0.4273 lr=0.0010
+Epoch 3/6 step 5/5 loss=0.4143 lr=0.0010
+Epoch 3/6 done, val_loss=0.8336
+Epoch 4/6 step 1/5 loss=0.4024 lr=0.0010
+Epoch 4/6 step 2/5 loss=0.3913 lr=0.0010
+Epoch 4/6 step 3/5 loss=0.3810 lr=0.0010
+Epoch 4/6 step 4/5 loss=0.3714 lr=0.0010
+Epoch 4/6 step 5/5 loss=0.3624 lr=0.0010
+Epoch 4/6 done, val_loss=0.7131
+Epoch 5/6 step 1/5 loss=0.3540 lr=0.0010
+Epoch 5/6 step 2/5 loss=0.3460 lr=0.0010
+Epoch 5/6 step 3/5 loss=0.3386 lr=0.0010
+Epoch 5/6 step 4/5 loss=0.3315 lr=0.0010
+Epoch 5/6 step 5/5 loss=0.3248 lr=0.0010
+Epoch 5/6 done, val_loss=0.6276
+Epoch 6/6 step 1/5 loss=0.3185 lr=0.0010
+Epoch 6/6 step 2/5 loss=0.3125 lr=0.0010
+Epoch 6/6 step 3/5 loss=0.3068 lr=0.0010
+Epoch 6/6 step 4/5 loss=0.3013 lr=0.0010
+Epoch 6/6 step 5/5 loss=0.2961 lr=0.0010
+Epoch 6/6 done, val_loss=0.5634

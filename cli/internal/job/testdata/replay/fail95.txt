@@ -1,0 +1,28 @@
+#outcome exit=1
+starting job
+__fernsicht__ progress 0/100
+__fernsicht__ progress 5/100
+__fernsicht__ progress 10/100
+__fernsicht__ progress 15/100
+__fernsicht__ progress 20/100
+__fernsicht__ progress 25/100
+__fernsicht__ progress 30/100
+__fernsicht__ progress 35/100
+__fernsicht__ progress 40/100
+__fernsicht__ progress 45/100
+__fernsicht__ progress 50/100
+__fernsicht__ progress 55/100
+__fernsicht__ progress 60/100
+__fernsicht__ progress 65/100
+__fernsicht__ progress 70/100
+__fernsicht__ progress 75/100
+__fernsicht__ progress 80/100
+__fernsicht__ progress 85/100
+__fernsicht__ progress 90/100
+__fernsicht__ progress 95/100
+Traceback (most recent call last):
+  File "train.py", line 88, in <module>
+    loss.backward()
+  File "torch/_tensor.py", line 522, in backward
+    torch.autograd.backward(self)
+RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB

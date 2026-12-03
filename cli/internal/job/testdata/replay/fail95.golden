@@ -1,0 +1,13 @@
+job 1 "replay" · FAILED (exit 1) after 28s at 95%
+errors:
+  2: Traceback (most recent call last):
+  7: RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB
+last lines:
+  starting job
+  Traceback (most recent call last):
+    File "train.py", line 88, in <module>
+      loss.backward()
+    File "torch/_tensor.py", line 522, in backward
+      torch.autograd.backward(self)
+  RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB
+log: <dir>/output.log (7 lines)
