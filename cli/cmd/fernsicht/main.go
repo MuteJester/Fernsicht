@@ -47,6 +47,12 @@ func main() {
 		os.Exit(runCommand(os.Args[2:]))
 	case "stop":
 		os.Exit(stopCommand(os.Args[2:]))
+	case "ls":
+		os.Exit(lsCommand(os.Args[2:]))
+	case "status":
+		os.Exit(statusCommand(os.Args[2:]))
+	case "logs":
+		os.Exit(logsCommand(os.Args[2:]))
 	case "__supervise":
 		os.Exit(superviseCommand(os.Args[2:]))
 	case "demo":
@@ -79,7 +85,7 @@ func main() {
 // input. Tiny Levenshtein-style scorer — no external deps.
 func suggestCommand(typed string) string {
 	candidates := []string{
-		"run", "stop", "demo", "doctor", "magic",
+		"run", "stop", "ls", "status", "logs", "demo", "doctor", "magic",
 		"completion", "update", "version", "help",
 	}
 	best := ""
@@ -130,6 +136,9 @@ USAGE
 COMMANDS
     run         Run a command as a recorded job (-d: detach and return).
     stop        Stop a running job.
+    ls          List jobs.
+    status      Show a job's digest.
+    logs        Show a job's output.
     demo        Try a one-minute live progress demo.
     url         Removed in 0.2.
     doctor      Check that fernsicht can reach the signaling server.
