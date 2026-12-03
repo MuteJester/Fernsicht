@@ -1,0 +1,97 @@
+package job
+
+import (
+	"testing"
+	"time"
+)
+
+func runningRec(now time.Time) Record {
+	return Record{
+		State: StateRunning, Host: "h", SupervisorPID: 42,
+		StartedAt: now.Add(-time.Hour), HeartbeatAt: now.Add(-time.Second),
+		StallWindowSec: 600,
+	}
+}
+
+func probe(alive bool) Probe { return Probe{Host: "h", PIDAlive: func(int) bool { return alive }} }
+
+func TestAssessLostByDeadPID(t *testing.T) {
+	now := t0
+	if got := Assess(runningRec(now), now, probe(false)); got.State != StateLost {
+		t.Errorf("state=%v", got.State)
+	}
+	if got := Assess(runningRec(now), now, probe(true)); got.State != StateRunning {
+		t.Errorf("alive state=%v", got.State)
+	}
+}
+
+func TestAssessSkipsPIDCheckWhenUnknown(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	r.SupervisorPID = 0
+	if got := Assess(r, now, probe(false)); got.State != StateRunning {
+		t.Errorf("state=%v", got.State)
+	}
+	r.HeartbeatAt = now.Add(-3 * time.Minute)
+	if got := Assess(r, now, probe(false)); got.State != StateLost {
+		t.Errorf("heartbeat should still apply, state=%v", got.State)
+	}
+}
+
+func TestAssessLostByHeartbeat(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	r.Host = "other"
+	r.HeartbeatAt = now.Add(-3 * time.Minute)
+	if got := Assess(r, now, probe(false)); got.State != StateLost {
+		t.Errorf("state=%v", got.State)
+	}
+	r.HeartbeatAt = now.Add(-time.Minute)
+	if got := Assess(r, now, probe(false)); got.State != StateRunning {
+		t.Errorf("state=%v", got.State)
+	}
+}
+
+func TestAssessStalledWithProgress(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	r.Progress = &Progress{UpdatedAt: now.Add(-11 * time.Minute)}
+	got := Assess(r, now, probe(true))
+	if !got.Stalled || !got.ProgressStalled {
+		t.Errorf("%+v", got)
+	}
+	if r.Stalled || r.Progress.UpdatedAt.IsZero() {
+		t.Error("input mutated")
+	}
+}
+
+func TestAssessStalledWithoutProgress(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	lo := now.Add(-11 * time.Minute)
+	r.LastOutputAt = &lo
+	got := Assess(r, now, probe(true))
+	if !got.Stalled || got.ProgressStalled {
+		t.Errorf("stalled=%v pstalled=%v", got.Stalled, got.ProgressStalled)
+	}
+	if got.QuietForSec != 660 {
+		t.Errorf("quiet=%v", got.QuietForSec)
+	}
+}
+
+func TestAssessTerminalNeverStalled(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	r.State = StateSucceeded
+	end := now.Add(-30 * time.Minute)
+	r.EndedAt = &end
+	r.Progress = &Progress{UpdatedAt: now.Add(-time.Hour)}
+	r.HeartbeatAt = now.Add(-time.Hour)
+	got := Assess(r, now, probe(false))
+	if got.Stalled || got.ProgressStalled || got.State != StateSucceeded {
+		t.Errorf("%+v", got)
+	}
+	if got.ElapsedSec != 1800 {
+		t.Errorf("elapsed=%v", got.ElapsedSec)
+	}
+}

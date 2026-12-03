@@ -1,0 +1,61 @@
+package job
+
+import (
+	"os"
+	"time"
+)
+
+// LostAfter is how long a running job may go without a heartbeat before
+// it is considered lost.
+const LostAfter = 2 * time.Minute
+
+// Probe supplies the environment facts Assess needs.
+type Probe struct {
+	Host     string
+	PIDAlive func(pid int) bool
+}
+
+// LocalProbe probes the current host.
+func LocalProbe() Probe {
+	h, _ := os.Hostname()
+	return Probe{Host: h, PIDAlive: pidAlive}
+}
+
+// Assess derives read-time fields (elapsed, quiet, lost, stalled) on a
+// copy of rec. The input is not modified.
+func Assess(rec Record, now time.Time, p Probe) Record {
+	r := rec
+	end := now
+	if r.EndedAt != nil {
+		end = *r.EndedAt
+	}
+	r.ElapsedSec = end.Sub(r.StartedAt).Seconds()
+	last := r.StartedAt
+	if r.LastOutputAt != nil {
+		last = *r.LastOutputAt
+	}
+	r.QuietForSec = now.Sub(last).Seconds()
+
+	r.Stalled, r.ProgressStalled = false, false
+	if r.State != StateStarting && r.State != StateRunning {
+		return r
+	}
+	lost := now.Sub(r.HeartbeatAt) > LostAfter
+	if !lost && r.SupervisorPID > 0 && r.Host == p.Host && p.PIDAlive != nil && !p.PIDAlive(r.SupervisorPID) {
+		lost = true
+	}
+	if lost {
+		r.State = StateLost
+		return r
+	}
+	if r.State == StateRunning {
+		window := time.Duration(r.StallWindowSec * float64(time.Second))
+		if r.Progress != nil {
+			r.ProgressStalled = now.Sub(r.Progress.UpdatedAt) > window
+			r.Stalled = r.ProgressStalled
+		} else {
+			r.Stalled = now.Sub(last) > window
+		}
+	}
+	return r
+}
