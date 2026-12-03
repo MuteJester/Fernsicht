@@ -112,7 +112,9 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 
 	var (
 		first   = true
-		started time.Time
+		started = rec.StartedAt
+		baseT   time.Time
+		baseF   float64
 		lastBkt int
 		unit    string
 		ended   bool
@@ -123,7 +125,9 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 	err := job.FollowEvents(ctx, st.JobDir(id)+"/events.jsonl", job.PollInterval, func(ev job.Event) bool {
 		if first {
 			first = false
-			started = ev.T
+			if started.IsZero() {
+				started = ev.T
+			}
 			line(ev.T, "started %q", name)
 		}
 		switch ev.Type {
@@ -131,7 +135,20 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 			if ev.Fraction == nil {
 				break
 			}
-			bkt := int(*ev.Fraction*100+1e-9) / every
+			f := *ev.Fraction
+			pct := int(f*100 + 1e-9)
+			if pct > 100 {
+				pct = 100
+			}
+			bkt := pct / every
+			if bkt < lastBkt {
+				// Progress regressed (a new phase): start over.
+				lastBkt = 0
+				baseT = time.Time{}
+			}
+			if baseT.IsZero() {
+				baseT, baseF = ev.T, f
+			}
 			if bkt <= lastBkt {
 				break
 			}
@@ -141,7 +158,7 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 					unit = cur.Progress.Unit
 				}
 			}
-			s := fmt.Sprintf("%d%%", bkt*every)
+			s := fmt.Sprintf("%d%%", pct)
 			if ev.Total > 0 {
 				s += fmt.Sprintf(" (%s/%s", job.FormatCount(ev.N), job.FormatCount(ev.Total))
 				if unit != "" {
@@ -149,22 +166,26 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 				}
 				s += ")"
 			}
-			if f := *ev.Fraction; f > 0 && f < 1 && !started.IsZero() {
-				if el := ev.T.Sub(started); el > 0 {
-					s += " · ETA " + job.FormatDuration(time.Duration(float64(el)*(1-f)/f))
+			if el := ev.T.Sub(baseT); f > baseF && f < 1 && el > 0 {
+				rem := time.Duration(float64(el) * (1 - f) / (f - baseF))
+				if rem >= time.Second {
+					s += " · ETA " + job.FormatDuration(rem)
 				}
 			}
 			line(ev.T, "%s", s)
 		case "task_start":
+			lastBkt = 0
+			baseT = time.Time{}
 			line(ev.T, "task %q", ev.Label)
 		case "error":
 			line(ev.T, "error L%d: %s", ev.Line, truncateWatch(ev.Text))
 		case "stall":
-			win := ""
 			if cur, err := st.Read(id); err == nil && cur.StallWindowSec > 0 {
-				win = job.FormatDuration(time.Duration(cur.StallWindowSec * float64(time.Second)))
+				win := job.FormatDuration(time.Duration(cur.StallWindowSec * float64(time.Second)))
+				line(ev.T, "STALLED · no progress for %s", win)
+			} else {
+				line(ev.T, "STALLED")
 			}
-			line(ev.T, "STALLED · no progress for %s", win)
 		case "resume":
 			line(ev.T, "resumed")
 		case "end":

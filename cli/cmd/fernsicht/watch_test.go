@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -31,5 +33,81 @@ func TestWatchJobLost(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("watchJob did not return for a lost job")
+	}
+}
+
+// watchFixture writes events (as JSON lines) for a record in the given
+// state and returns the watchJob output and code.
+func watchFixture(t *testing.T, every int, state job.State, stallSec float64, events []string) (string, int) {
+	t.Helper()
+	st, err := job.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &job.Record{Schema: 1, Name: "x", State: state, StartedAt: time.Now().Add(-time.Minute),
+		HeartbeatAt: time.Now(), Host: localHost(), StallWindowSec: stallSec,
+		Progress: &job.Progress{Unit: "samples"}}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(st.JobDir(rec.ID), "events.jsonl"), []byte(strings.Join(events, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	done := make(chan int, 1)
+	go func() { done <- watchJob(st, rec, every, &buf) }()
+	select {
+	case code := <-done:
+		return buf.String(), code
+	case <-time.After(5 * time.Second):
+		t.Fatal("watchJob hung")
+	}
+	return "", 0
+}
+
+func ev(sec int, typ, extra string) string {
+	ts := time.Date(2026, 1, 1, 10, 0, sec, 0, time.UTC).Format(time.RFC3339)
+	if extra != "" {
+		extra = "," + extra
+	}
+	return `{"t":"` + ts + `","type":"` + typ + `"` + extra + `}`
+}
+
+func TestWatchJumpTasksStallETA(t *testing.T) {
+	out, code := watchFixture(t, 10, job.StateSucceeded, 0, []string{
+		ev(0, "start", ""),
+		ev(1, "progress", `"fraction":0.05,"n":5,"total":100`),
+		ev(2, "progress", `"fraction":0.45,"n":45,"total":100`), // jump 5 -> 45: one line
+		ev(3, "stall", ""),
+		ev(4, "resume", ""),
+		ev(5, "progress", `"fraction":1,"n":100,"total":100`),
+		ev(6, "task_start", `"label":"two"`),
+		ev(7, "progress", `"fraction":0.2,"n":20,"total":100`), // restart: milestones resume
+		ev(8, "end", `"state":"succeeded","exit_code":0`),
+	})
+	if code != 0 {
+		t.Fatalf("code %d\n%s", code, out)
+	}
+	for _, want := range []string{"45% (45/100 samples)", "STALLED\n", "resumed", "100% (100/100", `task "two"`, "20% (20/100"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "40%") || strings.Contains(out, "ETA 0s") || strings.Contains(out, "for \n") {
+		t.Errorf("bad output\n%s", out)
+	}
+	if n := strings.Count(out, "% ("); n != 3 {
+		t.Errorf("want 3 progress lines, got %d\n%s", n, out)
+	}
+	// 45% line: baseline at 5% @1s, 1s elapsed -> remaining 1.375s => ETA 1s; the
+	// 100% line has no ETA. Sub-second remaining must be omitted:
+	out, _ = watchFixture(t, 50, job.StateSucceeded, 0, []string{
+		ev(0, "start", ""),
+		ev(1, "progress", `"fraction":0.1,"n":10,"total":100`),
+		ev(2, "progress", `"fraction":0.9,"n":90,"total":100`),
+		ev(3, "end", `"state":"succeeded","exit_code":0`),
+	})
+	if !strings.Contains(out, "90% (90/100 samples)\n") {
+		t.Errorf("ETA under 1s should be omitted\n%s", out)
 	}
 }
