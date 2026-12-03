@@ -1,0 +1,9 @@
+{
+  "name": "fernsicht",
+  "description": "Run long commands as fernsicht jobs, wait without polling, and see unseen job outcomes at session start.",
+  "author": { "name": "MuteJester" },
+  "homepage": "https://github.com/MuteJester/Fernsicht",
+  "repository": "https://github.com/MuteJester/Fernsicht",
+  "license": "Apache-2.0",
+  "keywords": ["jobs", "long-running", "progress", "monitoring", "background"]
+}

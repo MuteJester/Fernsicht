@@ -111,12 +111,39 @@ fernsicht status train   # running · 42% (42/100 it) · ETA ...
 
 The Python SDK is optional: it reports exact progress to `fernsicht` when your script runs under it (`fernsicht run` sets `FERNSICHT_JOB`), and is a plain progress bar otherwise. Any language can do the same by printing `__fernsicht__` lines; see [`cli/docs/magic-prefix.md`](cli/docs/magic-prefix.md).
 
+## Use with coding agents
+
+Agents use Fernsicht through its CLI. A job started in one session can be checked from any later session, by any agent.
+
+**Claude Code.** Install the plugin:
+
+```
+/plugin marketplace add MuteJester/Fernsicht
+/plugin install fernsicht@fernsicht
+```
+
+It adds two things:
+- **A skill**, so Claude runs long commands with `fernsicht run -d` and waits with `fernsicht wait` (as a background command, or `fernsicht watch` in the Monitor tool) instead of `sleep` loops.
+- **A session-start report** of jobs that are running or that finished unseen. See [`plugins/fernsicht`](plugins/fernsicht/README.md).
+
+**Codex, Cursor, Copilot and other agents that read `AGENTS.md`:**
+
+```bash
+fernsicht agents install                   # adds a short instructions block to ./AGENTS.md
+```
+
+**Gemini CLI:** `fernsicht agents install --file GEMINI.md`.
+
+**Anything else:** paste the output of `fernsicht agents snippet` into the agent's instructions.
+
 ## Repository Layout
 
 ```text
 cli/             Go CLI — local job supervisor: `fernsicht run -d -- <command>`, `wait`, `ls`
 publishers/
   python/        Python SDK (pip install fernsicht)
+plugins/         Claude Code plugin (skill + session-start report)
+.claude-plugin/  Plugin marketplace manifest
 site/            Static website → app.fernsicht.space
 docs/            Job format spec
 ```

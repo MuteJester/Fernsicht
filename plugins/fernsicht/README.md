@@ -1,0 +1,39 @@
+# Fernsicht plugin for Claude Code
+
+Teaches Claude Code to run long commands as [fernsicht](https://github.com/MuteJester/Fernsicht) jobs and to wait on them without polling, and tells each new session which jobs finished while nobody was looking.
+
+## Install
+
+The plugin calls the `fernsicht` binary, so install that first:
+
+```bash
+go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main
+```
+
+Then, in Claude Code:
+
+```
+/plugin marketplace add MuteJester/Fernsicht
+/plugin install fernsicht@fernsicht
+```
+
+## What it adds
+
+- **The `long-jobs` skill**, which covers:
+  - when to use `fernsicht run -d`;
+  - waiting with `fernsicht wait`, either as a background command or with `fernsicht watch` in the Monitor tool, instead of `sleep` loops;
+  - reading `status` and `logs --errors` instead of whole logs;
+  - what each outcome means.
+- **A session-start report.** When a session starts, resumes, clears or compacts, it runs `fernsicht ls --brief --mark-seen`. If any job is running, or finished without being reported, the session opens with lines such as:
+
+  ```
+  fernsicht jobs (running, or finished and not yet reported; `fernsicht status <id>` for details):
+  job 7 "align" FAILED 40m ago · 95% (not yet seen)
+  job 9 "train" running 12m · 82%
+  ```
+
+  A finished job is reported once. When there is nothing to report, or `fernsicht` is not installed, the hook prints nothing.
+
+## Turning it off
+
+Run `/plugin disable fernsicht@fernsicht`, or `/plugin uninstall fernsicht@fernsicht`.

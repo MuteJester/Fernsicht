@@ -1,0 +1,12 @@
+{
+  "name": "fernsicht",
+  "description": "Fernsicht: run long commands as jobs that agents can wait on without polling.",
+  "owner": { "name": "MuteJester" },
+  "plugins": [
+    {
+      "name": "fernsicht",
+      "source": "./plugins/fernsicht",
+      "description": "Run long commands as fernsicht jobs, wait without polling, and see unseen job outcomes at session start."
+    }
+  ]
+}
