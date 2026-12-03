@@ -87,3 +87,20 @@ func TestStallWindowAdaptive(t *testing.T) {
 		t.Errorf("empty got %v", got)
 	}
 }
+
+// A counter with no known total (an SDK looping over a generator) has
+// Value 0 forever; a rising count must still count as progress, or the
+// job is reported stalled while it advances.
+func TestTrackerCountOnlyAdvances(t *testing.T) {
+	tr := NewTracker()
+	tr.Observe(parse.Tick{N: 5, Unit: "it"}, t0)
+	if !tr.Observe(parse.Tick{N: 10, Unit: "it"}, t0.Add(60*time.Second)) {
+		t.Fatal("a rising count without total should advance")
+	}
+	if p := tr.Snapshot(); !p.UpdatedAt.Equal(t0.Add(60*time.Second)) || p.N != 10 {
+		t.Errorf("snapshot %+v", p)
+	}
+	if tr.Observe(parse.Tick{N: 10, Unit: "it"}, t0.Add(120*time.Second)) {
+		t.Error("same count should not advance")
+	}
+}

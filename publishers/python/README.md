@@ -41,8 +41,11 @@ fernsicht wait train        # exits 0 succeeded, 1 failed, 3 stalled, ...
 `fernsicht run` sets `FERNSICHT_JOB` in the environment of the command it
 supervises. When that variable is set, `blick` prints
 `__fernsicht__ {json}` lines to stdout (at most two per second); the
-supervisor strips them from the output and records the progress. When it
-is not set, `blick` never writes to stdout and draws a one-line bar on
+supervisor strips them from the output and records the progress. Child
+processes inherit the variable: if your script captures a child's stdout
+itself (`subprocess.check_output`), unset `FERNSICHT_JOB` in that child's
+environment so its progress lines don't end up in the captured text.
+When it is not set, `blick` never writes to stdout and draws a one-line bar on
 stderr if stderr is a terminal. There is no network traffic and there
 are no runtime dependencies.
 

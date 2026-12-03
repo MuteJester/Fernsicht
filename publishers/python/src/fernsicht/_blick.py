@@ -73,21 +73,23 @@ class FernsichtBar(Generic[T]):
         self._file = file if file is not None else sys.stderr
         if total is None and iterable is not None and hasattr(iterable, "__len__"):
             total = len(iterable)  # type: ignore[arg-type]
-        self._total = total
-        self._n = 0
+        # int() so numpy integers and floats such as 100.0 work: the
+        # supervisor's line protocol only takes whole numbers.
+        self._total = int(total) if total is not None else None
+        self._n: float = 0
         self._supervised = _supervised()
         self._started = False
         self._closed = False
         self._start_time = time.monotonic()
         self._last_emit = float("-inf")
         self._drew = False
-        self._reported_n: int | None = None
+        self._reported_n: float | None = None
 
     # -- state -------------------------------------------------------------
 
     @property
     def n(self) -> int:
-        return self._n
+        return int(self._n)
 
     @property
     def total(self) -> int | None:
@@ -169,7 +171,7 @@ class FernsichtBar(Generic[T]):
     def _report(self) -> None:
         self._reported_n = self._n
         if self._supervised:
-            n = self._n
+            n = int(self._n)
             line: dict[str, Any] = {"n": n}
             if self._total is not None and self._total > 0:
                 line["n"] = min(n, self._total)
@@ -180,8 +182,14 @@ class FernsichtBar(Generic[T]):
             self._draw()
 
     def _emit(self, obj: dict[str, Any]) -> None:
-        sys.stdout.write(_PREFIX + json.dumps(obj, separators=(",", ":")) + "\n")
-        sys.stdout.flush()
+        # Reporting progress must never break the user's loop: a closed
+        # or missing stdout, or a broken pipe after the supervisor died,
+        # only loses the progress line.
+        try:
+            sys.stdout.write(_PREFIX + json.dumps(obj, separators=(",", ":")) + "\n")
+            sys.stdout.flush()
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
 
     def _draw(self) -> None:
         isatty = getattr(self._file, "isatty", None)
@@ -189,12 +197,13 @@ class FernsichtBar(Generic[T]):
             return
         label = self._label()
         if self._total:
+            n = int(self._n)
             elapsed = time.monotonic() - self._start_time
-            rate = self._n / elapsed if elapsed > 0 else 0.0
-            pct = min(self._n, self._total) / self._total * 100
-            text = f"{label}: {pct:3.0f}% {self._n}/{self._total} [{rate:.1f} {self._unit}/s]"
+            rate = n / elapsed if elapsed > 0 else 0.0
+            pct = min(n, self._total) / self._total * 100
+            text = f"{label}: {pct:3.0f}% {n}/{self._total} [{rate:.1f} {self._unit}/s]"
         else:
-            text = f"{label}: {self._n} {self._unit}"
+            text = f"{label}: {int(self._n)} {self._unit}"
         self._file.write("\r" + text)
         self._file.flush()
         self._drew = True

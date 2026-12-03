@@ -185,3 +185,42 @@ def test_unsupervised_non_tty_is_silent(unsupervised):
     f = io.StringIO()
     list(blick(range(3), file=f))
     assert f.getvalue() == ""
+
+
+class _IntLike:
+    """Stands in for numpy.int64: int()-convertible, not JSON-serializable."""
+
+    def __init__(self, v: int) -> None:
+        self.v = v
+
+    def __int__(self) -> int:
+        return self.v
+
+    def __index__(self) -> int:
+        return self.v
+
+    def __radd__(self, other: int) -> int:
+        return other + self.v
+
+
+def test_non_int_counts_are_coerced(supervised, capsys):
+    with manual(total=_IntLike(10)) as b:  # type: ignore[arg-type]
+        b.update(_IntLike(3))  # type: ignore[arg-type]
+        b.update(2.0)  # type: ignore[arg-type]
+    progress = [e for e in magic(capsys.readouterr().out) if "event" not in e]
+    assert progress[-1] == {"n": 5, "total": 10, "unit": "it"}
+    assert all(isinstance(e["n"], int) for e in progress)
+
+
+def test_emit_never_raises_into_the_loop(supervised, monkeypatch):
+    class Broken:
+        def write(self, s):
+            raise OSError("broken pipe")
+
+        def flush(self):
+            raise OSError("broken pipe")
+
+    monkeypatch.setattr("sys.stdout", Broken())
+    assert list(blick(range(3), desc="x")) == [0, 1, 2]
+    monkeypatch.setattr("sys.stdout", None)
+    assert list(blick(range(2))) == [0, 1]

@@ -59,7 +59,10 @@ func (t *Tracker) Observe(tk parse.Tick, now time.Time) bool {
 	c := t.cur
 	c.Unit, c.Source, c.Total = tk.Unit, tk.Source, tk.Total
 
-	if tk.Value < c.Fraction {
+	// countOnly: a bare counter with no total (Value stays 0), e.g. an
+	// SDK looping over a generator. Its count is the only progress signal.
+	countOnly := tk.Total <= 0 && tk.Value == 0 && c.Fraction == 0
+	if tk.Value < c.Fraction || (countOnly && tk.N < c.N) {
 		// Progress went backwards (restarted bar): re-baseline.
 		c.Fraction, c.N, c.UpdatedAt = tk.Value, tk.N, now
 		c.RatePerSec, c.EtaSec = nil, nil
@@ -68,7 +71,7 @@ func (t *Tracker) Observe(tk parse.Tick, now time.Time) bool {
 		t.lastAdvance = now
 		return true
 	}
-	advanced := tk.Value > c.Fraction
+	advanced := tk.Value > c.Fraction || (countOnly && tk.N > c.N)
 	c.Fraction, c.N = tk.Value, tk.N
 	if !advanced {
 		return false

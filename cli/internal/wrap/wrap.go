@@ -346,8 +346,8 @@ func runPipe(ctx context.Context, cmd *exec.Cmd, opts Options, result *Result) e
 // pty stream — we can't separate them. Most tools that print progress
 // write it to one of them, and users who need separation can pass
 // --no-pty.
-// ptyDrainGrace bounds how long runPty keeps reading the pty after the
-// command exits, for output still buffered in it.
+// ptyDrainGrace is how long runPty waits for the pty to drain after the
+// command exits before closing the master (see runPty).
 const ptyDrainGrace = 2 * time.Second
 
 func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result) error {
@@ -406,9 +406,11 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 
 	// Let the pump drain what the command wrote before it exited: the
 	// master returns the buffered bytes and then EIO once the slave is
-	// gone. Closing it first discards that output. A background child
-	// that keeps the slave open would block the read forever, so cap
-	// the drain at ptyDrainGrace, then close the master to unblock it.
+	// gone. Closing it first discards that output. After ptyDrainGrace
+	// we close the master anyway, but that does not unblock a read on
+	// this (non-pollable) fd: a background child that keeps the slave
+	// open still holds Run until it exits, as before this drain existed.
+	// Bounding that needs a pollable master with a read deadline.
 	select {
 	case <-drained:
 	case <-time.After(ptyDrainGrace):

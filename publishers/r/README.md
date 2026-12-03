@@ -41,7 +41,10 @@ fernsicht wait fit       # exits 0 succeeded, 1 failed, 3 stalled, ...
 `fernsicht run` sets `FERNSICHT_JOB` in the environment of the command it
 supervises. When it is set, `blick()` and `tick()` print
 `__fernsicht__ {json}` lines to stdout (at most two per second); the
-supervisor strips them from the output and records the progress. When it
+supervisor strips them from the output and records the progress. Child
+processes inherit the variable: if your script captures a child's stdout
+itself (`system(..., intern = TRUE)`), unset `FERNSICHT_JOB` for that
+child so its progress lines don't end up in the captured text. When it
 is not set they write nothing to stdout; `blick()` shows a text progress
 bar on stderr in interactive sessions. No network, no dependencies.
 

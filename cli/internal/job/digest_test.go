@@ -168,3 +168,13 @@ func TestDigestStalledAtCompleteSaysNoOutput(t *testing.T) {
 		t.Errorf("stalled at 100%%:\n%s", got)
 	}
 }
+
+func TestDigestCountOnlyProgress(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	r := Record{ID: 7, Name: "load", State: StateRunning, StartedAt: now.Add(-time.Minute),
+		Progress: &Progress{N: 1234, Unit: "row", UpdatedAt: now.Add(-2 * time.Second)}}
+	got := Digest(r, "", now)
+	if !strings.Contains(got, "running · 1,234 row") || strings.Contains(got, "0%") {
+		t.Errorf("digest = %q", got)
+	}
+}

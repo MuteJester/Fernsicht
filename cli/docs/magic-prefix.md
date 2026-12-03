@@ -197,6 +197,12 @@ real stdout. The Python and R SDKs follow this rule.
 [ -n "$FERNSICHT_JOB" ] && echo "__fernsicht__ progress 42/100"
 ```
 
+Child processes inherit `FERNSICHT_JOB`. If your job captures a
+child's stdout itself (`subprocess.check_output(...)`, `$(...)`,
+`> file`), that child's `__fernsicht__` lines land in the captured text
+instead of reaching fernsicht. Unset the variable for such children
+(`env -u FERNSICHT_JOB cmd`, or pass an `env` without it).
+
 ## Why is the prefix `__fernsicht__`?
 
 - Distinctive: vanishingly rare to occur naturally in stdout.
