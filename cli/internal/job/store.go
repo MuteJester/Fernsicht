@@ -55,6 +55,18 @@ func (s *Store) JobDir(id int) string {
 	return filepath.Join(s.jobsDir(), strconv.Itoa(id))
 }
 
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Store) ids() ([]int, error) {
 	entries, err := os.ReadDir(s.jobsDir())
 	if err != nil {
@@ -63,6 +75,9 @@ func (s *Store) ids() ([]int, error) {
 	var ids []int
 	for _, e := range entries {
 		if !e.IsDir() {
+			continue
+		}
+		if !allDigits(e.Name()) {
 			continue
 		}
 		if n, err := strconv.Atoi(e.Name()); err == nil && n > 0 {
@@ -90,7 +105,11 @@ func (s *Store) Create(rec *Record) error {
 			if rec.Schema == 0 {
 				rec.Schema = Schema
 			}
-			return s.Write(rec)
+			if err := s.Write(rec); err != nil {
+				_ = os.RemoveAll(s.JobDir(next))
+				return err
+			}
+			return nil
 		}
 		if !errors.Is(err, os.ErrExist) {
 			return fmt.Errorf("job: mkdir: %w", err)
@@ -102,7 +121,14 @@ func (s *Store) Create(rec *Record) error {
 
 // Write atomically replaces job.json (tmp + rename, mode 0600).
 func (s *Store) Write(rec *Record) error {
-	data, err := json.MarshalIndent(rec, "", "  ")
+	cp := *rec
+	if cp.Errors == nil {
+		cp.Errors = []ErrorLine{}
+	}
+	if cp.Tail == nil {
+		cp.Tail = []string{}
+	}
+	data, err := json.MarshalIndent(&cp, "", "  ")
 	if err != nil {
 		return fmt.Errorf("job: marshal: %w", err)
 	}
@@ -144,12 +170,18 @@ func (s *Store) Resolve(ref string) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
+	if ref == "last" {
+		if len(ids) == 0 {
+			return nil, ErrNotFound
+		}
+		return s.Read(ids[len(ids)-1])
+	}
 	for i := len(ids) - 1; i >= 0; i-- {
 		rec, err := s.Read(ids[i])
 		if err != nil {
 			continue
 		}
-		if ref == "last" || (ref != "" && rec.Name == ref) {
+		if ref != "" && rec.Name == ref {
 			return rec, nil
 		}
 	}

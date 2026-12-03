@@ -1,6 +1,7 @@
 package job
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -235,5 +236,58 @@ func TestResolveStateDirPrecedence(t *testing.T) {
 	}
 	if got := get("/flag", "/cfg"); got != "/flag" {
 		t.Errorf("flag = %q", got)
+	}
+}
+
+func TestWriteNilSlicesSerializeAsArrays(t *testing.T) {
+	st := newStore(t)
+	rec := &Record{Schema: Schema}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(st.JobDir(rec.ID), "job.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"errors", "tail"} {
+		if a, ok := m[k].([]any); !ok || len(a) != 0 {
+			t.Errorf("%s = %v, want []", k, m[k])
+		}
+	}
+	if rec.Errors != nil || rec.Tail != nil {
+		t.Error("Write mutated caller record")
+	}
+}
+
+func TestIDScanIgnoresNonDigitDirs(t *testing.T) {
+	st := newStore(t)
+	for _, n := range []string{"+5", "-1", "x"} {
+		if err := os.Mkdir(filepath.Join(st.Dir, "jobs", n), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := &Record{Schema: Schema}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.ID != 1 {
+		t.Fatalf("ID = %d, want 1", rec.ID)
+	}
+}
+
+func TestResolveLastSurfacesUnreadable(t *testing.T) {
+	st := newStore(t)
+	if err := st.Create(&Record{Schema: Schema}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(st.Dir, "jobs", "2"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Resolve("last"); err != ErrNotFound {
+		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }
