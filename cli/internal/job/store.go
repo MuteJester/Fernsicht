@@ -1,0 +1,221 @@
+package job
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"time"
+)
+
+// ErrNotFound is returned when a job does not exist.
+var ErrNotFound = errors.New("job: not found")
+
+const (
+	maxCreateAttempts = 1000
+	recordFile        = "job.json"
+	seenFile          = "seen"
+	stopFile          = "stop"
+)
+
+var nameRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{0,63}$`)
+
+// ValidateName checks a user-supplied job name.
+func ValidateName(name string) error {
+	if name == "last" {
+		return fmt.Errorf("job: name %q is reserved", name)
+	}
+	if !nameRE.MatchString(name) {
+		return fmt.Errorf("job: invalid name %q (want letter first, then letters, digits, . _ -; max 64 chars)", name)
+	}
+	return nil
+}
+
+// Store is a directory of jobs: <Dir>/jobs/<id>/.
+type Store struct {
+	Dir string
+}
+
+// Open creates dir/jobs (mode 0700) and returns a Store.
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(filepath.Join(dir, "jobs"), 0o700); err != nil {
+		return nil, fmt.Errorf("job: open store: %w", err)
+	}
+	return &Store{Dir: dir}, nil
+}
+
+func (s *Store) jobsDir() string { return filepath.Join(s.Dir, "jobs") }
+
+// JobDir returns the directory of job id.
+func (s *Store) JobDir(id int) string {
+	return filepath.Join(s.jobsDir(), strconv.Itoa(id))
+}
+
+func (s *Store) ids() ([]int, error) {
+	entries, err := os.ReadDir(s.jobsDir())
+	if err != nil {
+		return nil, err
+	}
+	var ids []int
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		if n, err := strconv.Atoi(e.Name()); err == nil && n > 0 {
+			ids = append(ids, n)
+		}
+	}
+	sort.Ints(ids)
+	return ids, nil
+}
+
+// Create allocates rec.ID by atomic mkdir of jobs/<max+1> and writes job.json.
+func (s *Store) Create(rec *Record) error {
+	ids, err := s.ids()
+	if err != nil {
+		return fmt.Errorf("job: scan: %w", err)
+	}
+	next := 1
+	if len(ids) > 0 {
+		next = ids[len(ids)-1] + 1
+	}
+	for i := 0; i < maxCreateAttempts; i++ {
+		err := os.Mkdir(s.JobDir(next), 0o700)
+		if err == nil {
+			rec.ID = next
+			if rec.Schema == 0 {
+				rec.Schema = Schema
+			}
+			return s.Write(rec)
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("job: mkdir: %w", err)
+		}
+		next++
+	}
+	return errors.New("job: could not allocate an id")
+}
+
+// Write atomically replaces job.json (tmp + rename, mode 0600).
+func (s *Store) Write(rec *Record) error {
+	data, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return fmt.Errorf("job: marshal: %w", err)
+	}
+	path := filepath.Join(s.JobDir(rec.ID), recordFile)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return fmt.Errorf("job: write %q: %w", tmp, err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("job: rename %q: %w", tmp, err)
+	}
+	return nil
+}
+
+// Read loads job id. Returns ErrNotFound if it does not exist.
+func (s *Store) Read(id int) (*Record, error) {
+	data, err := os.ReadFile(filepath.Join(s.JobDir(id), recordFile))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	var rec Record
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return nil, fmt.Errorf("job: parse job %d: %w", id, err)
+	}
+	return &rec, nil
+}
+
+// Resolve maps a ref (digits = ID, "last" = highest ID, else newest job
+// with that name) to a record.
+func (s *Store) Resolve(ref string) (*Record, error) {
+	if n, err := strconv.Atoi(ref); err == nil && n > 0 {
+		return s.Read(n)
+	}
+	ids, err := s.ids()
+	if err != nil {
+		return nil, err
+	}
+	for i := len(ids) - 1; i >= 0; i-- {
+		rec, err := s.Read(ids[i])
+		if err != nil {
+			continue
+		}
+		if ref == "last" || (ref != "" && rec.Name == ref) {
+			return rec, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// List returns all readable records sorted by ID ascending.
+func (s *Store) List() ([]*Record, error) {
+	ids, err := s.ids()
+	if err != nil {
+		return nil, err
+	}
+	var out []*Record
+	for _, id := range ids {
+		if rec, err := s.Read(id); err == nil {
+			out = append(out, rec)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) touch(id int, name string) error {
+	return os.WriteFile(filepath.Join(s.JobDir(id), name), nil, 0o600)
+}
+
+func (s *Store) exists(id int, name string) bool {
+	_, err := os.Stat(filepath.Join(s.JobDir(id), name))
+	return err == nil
+}
+
+// MarkSeen records that a terminal result has been shown to a reader.
+func (s *Store) MarkSeen(id int) error { return s.touch(id, seenFile) }
+
+// IsSeen reports whether the seen marker exists.
+func (s *Store) IsSeen(id int) bool { return s.exists(id, seenFile) }
+
+// RequestStop creates the stop marker.
+func (s *Store) RequestStop(id int) error { return s.touch(id, stopFile) }
+
+// StopRequested reports whether the stop marker exists.
+func (s *Store) StopRequested(id int) bool { return s.exists(id, stopFile) }
+
+// Prune removes job dirs that are terminal and ended more than maxAge
+// before now, or non-terminal with a heartbeat older than maxAge
+// (abandoned). Returns the number removed.
+func (s *Store) Prune(maxAge time.Duration, now time.Time) (int, error) {
+	recs, err := s.List()
+	if err != nil {
+		return 0, err
+	}
+	cutoff := now.Add(-maxAge)
+	removed := 0
+	for _, rec := range recs {
+		var stale bool
+		if rec.State.Terminal() {
+			stale = rec.EndedAt != nil && rec.EndedAt.Before(cutoff)
+		} else {
+			stale = rec.HeartbeatAt.Before(cutoff)
+		}
+		if !stale {
+			continue
+		}
+		if err := os.RemoveAll(s.JobDir(rec.ID)); err != nil {
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
+}

@@ -1,0 +1,239 @@
+package job
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func newStore(t *testing.T) *Store {
+	t.Helper()
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func TestCreateAllocatesSequentialIDs(t *testing.T) {
+	st := newStore(t)
+	for want := 1; want <= 3; want++ {
+		rec := &Record{Schema: Schema, State: StateStarting}
+		if err := st.Create(rec); err != nil {
+			t.Fatal(err)
+		}
+		if rec.ID != want {
+			t.Fatalf("ID = %d, want %d", rec.ID, want)
+		}
+		fi, err := os.Stat(filepath.Join(st.JobDir(rec.ID), "job.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o600 {
+			t.Errorf("job.json mode = %v", fi.Mode().Perm())
+		}
+		di, err := os.Stat(st.JobDir(rec.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if di.Mode().Perm() != 0o700 {
+			t.Errorf("job dir mode = %v", di.Mode().Perm())
+		}
+	}
+}
+
+func TestCreateConcurrentUniqueIDs(t *testing.T) {
+	st := newStore(t)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	ids := map[int]bool{}
+	errs := make(chan error, 20)
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec := &Record{Schema: Schema}
+			if err := st.Create(rec); err != nil {
+				errs <- err
+				return
+			}
+			mu.Lock()
+			ids[rec.ID] = true
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	if len(ids) != 20 {
+		t.Fatalf("distinct IDs = %d, want 20", len(ids))
+	}
+}
+
+func TestWriteReadRoundTrip(t *testing.T) {
+	st := newStore(t)
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	rate, eta := 2.5, 40.0
+	sig := 9
+	end := now.Add(time.Minute)
+	rec := &Record{
+		Schema: Schema, Name: "align", Label: "x", Command: []string{"a", "b"},
+		Cwd: "/w", Host: "h", PID: 5, SupervisorPID: 4, State: StateFailed,
+		StallWindowSec: 600, StartedAt: now, EndedAt: &end, HeartbeatAt: now,
+		Progress:     &Progress{Fraction: 0.5, N: 5, Total: 10, Unit: "it", RatePerSec: &rate, EtaSec: &eta, Source: "tqdm", Task: "t", UpdatedAt: now},
+		LastOutputAt: &now,
+		Exit:         &Exit{Code: 137, Signal: &sig},
+		Error:        "boom",
+		Errors:       []ErrorLine{{Line: 3, Text: "ERROR x"}},
+		Tail:         []string{"l1", "l2"},
+		LogPath:      "/p/output.log", LogLines: 10, LogDroppedLines: 1, StopRequested: true,
+	}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	rec.LogLines = 11
+	if err := st.Write(rec); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Read(rec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, rec) {
+		t.Fatalf("round trip mismatch:\n got %+v\nwant %+v", got, rec)
+	}
+	if _, err := st.Read(99); err != ErrNotFound {
+		t.Fatalf("Read(99) err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestResolveRefs(t *testing.T) {
+	st := newStore(t)
+	for _, n := range []string{"", "align", "align"} {
+		if err := st.Create(&Record{Schema: Schema, Name: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := map[string]int{"2": 2, "align": 3, "last": 3, "1": 1}
+	for ref, want := range cases {
+		r, err := st.Resolve(ref)
+		if err != nil || r.ID != want {
+			t.Errorf("Resolve(%q) = %v, %v; want ID %d", ref, r, err, want)
+		}
+	}
+	for _, ref := range []string{"nope", "42"} {
+		if _, err := st.Resolve(ref); err != ErrNotFound {
+			t.Errorf("Resolve(%q) err = %v, want ErrNotFound", ref, err)
+		}
+	}
+}
+
+func TestValidateName(t *testing.T) {
+	for _, ok := range []string{"align", "train-1", "a.b_c"} {
+		if err := ValidateName(ok); err != nil {
+			t.Errorf("ValidateName(%q) = %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "7", "last", "a b", "1abc", strings.Repeat("a", 65)} {
+		if err := ValidateName(bad); err == nil {
+			t.Errorf("ValidateName(%q) = nil, want error", bad)
+		}
+	}
+}
+
+func TestSeenAndStopMarkers(t *testing.T) {
+	st := newStore(t)
+	rec := &Record{Schema: Schema}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	if st.IsSeen(rec.ID) || st.StopRequested(rec.ID) {
+		t.Fatal("markers set initially")
+	}
+	if err := st.MarkSeen(rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RequestStop(rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !st.IsSeen(rec.ID) || !st.StopRequested(rec.ID) {
+		t.Fatal("markers not set")
+	}
+}
+
+func TestPruneRemovesOnlyOldTerminalJobs(t *testing.T) {
+	st := newStore(t)
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	ago := func(d time.Duration) *time.Time { t := now.Add(-d); return &t }
+	mk := func(state State, started time.Time, ended *time.Time, hb time.Time) int {
+		r := &Record{Schema: Schema, State: state, StartedAt: started, EndedAt: ended, HeartbeatAt: hb}
+		if err := st.Create(r); err != nil {
+			t.Fatal(err)
+		}
+		return r.ID
+	}
+	oldDone := mk(StateSucceeded, now.Add(-32*day), ago(31*day), now.Add(-31*day))
+	liveOld := mk(StateRunning, now.Add(-40*day), nil, now.Add(-time.Second))
+	recentDone := mk(StateFailed, now.Add(-2*day), ago(day), now.Add(-day))
+	abandoned := mk(StateRunning, now.Add(-40*day), nil, now.Add(-35*day))
+
+	n, err := st.Prune(30*day, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("pruned %d, want 2", n)
+	}
+	for id, want := range map[int]bool{oldDone: false, liveOld: true, recentDone: true, abandoned: false} {
+		_, err := os.Stat(st.JobDir(id))
+		if (err == nil) != want {
+			t.Errorf("job %d exists=%v want %v", id, err == nil, want)
+		}
+	}
+}
+
+func TestResolveStateDirPrecedence(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("FERNSICHT_STATE_DIR", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "local"))
+
+	get := func(flag, cfg string) string {
+		d, err := ResolveStateDir(flag, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	want := filepath.Join(home, ".local", "state", "fernsicht")
+	if runtimeIsWindows() {
+		want = filepath.Join(home, "local", "fernsicht")
+	}
+	if got := get("", ""); got != want {
+		t.Errorf("default = %q, want %q", got, want)
+	}
+	if !runtimeIsWindows() {
+		t.Setenv("XDG_STATE_HOME", "/xdg")
+		if got := get("", ""); got != "/xdg/fernsicht" {
+			t.Errorf("xdg = %q", got)
+		}
+	}
+	if got := get("", "/cfg"); got != "/cfg" {
+		t.Errorf("config = %q", got)
+	}
+	t.Setenv("FERNSICHT_STATE_DIR", "/env")
+	if got := get("", "/cfg"); got != "/env" {
+		t.Errorf("env = %q", got)
+	}
+	if got := get("/flag", "/cfg"); got != "/flag" {
+		t.Errorf("flag = %q", got)
+	}
+}
