@@ -53,7 +53,7 @@ RUN go build \
 
 # ---------- runtime ----------
 
-FROM alpine:3.20
+FROM alpine:3.24
 
 # ca-certificates so `fernsicht update` and --webhook over HTTPS work
 # out-of-the-box. tini for clean signal forwarding to
