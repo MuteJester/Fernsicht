@@ -20,6 +20,7 @@ var usageLines = map[string]string{
 	"watch":  "Usage: fernsicht watch <job> [--every 10] [--state-dir DIR]",
 	"doctor": "Usage: fernsicht doctor [--state-dir DIR] [--no-color] | fernsicht doctor --explain Exxx",
 	"update": "Usage: fernsicht update [--check]",
+	"agents": "Usage: fernsicht agents snippet | fernsicht agents install [--file AGENTS.md]",
 }
 
 // usageError prints a usage error for cmd to stderr and returns 64.

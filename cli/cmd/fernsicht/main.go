@@ -57,6 +57,8 @@ func main() {
 		os.Exit(statusCommand(os.Args[2:]))
 	case "logs":
 		os.Exit(logsCommand(os.Args[2:]))
+	case "agents":
+		os.Exit(agentsCommand(os.Args[2:]))
 	case "__supervise":
 		os.Exit(superviseCommand(os.Args[2:]))
 	case "demo":
@@ -145,6 +147,7 @@ COMMANDS
     watch       Follow a job live: one line per milestone.
     logs        Show a job's output.
     stop        Stop a running job.
+    agents      Teach coding agents to use fernsicht (writes AGENTS.md).
     demo        Run a one-minute demo job and watch it.
     doctor      Check that fernsicht works on this machine.
     magic       Show the magic-prefix protocol reference.
@@ -161,6 +164,9 @@ EXAMPLES
 
     # See every job:
     fernsicht ls
+
+    # Tell coding agents in this project to use it:
+    fernsicht agents install
 
     # Try it without writing anything first:
     fernsicht demo

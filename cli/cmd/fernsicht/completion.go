@@ -78,6 +78,7 @@ var completionCmds = []completionCmd{
 	{"watch", "Follow a job live, one line per milestone", []string{"--every", "--state-dir", "--config"}},
 	{"logs", "Show a job's output", []string{"--tail", "--errors", "--grep", "--all", "--state-dir", "--config"}},
 	{"stop", "Stop a running job", []string{"--state-dir", "--config"}},
+	{"agents", "Teach coding agents to use fernsicht (AGENTS.md)", []string{"--file"}},
 	{"demo", "Try a one-minute demo job", nil},
 	{"doctor", "Check this installation", []string{"--explain", "--state-dir", "--config", "--no-color"}},
 	{"magic", "Show the magic-prefix protocol reference", nil},

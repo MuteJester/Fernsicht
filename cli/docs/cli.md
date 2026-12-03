@@ -17,6 +17,7 @@ walkthrough start at [examples.md](examples.md).
 | [`watch`](#fernsicht-watch) | Follow a job live, one line per milestone. |
 | [`logs`](#fernsicht-logs) | Show a job's output. |
 | [`stop`](#fernsicht-stop) | Stop a running job. |
+| [`agents`](#fernsicht-agents) | Teach coding agents to use fernsicht (AGENTS.md). |
 | [`demo`](#fernsicht-demo) | Run a one-minute demo job and watch it. |
 | [`doctor`](#fernsicht-doctor) | Check that fernsicht works on this machine. |
 | [`magic`](#fernsicht-magic) | Show the magic-prefix protocol reference. |
@@ -299,6 +300,27 @@ command's process group) and waits up to 15 seconds for the job to end,
 then prints its digest. Stopping a job that has already ended just
 prints its digest. Exit 0 once the job ended; 1 if it did not stop in
 time; 64 for an unknown job.
+
+## `fernsicht agents`
+
+```
+fernsicht agents snippet
+fernsicht agents install [--file AGENTS.md]
+```
+
+`snippet` prints a short block of instructions for coding agents: run
+long commands with `fernsicht run -d`, wait with `fernsicht wait`
+instead of polling with `sleep`, read `status` or `logs --errors`
+instead of whole logs, and check `fernsicht ls` at session start.
+
+`install` adds that block to `./AGENTS.md`, which Codex, Cursor, Copilot
+and other agents read. Use `--file GEMINI.md` or `--file CLAUDE.md` for
+agents that read those files instead. The block sits between
+`<!-- fernsicht:start -->` and `<!-- fernsicht:end -->`; running
+`install` again replaces only that block and leaves the rest of the
+file, including its line endings, untouched. It prints `updated FILE`
+or `FILE already up to date`. A file with a lone or repeated marker is
+left alone with an error (exit 1).
 
 ## `fernsicht demo`
 
