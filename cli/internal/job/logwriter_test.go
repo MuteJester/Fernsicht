@@ -169,3 +169,22 @@ func TestReadLogMissingAndLongLine(t *testing.T) {
 		t.Fatalf("long line: %v", err)
 	}
 }
+
+func TestLogWriterErrSticky(t *testing.T) {
+	dir := t.TempDir()
+	w, _ := NewLogWriter(dir, DefaultLogCap)
+	w.Feed("ok", '\n')
+	if w.Err() != nil {
+		t.Fatal("unexpected err")
+	}
+	w.head.Close() // force subsequent writes to fail
+	w.Feed("bad", '\n')
+	first := w.Err()
+	if first == nil {
+		t.Fatal("want error after failed write")
+	}
+	w.Feed("bad2", '\n')
+	if w.Err() != first {
+		t.Fatal("error not sticky")
+	}
+}

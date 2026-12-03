@@ -35,6 +35,7 @@ type LogWriter struct {
 	pending string
 	hasPend bool
 	closed  bool
+	err     error // first write/rotate error (sticky)
 }
 
 // NewLogWriter creates (truncating) output.log in dir.
@@ -95,6 +96,8 @@ func (w *LogWriter) write(s string) {
 	if w.tail == nil && w.headSz < w.cap/2 {
 		if _, err := w.head.WriteString(s); err == nil {
 			w.headSz += n
+		} else {
+			w.setErr(err)
 		}
 		w.headEnd = w.lines
 		return
@@ -107,6 +110,8 @@ func (w *LogWriter) write(s string) {
 	}
 	if _, err := w.tail.WriteString(s); err == nil {
 		w.tailSz += n
+	} else {
+		w.setErr(err)
 	}
 }
 
@@ -122,6 +127,7 @@ func (w *LogWriter) rollTail() {
 	name := fmt.Sprintf("output.tail.%d.log", w.lines)
 	f, err := os.OpenFile(filepath.Join(w.dir, name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
+		w.setErr(err)
 		return
 	}
 	w.tail, w.tailSz = f, 0
@@ -152,3 +158,12 @@ func (w *LogWriter) Lines() int64 { w.mu.Lock(); defer w.mu.Unlock(); return w.l
 
 // Dropped is the number of lines removed by the cap.
 func (w *LogWriter) Dropped() int64 { w.mu.Lock(); defer w.mu.Unlock(); return w.dropped }
+
+func (w *LogWriter) setErr(err error) {
+	if w.err == nil {
+		w.err = err
+	}
+}
+
+// Err returns the first write or rotate error, if any (sticky).
+func (w *LogWriter) Err() error { w.mu.Lock(); defer w.mu.Unlock(); return w.err }
