@@ -7,8 +7,30 @@ Versioning: [SemVer](https://semver.org/) + [PEP 440](https://peps.python.org/pe
 
 ## [Unreleased]
 
-### Added / Changed / Deprecated / Removed / Fixed / Security
-- —
+## [0.2.0]
+
+`blick` is now a thin emitter for the local `fernsicht` supervisor. This
+release is breaking: the 0.1 browser viewer and the server it used are
+gone.
+
+### Changed
+
+- Under `fernsicht run` (`FERNSICHT_JOB` set) `blick` and `manual` print
+  `__fernsicht__ {json}` progress lines to stdout, at most two per
+  second; elsewhere they draw a one-line bar on stderr when it is a
+  terminal and never write to stdout.
+
+### Removed
+
+- The WebRTC transport, the viewer URL (`bar.url`), the signaling
+  configuration (`FERNSICHT_SERVER_URL`, `FERNSICHT_SESSION_API_KEY`),
+  and the `aiortc` and `aiohttp` dependencies. The package has no
+  runtime dependencies.
+
+### Deprecated
+
+- `server_url=` and `max_viewers=` are accepted and ignored with a
+  `DeprecationWarning`.
 
 ---
 

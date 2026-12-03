@@ -1,6 +1,9 @@
 # Fernsicht (Python)
 
-Remote progress tracking over WebRTC. Wrap your loop, get a shareable URL, watch from anywhere.
+A local job supervisor for long-running commands, built for AI agents and humans.
+This package is its Python progress bar: `blick` reports your loop's
+progress to the `fernsicht` command-line tool when your script runs under
+it, and is a plain terminal progress bar everywhere else.
 
 ## Install
 
@@ -8,90 +11,57 @@ Remote progress tracking over WebRTC. Wrap your loop, get a shareable URL, watch
 pip install fernsicht
 ```
 
-## Quick Start
+You also need the `fernsicht` CLI to supervise jobs; see the
+[main README](https://github.com/MuteJester/Fernsicht#quick-start).
+
+## Use
 
 ```python
-from fernsicht import blick
+from fernsicht import blick, manual
 
-# Wrap any iterable
-for item in blick(range(10000), desc="Training"):
+for item in blick(items, desc="Training", unit="batch"):
     process(item)
 
-# Allow up to 4 concurrent viewers
-for item in blick(range(10000), desc="Training", max_viewers=4):
-    process(item)
-
-# Manual updates
-from fernsicht import manual
-
-bar = manual(total=100, desc="Uploading")
-for chunk in stream:
-    upload(chunk)
-    bar.update(len(chunk))
-bar.close()
-
-# Context manager
-with blick(total=500, desc="Epochs") as bar:
-    for batch in data_loader:
-        train(batch)
-        bar.update(len(batch))
+with manual(total=100, desc="Uploading") as bar:
+    for chunk in stream:
+        upload(chunk)
+        bar.update(len(chunk))
 ```
 
-A URL like `https://.../#room=<id>&role=viewer` is printed when the bar starts.
-Open it on your phone or another machine to watch live progress including
-elapsed time, ETA, rate, and item count.
-
-## Configuration
-
-No configuration is required for the default hosted node — the SDK points at
-`https://signal.fernsicht.space` out of the box.
-
-### Self-hosting
-
-To use your own signaling server:
+Then run the script as a job:
 
 ```bash
-export FERNSICHT_SERVER_URL="https://your-signal-domain"
+fernsicht run -d --name train -- python train.py
+fernsicht status train      # 42% (420/1000 batch), ETA, stalls, errors
+fernsicht wait train        # exits 0 succeeded, 1 failed, 3 stalled, ...
 ```
-
-### Authenticated session endpoint
-
-If your server requires an API key on `POST /session`:
-
-```bash
-export FERNSICHT_SESSION_API_KEY="your-api-key"
-```
-
-## Viewer limits
-
-- Default is `max_viewers=8` (matches the R SDK and CLI defaults).
-- Pass `max_viewers=1` for a single-viewer-only room, or any value
-  up to the server's `MAX_VIEWERS_PER_ROOM` cap.
-- The server enforces an upper bound via `MAX_VIEWERS_PER_ROOM`.
 
 ## How it works
 
-1. `blick()` calls `POST /session` on the signaling server, which creates a
-   new room and returns a `sender_secret`.
-2. A background thread polls `GET /poll/{room}?secret=…` every ~25 seconds
-   to check for viewer connections.
-3. When a viewer opens the link, it posts a WebRTC offer; the sender thread
-   picks it up, creates an answer, and completes the handshake.
-4. Progress data flows directly over the WebRTC DataChannel — the server is
-   never in the data path.
+`fernsicht run` sets `FERNSICHT_JOB` in the environment of the command it
+supervises. When that variable is set, `blick` prints
+`__fernsicht__ {json}` lines to stdout (at most two per second); the
+supervisor strips them from the output and records the progress. When it
+is not set, `blick` never writes to stdout and draws a one-line bar on
+stderr if stderr is a terminal. There is no network traffic and there
+are no runtime dependencies.
 
-No persistent connection is held by the SDK. Between polls, the background
-thread is idle.
+The line protocol is documented in
+[`cli/docs/magic-prefix.md`](https://github.com/MuteJester/Fernsicht/blob/main/cli/docs/magic-prefix.md);
+any language can print the same lines without an SDK.
 
-## Other ways to use Fernsicht
+## API
 
-Don't want to add a `blick()` import? Two alternatives:
+- `blick(iterable=None, desc=None, total=None, unit="it", disable=False, file=None)`:
+  wrap an iterable. `total` defaults to `len(iterable)` when available.
+- `manual(total=None, desc=None, unit="it", disable=False, file=None)`:
+  a bar you advance with `update(n=1)`.
+- Both return a `FernsichtBar` with `update()`, `set_description()`,
+  `close()`, `n`, `total`, and context-manager support.
 
-- **CLI** — `fernsicht run -- python train.py` wraps any command and
-  auto-detects tqdm/`[N/M]`/percent-style progress with no code change.
-  See [`cli/README.md`](https://github.com/MuteJester/Fernsicht/tree/main/cli).
-- **R** — `remotes::install_github("MuteJester/Fernsicht", subdir="publishers/r")`
-  for the R sibling SDK.
+`server_url=` and `max_viewers=` from 0.1 are accepted and ignored with a
+`DeprecationWarning`.
 
-All three speak the same wire protocol; rooms / viewer URLs / hosted
-defaults are identical.
+## License
+
+AGPL-3.0-or-later. See [LICENSE](LICENSE).

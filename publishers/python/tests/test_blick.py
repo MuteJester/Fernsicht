@@ -1,130 +1,187 @@
-"""Tests for the blick wrapper (WebRTC transport)."""
+"""Tests for the thin-emitter blick (0.2.0).
+
+Under fernsicht (FERNSICHT_JOB set) blick prints __fernsicht__ lines to
+stdout for the supervisor to strip and parse; otherwise it never writes
+to stdout.
+"""
+
+from __future__ import annotations
+
+import io
+import json
 
 import pytest
 
-import fernsicht._blick as blick_module
-from fernsicht._blick import FernsichtBar, blick, manual
-from fernsicht._session import SessionBootstrapError
+import fernsicht
+from fernsicht import _blick, blick, manual
+
+PREFIX = "__fernsicht__ "
 
 
-def test_blick_iterates_all_items():
-    items = list(range(10))
-    result = list(blick(items, disable=True))
-    assert result == items
+def magic(out: str) -> list[dict]:
+    lines = [ln for ln in out.splitlines() if ln]
+    assert all(ln.startswith(PREFIX) for ln in lines), lines
+    return [json.loads(ln[len(PREFIX):]) for ln in lines]
 
 
-def test_blick_tracks_count():
-    bar = blick(range(5), disable=True)
-    result = []
-    for item in bar:
-        result.append(item)
-    assert bar.n == 5
-    assert result == [0, 1, 2, 3, 4]
+@pytest.fixture
+def supervised(monkeypatch):
+    monkeypatch.setenv("FERNSICHT_JOB", "j1")
 
 
-def test_blick_infers_total_from_list():
-    bar = FernsichtBar([1, 2, 3], disable=True)
-    assert bar.total == 3
+@pytest.fixture
+def unsupervised(monkeypatch):
+    monkeypatch.delenv("FERNSICHT_JOB", raising=False)
 
 
-def test_blick_explicit_total():
-    bar = FernsichtBar(total=42, disable=True)
-    assert bar.total == 42
+def test_public_api():
+    assert fernsicht.__all__ == ["FernsichtBar", "blick", "manual"]
+    assert fernsicht.__version__ == "0.2.0"
 
 
-def test_blick_no_total_for_generator():
-    def gen():
-        yield from range(3)
-    bar = FernsichtBar(gen(), disable=True)
-    assert bar.total is None
+def test_supervised_emits_start_progress_end(supervised, capsys):
+    assert list(blick(range(3), desc="Train")) == [0, 1, 2]
+    events = magic(capsys.readouterr().out)
+    assert events[0] == {"event": "start", "label": "Train"}
+    assert events[-1] == {"event": "end"}
+    assert events[-2] == {"n": 3, "total": 3, "unit": "it"}
 
 
-def test_manual_update():
-    bar = manual(total=100, disable=True)
-    assert bar.n == 0
-    bar.update(25)
-    assert bar.n == 25
-    bar.update(25)
-    assert bar.n == 50
-    bar.close()
+def test_default_label(supervised, capsys):
+    list(blick(range(1)))
+    assert magic(capsys.readouterr().out)[0] == {"event": "start", "label": "fernsicht"}
 
 
-def test_context_manager():
-    with blick(total=10, disable=True) as bar:
-        for _ in range(10):
-            bar.update(1)
-    assert bar.n == 10
+def test_unsupervised_writes_nothing_to_stdout(unsupervised, capsys):
+    for _ in blick(range(1000), desc="x"):
+        pass
+    assert capsys.readouterr().out == ""
 
 
-def test_set_description():
-    bar = manual(total=10, disable=True)
-    assert bar.desc is None
-    bar.set_description("hello")
-    assert bar.desc == "hello"
-    bar.close()
+def test_empty_job_env_is_unsupervised(monkeypatch, capsys):
+    monkeypatch.setenv("FERNSICHT_JOB", "")
+    list(blick(range(3)))
+    assert capsys.readouterr().out == ""
 
 
-def test_len_with_total():
-    bar = FernsichtBar(range(42), disable=True)
-    assert len(bar) == 42
+def test_unknown_total_omits_total(supervised, capsys):
+    list(blick((i for i in range(5)), desc="gen"))
+    events = magic(capsys.readouterr().out)
+    progress = [e for e in events if "event" not in e]
+    assert progress and all("total" not in e for e in progress)
+    assert progress[-1]["n"] == 5
 
 
-def test_url_empty_when_disabled():
-    bar = FernsichtBar(disable=True)
-    assert bar.url == ""
-    bar.close()
-
-
-def test_iter_exception_reraises():
-    """When the user's loop throws, blick re-raises the exception."""
-    def bad_iterable():
-        yield 1
-        yield 2
-        raise ValueError("boom")
-
-    with pytest.raises(ValueError, match="boom"):
-        for _ in blick(bad_iterable(), disable=True):
-            pass
-
-
-def test_iter_exception_closes_bar():
-    """Bar is closed after an exception in the iterable."""
-    def bad_iterable():
-        yield 1
-        raise RuntimeError("fail")
-
-    bar = blick(bad_iterable(), disable=True)
-    with pytest.raises(RuntimeError):
-        for _ in bar:
-            pass
-    assert bar._closed is True
-
-
-def test_context_manager_exception():
-    """Context manager closes the bar even on exception."""
+def test_exception_still_emits_end(supervised, capsys):
     with pytest.raises(ValueError):
-        with blick(total=10, disable=True) as bar:
-            bar.update(5)
-            raise ValueError("test error")
-    assert bar._closed is True
+        for i in blick(range(5)):
+            if i == 2:
+                raise ValueError("boom")
+    events = magic(capsys.readouterr().out)
+    assert events[-1] == {"event": "end"}
+    assert sum(1 for e in events if e.get("event") == "end") == 1
 
 
-def test_bootstrap_failure_raises_by_default(monkeypatch: pytest.MonkeyPatch):
-    def _raise_session_error(
-        *,
-        session_url: str,
-        timeout_sec: float = 5.0,
-        api_key: str | None = None,
-        max_viewers: int | None = None,
-    ):
-        raise SessionBootstrapError("boom")
-
-    monkeypatch.setattr(blick_module, "create_session", _raise_session_error)
-
-    with pytest.raises(RuntimeError, match="session bootstrap failed"):
-        FernsichtBar(total=1, disable=False)
+def test_label_escaping(supervised, capsys):
+    label = 'a "b"\nc\\'
+    list(blick(range(1), desc=label))
+    out = capsys.readouterr().out
+    assert magic(out)[0]["label"] == label
+    assert len(out.splitlines()) == len(magic(out))
 
 
-def test_max_viewers_validation() -> None:
-    with pytest.raises(ValueError, match="max_viewers must be >= 1"):
-        FernsichtBar(total=1, disable=False, max_viewers=0)
+def test_throttle_bounds_lines(supervised, capsys):
+    list(blick(range(1_000_000)))
+    events = magic(capsys.readouterr().out)
+    progress = [e for e in events if "event" not in e]
+    assert len(progress) < 50
+    assert progress[-1]["n"] == 1_000_000
+
+
+def test_throttle_interval_is_patchable(supervised, capsys, monkeypatch):
+    monkeypatch.setattr(_blick, "_EMIT_INTERVAL", 0.0)
+    list(blick(range(4)))
+    progress = [e for e in magic(capsys.readouterr().out) if "event" not in e]
+    assert [e["n"] for e in progress] == [1, 2, 3, 4]
+
+
+def test_n_clamped_to_total(supervised, capsys):
+    with manual(total=3) as b:
+        b.update(5)
+    progress = [e for e in magic(capsys.readouterr().out) if "event" not in e]
+    assert progress[-1] == {"n": 3, "total": 3, "unit": "it"}
+
+
+def test_manual_update_and_context_manager(supervised, capsys):
+    with manual(total=10, desc="m") as b:
+        b.update(4)
+        b.update(6)
+        assert b.n == 10 and b.total == 10
+    events = magic(capsys.readouterr().out)
+    assert events[0] == {"event": "start", "label": "m"}
+    assert [e for e in events if "event" not in e][-1]["n"] == 10
+    assert sum(1 for e in events if e.get("event") == "end") == 1
+
+
+def test_close_is_idempotent(supervised, capsys):
+    b = manual(total=1)
+    b.update()
+    b.close()
+    b.close()
+    assert sum(1 for e in magic(capsys.readouterr().out) if e.get("event") == "end") == 1
+
+
+def test_set_description_relabels(supervised, capsys, monkeypatch):
+    monkeypatch.setattr(_blick, "_EMIT_INTERVAL", 0.0)
+    with manual(total=2, desc="a") as b:
+        b.update()
+        b.set_description("b")
+        b.update()
+    assert {"event": "label", "label": "b"} in magic(capsys.readouterr().out)
+
+
+def test_len(unsupervised):
+    assert len(blick(range(7))) == 7
+
+
+def test_legacy_kwargs_warn():
+    with pytest.warns(DeprecationWarning):
+        list(blick(range(1), server_url="x", disable=True))
+    with pytest.warns(DeprecationWarning):
+        manual(total=1, max_viewers=3, disable=True).close()
+
+
+def test_unknown_kwarg_is_type_error():
+    with pytest.raises(TypeError):
+        blick(range(1), bogus=1)
+
+
+def test_disable_is_silent(supervised, capsys):
+    list(blick(range(10), disable=True))
+    out = capsys.readouterr()
+    assert out.out == "" and out.err == ""
+
+
+class _TTY(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+def test_unsupervised_bar_on_tty(unsupervised, capsys):
+    f = _TTY()
+    list(blick(range(4), desc="Load", file=f))
+    text = f.getvalue()
+    assert "Load: 100% 4/4" in text and text.endswith("\n")
+    assert capsys.readouterr().out == ""
+
+
+def test_unsupervised_bar_unknown_total(unsupervised):
+    f = _TTY()
+    list(blick((i for i in range(3)), desc="g", file=f, unit="row"))
+    assert "g: 3 row" in f.getvalue()
+
+
+def test_unsupervised_non_tty_is_silent(unsupervised):
+    f = io.StringIO()
+    list(blick(range(3), file=f))
+    assert f.getvalue() == ""

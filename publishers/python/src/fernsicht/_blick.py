@@ -1,36 +1,49 @@
-"""blick — remote progress bar wrapper for Fernsicht."""
+"""blick: a progress bar that reports to a local fernsicht supervisor.
+
+Under ``fernsicht run`` (``FERNSICHT_JOB`` is set) the bar prints
+``__fernsicht__ {json}`` lines to stdout; the supervisor strips them from
+the output and records the progress. Anywhere else it is a plain
+one-line terminal bar on stderr, and it never writes to stdout.
+"""
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
+import warnings
 from typing import Any, Generic, Iterable, Iterator, TypeVar
-
-from fernsicht._session import SessionBootstrapError, create_session
-from fernsicht._transport import Transport
 
 T = TypeVar("T")
 
-SERVER_URL_ENV = "FERNSICHT_SERVER_URL"
-SESSION_API_KEY_ENV = "FERNSICHT_SESSION_API_KEY"
-DEFAULT_SERVER_URL = "https://signal.fernsicht.space"
+_PREFIX = "__fernsicht__ "
+# Minimum seconds between progress lines (supervised) or redraws (tty).
+_EMIT_INTERVAL = 0.5
+# Keyword arguments accepted by 0.1 that no longer mean anything.
+_LEGACY_KWARGS = ("server_url", "max_viewers")
 
 
-# Default cap on concurrent viewers per room. Matches the R SDK + CLI.
-DEFAULT_MAX_VIEWERS = 8
+def _supervised() -> bool:
+    return bool(os.environ.get("FERNSICHT_JOB"))
 
 
-def _validate_max_viewers(max_viewers: int) -> int:
-    if isinstance(max_viewers, bool) or not isinstance(max_viewers, int):
-        raise ValueError("max_viewers must be an integer")
-    if max_viewers < 1:
-        raise ValueError("max_viewers must be >= 1")
-    return max_viewers
+def _pop_legacy(kwargs: dict[str, Any], where: str) -> None:
+    for name in _LEGACY_KWARGS:
+        if name in kwargs:
+            kwargs.pop(name)
+            warnings.warn(
+                f"{where}(): `{name}` is ignored since fernsicht 0.2 "
+                "(there is no server or viewer any more)",
+                DeprecationWarning,
+                stacklevel=3,
+            )
+    if kwargs:
+        raise TypeError(f"{where}() got unexpected keyword argument(s): {', '.join(kwargs)}")
 
 
 class FernsichtBar(Generic[T]):
-    """A progress bar that publishes updates remotely.
+    """A progress bar that reports to fernsicht when run under it.
 
     Usage::
 
@@ -38,8 +51,7 @@ class FernsichtBar(Generic[T]):
         for item in blick(range(1000), desc="Processing"):
             process(item)
 
-        # Or with context manager:
-        with blick(total=500) as bar:
+        with manual(total=500) as bar:
             for batch in loader:
                 train(batch)
                 bar.update(len(batch))
@@ -53,75 +65,25 @@ class FernsichtBar(Generic[T]):
         unit: str = "it",
         disable: bool = False,
         file: Any = None,
-        server_url: str | None = None,
-        max_viewers: int = DEFAULT_MAX_VIEWERS,
     ) -> None:
         self._iterable = iterable
         self._desc = desc
         self._unit = unit
         self._disable = disable
-        self._file = file or sys.stderr
-
-        # Infer total from iterable if possible
-        if total is not None:
-            self._total = total
-        elif iterable is not None and hasattr(iterable, "__len__"):
-            self._total = len(iterable)  # type: ignore[arg-type]
-        else:
-            self._total = None
-
-        # Progress state
+        self._file = file if file is not None else sys.stderr
+        if total is None and iterable is not None and hasattr(iterable, "__len__"):
+            total = len(iterable)  # type: ignore[arg-type]
+        self._total = total
         self._n = 0
-        self._start_time = time.monotonic()
+        self._supervised = _supervised()
+        self._started = False
         self._closed = False
-        self._transport = None
+        self._start_time = time.monotonic()
+        self._last_emit = float("-inf")
+        self._drew = False
+        self._reported_n: int | None = None
 
-        if disable:
-            self._room_id = ""
-            self._url = ""
-            return
-
-        resolved_max_viewers = _validate_max_viewers(max_viewers)
-
-        resolved_server_url = (
-            server_url
-            or os.getenv(SERVER_URL_ENV)
-            or DEFAULT_SERVER_URL
-        )
-        resolved_api_key = os.getenv(SESSION_API_KEY_ENV)
-        chosen_session_url = f"{resolved_server_url.rstrip('/')}/session"
-
-        try:
-            session = create_session(
-                session_url=chosen_session_url,
-                api_key=resolved_api_key,
-                max_viewers=resolved_max_viewers,
-            )
-        except SessionBootstrapError as exc:
-            raise RuntimeError(
-                f"Fernsicht session bootstrap failed: {exc}. "
-                "Check FERNSICHT_SERVER_URL and network connectivity."
-            ) from exc
-
-        self._room_id = session.room_id
-        self._url = session.viewer_url
-
-        poll_interval = session.poll_interval_hint or 25
-
-        # Start the background WebRTC sender.
-        self._transport = Transport(
-            self._room_id,
-            start_time=self._start_time,
-            desc=self._desc,
-            total=self._total,
-            unit=self._unit,
-            base_url=session.signaling_url or resolved_server_url,
-            sender_secret=session.sender_secret,
-            poll_interval_sec=float(poll_interval),
-        )
-
-        # Print the tracking URL
-        print(f"\n  Fernsicht: {self._url}\n", file=self._file, flush=True)
+    # -- state -------------------------------------------------------------
 
     @property
     def n(self) -> int:
@@ -132,104 +94,110 @@ class FernsichtBar(Generic[T]):
         return self._total
 
     @property
-    def url(self) -> str:
-        return self._url
-
-    @property
     def desc(self) -> str | None:
         return self._desc
 
-    def _elapsed(self) -> float:
-        return time.monotonic() - self._start_time
+    def __len__(self) -> int:
+        if self._total is None:
+            raise TypeError("progress bar has no known total")
+        return self._total
 
-    def _rate(self) -> float | None:
-        elapsed = self._elapsed()
-        if elapsed <= 0:
-            return None
-        return self._n / elapsed
-
-    def _post_update(self) -> None:
-        """Send current state to the transport."""
-        if self._transport is None:
-            return
-        self._transport.post(
-            n=self._n,
-            total=self._total,
-            desc=self._desc,
-            unit=self._unit,
-            rate=self._rate(),
-            elapsed=self._elapsed(),
-        )
+    # -- updates -------------------------------------------------------------
 
     def update(self, n: int = 1) -> None:
-        """Increment the progress counter by n."""
-        if self._closed:
+        if self._disable or self._closed:
             return
+        self._ensure_started()
         self._n += n
-        self._post_update()
+        now = time.monotonic()
+        if now - self._last_emit >= _EMIT_INTERVAL:
+            self._last_emit = now
+            self._report()
 
     def set_description(self, desc: str | None = None) -> None:
-        """Update the description."""
         self._desc = desc
+        if self._disable or self._closed or not self._started:
+            return
+        if self._supervised:
+            self._emit({"event": "label", "label": self._label()})
 
     def close(self) -> None:
-        """Send the final message and shut down the transport."""
         if self._closed:
             return
         self._closed = True
-        if self._transport is not None:
-            self._transport.close(
-                n=self._n,
-                total=self._total,
-                desc=self._desc,
-                unit=self._unit,
-                rate=self._rate(),
-                elapsed=self._elapsed(),
-            )
+        if self._disable:
+            return
+        self._ensure_started()
+        if self._reported_n != self._n:
+            self._report()
+        if self._supervised:
+            self._emit({"event": "end"})
+        elif self._drew:
+            self._file.write("\n")
+            self._file.flush()
+
+    # -- iteration / context -------------------------------------------------
 
     def __iter__(self) -> Iterator[T]:
         if self._iterable is None:
-            raise TypeError("Cannot iterate: no iterable was provided")
+            raise TypeError("manual() bars are not iterable; call update()")
         try:
             for item in self._iterable:
                 yield item
                 self.update(1)
-        except Exception as exc:
-            if self._transport is not None:
-                self._transport.send_error(
-                    error=type(exc).__name__,
-                    message=str(exc),
-                    fatal=True,
-                )
-            self.close()
-            raise
-        else:
+        finally:
             self.close()
 
     def __enter__(self) -> FernsichtBar[T]:
         return self
 
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: object,
-    ) -> None:
-        if exc_val is not None and self._transport is not None:
-            self._transport.send_error(
-                error=type(exc_val).__name__,
-                message=str(exc_val),
-                fatal=True,
-            )
+    def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def __del__(self) -> None:
-        self.close()
+    # -- output ----------------------------------------------------------------
 
-    def __len__(self) -> int:
-        if self._total is not None:
-            return self._total
-        raise TypeError("Length unknown: total was not set")
+    def _label(self) -> str:
+        return self._desc if self._desc is not None else "fernsicht"
+
+    def _ensure_started(self) -> None:
+        if self._started:
+            return
+        self._started = True
+        if self._supervised:
+            self._emit({"event": "start", "label": self._label()})
+
+    def _report(self) -> None:
+        self._reported_n = self._n
+        if self._supervised:
+            n = self._n
+            line: dict[str, Any] = {"n": n}
+            if self._total is not None and self._total > 0:
+                line["n"] = min(n, self._total)
+                line["total"] = self._total
+            line["unit"] = self._unit
+            self._emit(line)
+        else:
+            self._draw()
+
+    def _emit(self, obj: dict[str, Any]) -> None:
+        sys.stdout.write(_PREFIX + json.dumps(obj, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
+
+    def _draw(self) -> None:
+        isatty = getattr(self._file, "isatty", None)
+        if not (isatty and isatty()):
+            return
+        label = self._label()
+        if self._total:
+            elapsed = time.monotonic() - self._start_time
+            rate = self._n / elapsed if elapsed > 0 else 0.0
+            pct = min(self._n, self._total) / self._total * 100
+            text = f"{label}: {pct:3.0f}% {self._n}/{self._total} [{rate:.1f} {self._unit}/s]"
+        else:
+            text = f"{label}: {self._n} {self._unit}"
+        self._file.write("\r" + text)
+        self._file.flush()
+        self._drew = True
 
 
 def blick(
@@ -238,31 +206,22 @@ def blick(
     total: int | None = None,
     unit: str = "it",
     disable: bool = False,
-    max_viewers: int = DEFAULT_MAX_VIEWERS,
-    **kwargs: object,
+    file: Any = None,
+    **kwargs: Any,
 ) -> FernsichtBar[T]:
-    """Create a remote progress bar. Wrap any iterable to track it live."""
-    return FernsichtBar(
-        iterable=iterable, desc=desc, total=total, unit=unit,
-        disable=disable,
-        max_viewers=max_viewers,
-        **kwargs,  # type: ignore[arg-type]
-    )
+    """Wrap an iterable in a progress bar that fernsicht can see."""
+    _pop_legacy(kwargs, "blick")
+    return FernsichtBar(iterable, desc=desc, total=total, unit=unit, disable=disable, file=file)
 
 
 def manual(
     total: int | None = None,
     desc: str | None = None,
     unit: str = "it",
-    max_viewers: int = DEFAULT_MAX_VIEWERS,
-    **kwargs: object,
-) -> FernsichtBar:
-    """Create a manual-update progress bar (no iterable)."""
-    return FernsichtBar(
-        iterable=None,
-        desc=desc,
-        total=total,
-        unit=unit,
-        max_viewers=max_viewers,
-        **kwargs,  # type: ignore[arg-type]
-    )
+    disable: bool = False,
+    file: Any = None,
+    **kwargs: Any,
+) -> FernsichtBar[Any]:
+    """Create a progress bar you advance yourself with ``update(n)``."""
+    _pop_legacy(kwargs, "manual")
+    return FernsichtBar(None, desc=desc, total=total, unit=unit, disable=disable, file=file)

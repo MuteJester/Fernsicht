@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fernsicht"
-version = "0.1.2"
-description = "Remote progress bar tracking — wrap your loop, watch from anywhere"
+version = "0.2.0"
+description = "A local job supervisor for long-running commands, built for AI agents and humans."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.10"
 authors = [{ name = "Fernsicht Contributors" }]
-keywords = ["progress", "remote", "webrtc", "monitoring"]
+keywords = ["progress", "progress-bar", "jobs", "agents", "monitoring"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -22,10 +22,7 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Utilities",
 ]
-dependencies = [
-    "aiortc>=1.14.0",
-    "aiohttp>=3.9",
-]
+dependencies = []
 
 [project.optional-dependencies]
 dev = [
@@ -34,7 +31,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://app.fernsicht.space"
+Homepage = "https://github.com/MuteJester/Fernsicht"
 Repository = "https://github.com/MuteJester/fernsicht"
 Issues = "https://github.com/MuteJester/fernsicht/issues"
 
