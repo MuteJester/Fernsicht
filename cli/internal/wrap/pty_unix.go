@@ -21,6 +21,14 @@ import (
 // Caller is responsible for closing the master and forwarding bytes
 // to/from it (see runPty in wrap.go).
 func startPty(cmd *exec.Cmd, cols, rows uint16) (io.ReadWriteCloser, error) {
+	// pty.Start sets Setsid+Setctty. Combined with Setpgid the child's
+	// setpgid() on a session leader fails with EPERM, so clear it:
+	// setsid() already gives the child a new group with pgid == pid,
+	// keeping signalGroup(-pid) working.
+	if cmd.SysProcAttr != nil {
+		cmd.SysProcAttr.Setpgid = false
+		cmd.SysProcAttr.Pgid = 0
+	}
 	master, err := pty.Start(cmd)
 	if err != nil {
 		return nil, err

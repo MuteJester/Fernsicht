@@ -370,13 +370,10 @@ func TestRunForcePtyWithNonTTYStdout(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no pty on windows")
 	}
-	probe := exec.Command("sh", "-c", "exit 0")
-	configureProcessGroup(probe)
-	if m, err := startPty(probe, 0, 0); err != nil {
-		t.Skipf("pty allocation unavailable in this environment: %v", err)
+	if f, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0); err != nil {
+		t.Skipf("/dev/ptmx unavailable: %v", err)
 	} else {
-		m.Close()
-		_ = probe.Wait()
+		f.Close()
 	}
 	var mu sync.Mutex
 	var lines []string
@@ -398,5 +395,37 @@ func TestRunForcePtyWithNonTTYStdout(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("lines = %q (pty fallback? stdout=%q)", lines, buf.String())
+	}
+}
+
+func TestRunPtySignalReachesGroupChild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no pty on windows")
+	}
+	if f, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0); err != nil {
+		t.Skipf("/dev/ptmx unavailable: %v", err)
+	} else {
+		f.Close()
+	}
+	sigCh := make(chan os.Signal, 1)
+	done := make(chan struct{})
+	var warn bytes.Buffer
+	go func() {
+		_, _ = Run(context.Background(), Options{
+			Command: "sh", Args: []string{"-c", "sleep 30 & wait"},
+			ForcePty: true, Stdout: io.Discard, Stderr: &warn,
+			SignalSource: sigCh,
+		})
+		close(done)
+	}()
+	time.Sleep(300 * time.Millisecond)
+	sigCh <- syscall.SIGINT
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("Run did not return promptly after SIGINT in pty mode (stderr=%q)", warn.String())
+	}
+	if strings.Contains(warn.String(), "pty allocation failed") {
+		t.Fatalf("fell back to pipe mode: %s", warn.String())
 	}
 }
