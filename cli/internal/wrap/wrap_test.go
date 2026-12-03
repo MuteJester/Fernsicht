@@ -407,23 +407,45 @@ func TestRunPtySignalReachesGroupChild(t *testing.T) {
 	} else {
 		f.Close()
 	}
+	pidfile := filepath.Join(t.TempDir(), "sleep.pid")
+	// HUP is ignored so a pty hangup cannot kill sleep: only group-signal delivery can.
 	sigCh := make(chan os.Signal, 1)
 	done := make(chan struct{})
 	var warn bytes.Buffer
 	go func() {
 		_, _ = Run(context.Background(), Options{
-			Command: "sh", Args: []string{"-c", "sleep 30 & wait"},
+			Command: "sh", Args: []string{"-c", "trap '' HUP; sleep 30 & echo $! > " + pidfile + "; wait"},
 			ForcePty: true, Stdout: io.Discard, Stderr: &warn,
 			SignalSource: sigCh,
 		})
 		close(done)
 	}()
-	time.Sleep(300 * time.Millisecond)
-	sigCh <- syscall.SIGINT
+	var sleepPid int
+	for dl := time.Now().Add(3 * time.Second); time.Now().Before(dl) && sleepPid == 0; time.Sleep(20 * time.Millisecond) {
+		if data, err := os.ReadFile(pidfile); err == nil {
+			fmt.Sscanf(strings.TrimSpace(string(data)), "%d", &sleepPid)
+		}
+	}
+	if sleepPid == 0 {
+		t.Fatal("child sleep pid not recorded")
+	}
+	sigCh <- syscall.SIGTERM
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatalf("Run did not return promptly after SIGINT in pty mode (stderr=%q)", warn.String())
+		t.Fatalf("Run did not return promptly after SIGTERM in pty mode (stderr=%q)", warn.String())
+	}
+	// The background sleep must die too (group delivery).
+	dead := false
+	for dl := time.Now().Add(3 * time.Second); time.Now().Before(dl); time.Sleep(20 * time.Millisecond) {
+		if err := syscall.Kill(sleepPid, 0); err == syscall.ESRCH {
+			dead = true
+			break
+		}
+	}
+	if !dead {
+		_ = syscall.Kill(sleepPid, syscall.SIGKILL)
+		t.Fatalf("background sleep (pid %d) survived SIGTERM in pty mode", sleepPid)
 	}
 	if strings.Contains(warn.String(), "pty allocation failed") {
 		t.Fatalf("fell back to pipe mode: %s", warn.String())

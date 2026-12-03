@@ -79,13 +79,13 @@ type Pump struct {
 
 	// FatalErr captures a strict-magic violation; the wrap layer
 	// reads it after Pump's reader EOFs and exits 250.
-	fatalMu sync.Mutex
+	fatalMu  sync.Mutex
 	fatalErr error
 
 	// State machine for line-start magic-prefix lookahead.
-	state   pumpState
-	magicLine bool // current line went through stSuppressMagic
-	accum   []byte // held bytes during inspection (max len(MagicPrefix))
+	state     pumpState
+	magicLine bool   // current line went through stSuppressMagic
+	accum     []byte // held bytes during inspection (max len(MagicPrefix))
 
 	// LineBuffer for the parser side. Created lazily so callers don't
 	// have to wire it up.

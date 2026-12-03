@@ -31,16 +31,16 @@ type LineEmitter func(stripped []byte, raw []byte)
 // runs the bytes through an AnsiStripper and reports any structural
 // events to the caller via the EventSink.
 type LineBuffer struct {
-	MaxLen    int          // max bytes per line; 0 → DefaultMaxLineLen
-	Emit      LineEmitter  // called per logical line
+	MaxLen    int         // max bytes per line; 0 → DefaultMaxLineLen
+	Emit      LineEmitter // called per logical line
 	EventSink func(AnsiEvent)
 
 	// internal state
-	raw      []byte         // raw bytes since last boundary
+	raw      []byte // raw bytes since last boundary
 	overflow bool
 	boundary byte // byte that ended the line being emitted; 0 for Flush/overflow
 	stripper AnsiStripper
-	scratch  []byte         // reusable buffer for stripped output
+	scratch  []byte // reusable buffer for stripped output
 }
 
 // Boundary returns the byte that ended the line currently being
