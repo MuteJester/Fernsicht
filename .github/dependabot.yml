@@ -27,7 +27,7 @@ updates:
       - "dependencies"
       - "github-actions"
 
-  # Go modules — CLI + bridge.
+  # Go modules — CLI.
   - package-ecosystem: "gomod"
     directory: "/cli"
     schedule:
@@ -40,19 +40,6 @@ updates:
     labels:
       - "dependencies"
       - "go"
-  - package-ecosystem: "gomod"
-    directory: "/bridge"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(bridge/deps)"
-      include: "scope"
-    labels:
-      - "dependencies"
-      - "go"
-
   # Python — SDK.
   - package-ecosystem: "pip"
     directory: "/publishers/python"
@@ -66,20 +53,6 @@ updates:
     labels:
       - "dependencies"
       - "python"
-
-  # npm — frontend viewer.
-  - package-ecosystem: "npm"
-    directory: "/frontend"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(frontend/deps)"
-      include: "scope"
-    labels:
-      - "dependencies"
-      - "javascript"
 
   # Docker — base image of cli/Dockerfile.
   - package-ecosystem: "docker"

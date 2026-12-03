@@ -121,7 +121,7 @@ jobs:
 
       # Phase 0.2 — pre-publish green-CI gate. Only test the code
       # this workflow actually ships: the CLI binary (a self-contained
-      # module with no other Fernsicht dependency). Python / R / frontend tests
+      # module with no other Fernsicht dependency). Python / R tests
       # belong to their own release workflows — a Python regression
       # shouldn't block a CLI release.
       - name: CLI tests

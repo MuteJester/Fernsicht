@@ -1,8 +1,8 @@
 # Continuous supply-chain scanning.
 #
 # Runs vulnerability + license compliance checks across every
-# ecosystem the repo touches: Go (CLI + bridge), Python (SDK), npm
-# (frontend), Docker (CLI image), plus an aggregate pass with
+# ecosystem the repo touches: Go (CLI), Python (SDK), Docker (CLI
+# image), plus an aggregate pass with
 # osv-scanner that catches cross-ecosystem issues.
 #
 # Triggers:
@@ -45,13 +45,13 @@ permissions:
 
 jobs:
   # ------------------------------------------------------------------
-  # Go: govulncheck for CLI + bridge.
+  # Go: govulncheck for the CLI.
   # ------------------------------------------------------------------
   govulncheck:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        component: [cli, bridge]
+        component: [cli]
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # pin v4.2.2
@@ -111,33 +111,6 @@ jobs:
         run: pip-audit --strict --requirement .deps.txt
 
   # ------------------------------------------------------------------
-  # npm: audit frontend deps.
-  # ------------------------------------------------------------------
-  npm-audit:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # pin v4.2.2
-
-      - name: Setup Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # pin v4.4.0
-        with:
-          node-version: "20"
-          cache: "npm"
-          cache-dependency-path: "frontend/package-lock.json"
-
-      - name: npm ci
-        working-directory: frontend
-        run: npm ci
-
-      - name: npm audit (production deps)
-        working-directory: frontend
-        # --production limits to runtime deps only (dev deps have
-        # huge graphs that rarely matter for shipped users).
-        # --audit-level=high blocks on HIGH + CRITICAL.
-        run: npm audit --omit=dev --audit-level=high
-
-  # ------------------------------------------------------------------
   # Docker: trivy scan of the Dockerfile + filesystem. Catches CVEs
   # in the base image layers and in any packages Dockerfile installs.
   # ------------------------------------------------------------------
@@ -180,8 +153,7 @@ jobs:
 
       - name: Run osv-scanner
         # `--recursive`: walk the repo including nested manifests
-        # (cli/go.mod, bridge/go.mod, publishers/python/pyproject.toml,
-        # frontend/package-lock.json).
+        # (cli/go.mod, publishers/python/pyproject.toml).
         # `--skip-git`: don't try to resolve commit-pinned deps
         # (we don't use any + it's a network-heavy step).
         # Exit code 1 on any vulnerability found; CI fails.
@@ -195,7 +167,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        component: [cli, bridge]
+        component: [cli]
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # pin v4.2.2
@@ -307,7 +279,6 @@ jobs:
     needs:
       - govulncheck
       - pip-audit
-      - npm-audit
       - trivy-docker
       - osv-scanner
       - license-scan

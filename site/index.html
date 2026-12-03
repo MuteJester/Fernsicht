@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fernsicht: a local job supervisor for long-running commands</title>
+  <meta name="description" content="A local job supervisor for long-running commands, built for AI agents and humans.">
+  <link rel="icon" href="favicon.ico">
+  <style>
+    :root { --fg: #1d2330; --muted: #5b6475; --bg: #fbfaf7; --card: #fff; --line: #e6e2da; --accent: #2f6f5e; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fg: #e8e6e1; --muted: #a29d93; --bg: #15171c; --card: #1d2027; --line: #2c3039; --accent: #7cc4ae; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg);
+      font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 44rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+    header { display: flex; align-items: center; gap: 1rem; }
+    header img { width: 64px; height: 64px; border-radius: 50%; }
+    h1 { font-size: 2rem; margin: 0; letter-spacing: -0.01em; }
+    .lede { font-size: 1.2rem; margin: 1.25rem 0 0.5rem; }
+    .muted { color: var(--muted); }
+    h2 { font-size: 1.05rem; margin: 2.5rem 0 0.75rem; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted); }
+    pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+      padding: 0.9rem 1rem; overflow-x: auto; font-size: 0.88rem; line-height: 1.5; margin: 0 0 0.75rem; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .label { font-size: 0.85rem; color: var(--muted); margin: 0 0 0.3rem; }
+    ul { padding-left: 1.2rem; }
+    li { margin: 0.35rem 0; }
+    a { color: var(--accent); }
+    .cta { display: inline-block; margin-top: 0.5rem; padding: 0.6rem 1.1rem; border-radius: 8px;
+      background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 600; }
+    footer { margin-top: 3rem; padding-top: 1.25rem; border-top: 1px solid var(--line);
+      font-size: 0.9rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="logo.png" alt="Fernsicht logo">
+    <h1>Fernsicht</h1>
+  </header>
+
+  <p class="lede">A local job supervisor for long-running commands, built for AI agents and humans.</p>
+  <p class="muted">Start a job, check on it, get told when it ends or stalls. No server, no signup, no code changes.</p>
+
+  <h2>Install</h2>
+  <p class="label">macOS / Linux</p>
+  <pre><code>curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.2.0/install.sh | VERSION=cli/v0.2.0 sh</code></pre>
+  <p class="label">Homebrew</p>
+  <pre><code>brew install MuteJester/fernsicht/fernsicht</code></pre>
+  <p class="label">Windows (Scoop)</p>
+  <pre><code>scoop bucket add fernsicht https://github.com/MuteJester/scoop-fernsicht
+scoop install fernsicht</code></pre>
+
+  <h2>Use</h2>
+  <pre><code>fernsicht run -d --name train -- python train.py   # start a background job
+fernsicht ls                                         # every job, its progress and state
+fernsicht wait train                                 # block until it ends or stalls
+fernsicht logs train                                 # its output</code></pre>
+
+  <h2>Why</h2>
+  <ul>
+    <li><strong>Built for agents.</strong> <code>wait</code> exits with a stable code (0 succeeded, 1 failed, 3 stalled), so an agent stops polling and spending tokens while a job runs.</li>
+    <li><strong>Jobs outlive sessions.</strong> A job keeps running after the terminal or agent session that started it is gone; <code>fernsicht ls</code> finds it later.</li>
+    <li><strong>Stuck or just slow?</strong> Stall detection reports a job whose progress or output stops.</li>
+    <li><strong>No code changes.</strong> tqdm bars, <code>[n/N]</code>, <code>Epoch n/N</code> and percent lines are detected automatically.</li>
+    <li><strong>Nothing leaves your machine.</strong> Job state is plain files in a local directory.</li>
+  </ul>
+
+  <a class="cta" href="https://github.com/MuteJester/Fernsicht">Read more on GitHub</a>
+
+  <footer>
+    The 0.1 live browser viewer was retired in 0.2; Fernsicht no longer uses a server.
+    · <a href="https://github.com/MuteJester/Fernsicht/issues">Issues</a>
+  </footer>
+</main>
+</body>
+</html>

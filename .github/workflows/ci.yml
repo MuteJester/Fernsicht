@@ -1,7 +1,7 @@
 # CI — runs tests, vet, and typecheck on every pull request and push to main.
 #
 # This is intentionally separate from the release workflows (cli-release,
-# bridge-release, python-release, cli-docker). Those are tag-triggered
+# python-release, cli-docker, brew-scoop-pr). Those are tag-triggered
 # and produce signed artefacts; this one is a fast, on-every-PR gate.
 #
 # Action SHAs match the pin style used elsewhere in .github/workflows/ —
@@ -57,22 +57,6 @@ jobs:
         working-directory: cli
         run: go test ./test/integration/ -run Windows
 
-  bridge:
-    name: Bridge — go vet + test -race
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # pin v4.2.2
-      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5  # pin v5.5.0
-        with:
-          go-version-file: bridge/go.mod
-          cache-dependency-path: bridge/go.sum
-      - name: go vet
-        working-directory: bridge
-        run: go vet ./...
-      - name: go test -race
-        working-directory: bridge
-        run: go test -race -count=1 ./...
-
   python:
     name: Python SDK — pytest (${{ matrix.python-version }})
     runs-on: ubuntu-latest
@@ -95,20 +79,3 @@ jobs:
       - name: pytest
         working-directory: publishers/python
         run: python -m pytest
-
-  frontend:
-    name: Frontend — typecheck + build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # pin v4.2.2
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # pin v4.4.0
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: npm ci
-        working-directory: frontend
-        run: npm ci
-      - name: build (runs tsc + vite build)
-        working-directory: frontend
-        run: npm run build
