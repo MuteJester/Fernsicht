@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://app.fernsicht.space">Live App</a>
+  <a href="https://app.fernsicht.space">Website</a>
   ·
   <a href="https://github.com/MuteJester/Fernsicht/issues">Report an Issue</a>
   ·
@@ -22,10 +22,6 @@
   <a href="https://pypi.org/project/fernsicht/"><img src="https://img.shields.io/pypi/dm/fernsicht?color=3776ab&label=pypi%20downloads" alt="PyPI downloads" /></a>
   <a href="https://github.com/MuteJester/Fernsicht/releases/latest"><img src="https://img.shields.io/github/v/release/MuteJester/Fernsicht?include_prereleases&label=release" alt="Latest release" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0" /></a>
-</p>
-
-<p align="center">
-  <img src="./.github/assets/screenshots/desktop-progress-65.png" alt="Fernsicht viewer showing a training run in progress with elapsed time, ETA, rate, and a live progress bar" width="760" />
 </p>
 
 ---
@@ -97,14 +93,18 @@ from fernsicht import blick  # "blick": German for glance — a companion to "Fe
 for _ in blick(range(100), desc="Training"):
     time.sleep(0.1)
 ```
+
+### 3. Run it as a job
+```bash
+fernsicht run -d --name train -- python train.py
+fernsicht status train   # running · 42% (42/100 it) · ETA ...
+```
 </details>
 
 <details>
 <summary><b>R SDK</b></summary>
 
 ### 1. Install
-
-Requires a working C toolchain (Rtools on Windows, Xcode CLT on macOS, build-essential on Linux).
 
 ```r
 remotes::install_github("MuteJester/Fernsicht", subdir = "publishers/r")
@@ -119,48 +119,24 @@ result <- blick(1:100, function(i) {
   i * 2
 }, label = "Training")
 ```
+
+### 3. Run it as a job
+```bash
+fernsicht run -d --name train -- Rscript train.R
+```
 </details>
 
-The Python and R SDKs still target the 0.1 viewer: after starting your loop they print a shareable viewer URL. The CLI no longer uses a viewer or a server.
-
-## The SDK viewer
-
-With the Python or R SDK, the viewer is responsive and designed for glanceability on a phone, tablet or second monitor. Bookmark a room URL and it keeps working for the life of the run.
-
-<p align="center">
-  <img src="./.github/assets/screenshots/mobile-progress.png" alt="Fernsicht viewer on a phone showing live training progress" width="280" />
-</p>
-
-## Progress Data
-
-Each update the SDK viewer receives includes:
-
-| Field | Example | Description |
-|-------|---------|-------------|
-| Fraction | `0.4523` | 0.0 to 1.0 |
-| Elapsed | `12.3s` | Time since start |
-| ETA | `~15s` | Estimated time remaining |
-| Count | `452 / 1,000` | Items completed / total |
-| Rate | `36.7 it/s` | Items per second |
-| Unit | `it`, `epochs`, `files` | Customizable label |
-
-## Self-Hosting
-
-Fernsicht is AGPL-3.0 and fully self-hostable. The CLI needs no server at all; point the Python or R SDK at your own signaling endpoint:
-
-```bash
-export FERNSICHT_SERVER_URL="https://your-signal-domain"
-```
+The SDKs are optional: they report exact progress to `fernsicht` when your script runs under it (`fernsicht run` sets `FERNSICHT_JOB`), and are plain progress bars otherwise. Any language can do the same by printing `__fernsicht__` lines; see [`cli/docs/magic-prefix.md`](cli/docs/magic-prefix.md).
 
 ## Repository Layout
 
 ```text
 cli/             Go CLI — local job supervisor: `fernsicht run -d -- <command>`, `wait`, `ls`
-bridge/          Go bridge used by the SDKs
-frontend/        Viewer web app → app.fernsicht.space
 publishers/
   python/        Python SDK (pip install fernsicht)
   r/             R SDK (remotes::install_github(...))
+site/            Static website → app.fernsicht.space
+docs/            Job format spec and plans
 ```
 
 ## Community & Support

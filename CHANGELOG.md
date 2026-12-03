@@ -4,11 +4,11 @@ All notable changes to **Fernsicht** are recorded here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project follows [Semantic Versioning](https://semver.org/).
 
-This file covers the repo as a whole — the CLI, bridge, viewer, and
+This file covers the repo as a whole: the CLI, the website, and
 anything else not tied to a specific SDK. Per-SDK changelogs live in
 their own files because they release on independent tag namespaces:
 
-- **CLI + bridge + viewer** — this file
+- **CLI** — this file
 - **Python SDK** — [`publishers/python/CHANGELOG.md`](publishers/python/CHANGELOG.md)
 - **R SDK** — [`publishers/r/NEWS.md`](publishers/r/NEWS.md)
 
@@ -54,6 +54,10 @@ machine unless you pass `--webhook`. No accounts, no telemetry, no server.
   detached start.
 - Shell completion for all four shells covers every new command.
 - `docs/job-format.md`: the contract of the on-disk job format.
+- The wrapped command sees `FERNSICHT_JOB=<job id>` in its environment
+  (replacing any inherited value), so SDKs and scripts know they are
+  supervised and may print `__fernsicht__` lines. The Python and R SDKs
+  0.2.0 rely on it.
 
 ### Changed (breaking)
 
@@ -105,6 +109,16 @@ Scripts that read the 0.1 machine-readable output need updating:
   cannot be recorded (exit 200 is gone).
 - The `doctor` DNS, TCP, TLS, `/healthz` and proxy checks, the QR code
   renderer and the viewer-URL banner.
+- From the repo: the WebRTC bridge module (`bridge/`), `PROTOCOL.md`,
+  `BRIDGE_PROTOCOL.md`, the browser viewer (`frontend/`, replaced by a
+  static page in `site/`) and the `bridge-release` workflow.
+
+### Fixed
+
+- A command that exited immediately could lose all of its output in
+  detached jobs and in foreground runs on a terminal: the pty was closed
+  before its buffered output was read. Fernsicht now drains it first
+  (for at most 2 s, in case a background child keeps it open).
 
 ### Deprecated
 

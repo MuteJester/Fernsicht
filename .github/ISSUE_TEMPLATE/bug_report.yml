@@ -17,8 +17,7 @@ body:
         - CLI (`fernsicht` binary)
         - Python SDK (`pip install fernsicht`)
         - R SDK
-        - Viewer (app.fernsicht.space)
-        - Bridge / internals
+        - Website (app.fernsicht.space)
         - Install script (install.sh / install.ps1)
         - Docs
         - Other / not sure

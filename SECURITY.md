@@ -1,9 +1,8 @@
 # Security Policy
 
-Fernsicht ships software that runs on user machines (the publisher
-SDKs, the bridge, the CLI) and in browsers (the viewer page). We
-take security reports seriously and aim to acknowledge within 48
-hours.
+Fernsicht ships software that runs on user machines (the CLI and the
+Python and R SDKs) plus a static website. We take security reports
+seriously and aim to acknowledge within 48 hours.
 
 ## Reporting a vulnerability
 
@@ -17,7 +16,7 @@ needed encryption.
 
 Include in the report:
 
-- Component (bridge / CLI / signaling server / publisher SDK / viewer)
+- Component (CLI / Python SDK / R SDK / website / install scripts)
 - Version (`fernsicht --version`, package version, or commit SHA)
 - Steps to reproduce
 - Impact assessment (your view of the worst-case)
@@ -40,46 +39,42 @@ might have missed it.
 
 In scope:
 
-- The bridge (`bridge/`) — Go subprocess that ships in CLI + future SDKs.
-- The CLI (`cli/`) — `fernsicht run` and friends.
-- The signaling server (`fernsicht-server*`) — the rendezvous service
-  at `signal.fernsicht.space`.
-- The viewer page (`frontend/`) — the browser-side WebRTC client.
+- The CLI (`cli/`) — `fernsicht run` and friends, including the job
+  state directory it writes and the `--webhook` payload it sends.
 - Publisher SDKs (`publishers/python/`, `publishers/r/`).
+- The website (`site/`, served at `app.fernsicht.space`).
 - Distribution paths: `install.sh`, GitHub releases, package-manager
   artifacts.
 
 Out of scope (please report to the upstream project instead):
 
-- Bugs in `pion/webrtc/v4` or other bundled dependencies (report to
-  the relevant maintainer; we'll bump our pin once a fix exists).
+- Bugs in bundled dependencies (report to the relevant maintainer;
+  we'll bump our pin once a fix exists).
+- The 0.1 signaling server and browser viewer, which are retired.
 - Issues in user code that wraps Fernsicht.
 
 ## What we consider a vulnerability
 
 - Remote code execution.
 - Privilege escalation.
-- Auth bypass on the signaling server.
-- Information disclosure: leaks of the room's `sender_secret`,
-  unauthorized viewer access, log files containing credentials.
-- DoS that breaks all sessions on the signaling server (capacity
-  attacks against a single room are a known limitation, not a vuln).
+- Information disclosure: job state or logs readable by other local
+  users through permissions Fernsicht set, or job output sent anywhere
+  other than the webhook the user configured.
 - Supply-chain integrity: tampering with release binaries, install.sh,
   or GitHub release artifacts.
 
 ## What we DON'T consider a vulnerability
 
 - Theoretical attacks requiring an attacker who already controls the
-  user's terminal / wrapped command's stdout (they own the room
+  user's terminal / wrapped command's stdout (they own the job
   anyway).
 - Magic-prefix injection from a wrapped command. By design the
-  wrapped command's stdout drives the bridge; if a tool prints
+  wrapped command's stdout drives the job's progress; if a tool prints
   `__fernsicht__` lines, the CLI honours them. The user already
   trusts the command they invoked.
 - Best-effort warnings (`[fernsicht] warn:`) being displayed to the
   user when something unexpected happens. That's by design.
 - Cosmetic ANSI rendering issues.
-- Browser-extension interactions with the viewer page.
 
 ## Verifying release artifacts
 

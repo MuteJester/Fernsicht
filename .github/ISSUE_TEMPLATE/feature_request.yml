@@ -28,9 +28,9 @@ body:
         - CLI
         - Python SDK
         - R SDK
-        - Viewer
-        - Bridge
-        - New publisher (JavaScript / Rust / C / C++)
+        - Agent integration (Claude Code, MCP, AGENTS.md)
+        - Alerts / notifications
+        - New SDK (JavaScript / Rust / C / C++)
         - Docs / onboarding
         - Other
     validations:
