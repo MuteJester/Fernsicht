@@ -145,6 +145,14 @@ Fields after `value` are optional. Parsers must treat `-` as "unknown".
 END|<task_id>
 ```
 
+### Run result
+
+`RUN_RESULT|<exit_code>|<canceled>` reports the wrapped command's final exit
+status. Nonnegative exit code zero means success. A nonzero exit code means
+failure, or cancellation when the boolean `canceled` is `true`. An `END` frame
+ends only the named task. Viewers can keep the last known progress when the
+connection closes without an explicit run result.
+
 ### Keepalive
 
 ```

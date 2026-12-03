@@ -120,7 +120,7 @@ Wrap your test step:
 ```yaml
 - name: Run integration tests with watchable progress
   run: |
-    curl -fsSL https://github.com/MuteJester/Fernsicht/releases/latest/download/install.sh | sh
+    curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
     fernsicht run --share -- pytest tests/integration/ > viewer-url.txt
     echo "::notice::Viewer URL: $(cat viewer-url.txt)"
 ```
@@ -134,7 +134,7 @@ Same pattern. Use `before_script` to install fernsicht once per job:
 
 ```yaml
 before_script:
-  - curl -fsSL https://github.com/MuteJester/Fernsicht/releases/latest/download/install.sh | sh
+  - curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
 script:
   - fernsicht run --strict -- ./long-build.sh
 ```

@@ -25,12 +25,9 @@ Most common causes:
 fernsicht doctor
 ```
 
-If you want to run the wrapped command anyway when the bridge is
-unreachable (e.g., on a flaky connection), pass `--no-fail-on-bridge`:
-
-```bash
-fernsicht run --no-fail-on-bridge -- ./script.sh
-```
+If the signaling service is unavailable, Fernsicht warns and runs your
+command without monitoring. To require monitoring before a job starts,
+use `fernsicht run --strict -- ./script.sh`.
 
 ## "TLS handshake failed" (E002)
 
@@ -75,7 +72,7 @@ fernsicht --version
 quarantine attribute after installation:
 
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
 xattr -d com.apple.quarantine /usr/local/bin/fernsicht
 fernsicht --version
 ```

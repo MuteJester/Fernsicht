@@ -453,7 +453,15 @@ drain:
 	// peer.Manager.Close caps the per-peer close phase at the drain
 	// timeout, so even an unresponsive viewer can't keep the bridge
 	// alive past gracefulCloseBudget (2s).
-	bp.send(t, `{"op":"close"}`)
+	bp.send(t, `{"op":"close","exit_code":7,"canceled":false}`)
+	select {
+	case frame := <-viewer.inbox:
+		if frame != "RUN_RESULT|7|false" {
+			t.Errorf("run result frame = %q, want RUN_RESULT|7|false", frame)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("viewer never received the run result")
+	}
 	closedEv := bp.expect(t, "closed", 10*time.Second)
 	if closedEv["reason"] != "sdk_close" {
 		t.Errorf("closed.reason = %v", closedEv["reason"])

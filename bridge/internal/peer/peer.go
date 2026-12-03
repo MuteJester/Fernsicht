@@ -318,7 +318,7 @@ func (m *Manager) Cull(now time.Time) []string {
 func (m *Manager) Close(ctx context.Context, drainTimeout time.Duration) error {
 	m.closed.Store(true)
 
-	// Phase 1: drain pending outbound queues (bounded by drainTimeout).
+	// Phase 1: drain viewer queues and SCTP send buffers (bounded by drainTimeout).
 	deadline := time.Now().Add(drainTimeout)
 	for time.Now().Before(deadline) {
 		flushed := m.Drain()
@@ -369,7 +369,8 @@ func (m *Manager) allDrained() bool {
 	defer m.mu.Unlock()
 	for _, p := range m.peers {
 		p.mu.Lock()
-		empty := len(p.pendingOutbound) == 0
+		empty := len(p.pendingOutbound) == 0 &&
+			(p.channel == nil || p.channel.BufferedAmount() == 0)
 		p.mu.Unlock()
 		if !empty {
 			return false

@@ -55,7 +55,7 @@
       </div>
 
       <div class="page-head-meta" aria-label="Release metadata">
-        <div class="page-head-meta-row"><span>Latest</span><strong><a href="https://github.com/MuteJester/Fernsicht/releases/latest" target="_blank" rel="noopener">releases</a></strong></div>
+        <div class="page-head-meta-row"><span>CLI release</span><strong><a href="https://github.com/MuteJester/Fernsicht/releases/tag/cli/v0.1.2" target="_blank" rel="noopener">CLI v0.1.2</a></strong></div>
         <div class="page-head-meta-row"><span>License</span><strong>AGPL-3.0</strong></div>
         <div class="page-head-meta-row"><span>Signed</span><strong>cosign (Sigstore)</strong></div>
         <div class="page-head-meta-row"><span>Attestation</span><strong>SLSA v1.0 + SBOM</strong></div>
@@ -96,12 +96,12 @@
               <p>Single static binary, ~8 MB, no runtime dependencies. macOS (arm64, x64), Linux (amd64, arm64), Windows (amd64) native. Also available as a Docker image.</p>
               <div class="cmd">
                 <span class="cmd-label">macOS / Linux</span>
-                <code class="cmd-code" data-install>curl -fsSL https://github.com/MuteJester/Fernsicht/releases/latest/download/install.sh | sh</code>
+                <code class="cmd-code" data-install>curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh</code>
                 <button class="copy-btn" data-copy>Copy</button>
               </div>
               <div class="cmd">
                 <span class="cmd-label">Windows (PowerShell)</span>
-                <code class="cmd-code" data-install>irm https://github.com/MuteJester/Fernsicht/releases/latest/download/install.ps1 | iex</code>
+                <code class="cmd-code" data-install>$env:VERSION = "cli/v0.1.2"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.ps1 | iex</code>
                 <button class="copy-btn" data-copy>Copy</button>
               </div>
               <div class="cmd">
@@ -136,6 +136,7 @@
                 <button class="copy-btn" data-copy>Copy</button>
               </div>
 <pre class="i-output"><span class="arrow">→</span> fernsicht <span class="out-v">0.1.x</span>  <span class="out-dim">(signalling: https://signal.fernsicht.space, reachable)</span></pre>
+              <p>Using a build from the current source? Run <code class="inline-code">fernsicht demo</code> and scan the QR code to watch a one-minute demo on your phone.</p>
             </div>
           </div>
 

@@ -81,8 +81,8 @@ fernsicht run --strict -- ./long_test.sh
 |---|---|---|
 | `--no-pty` | off | Don't allocate a pty (for restricted CI / no-tty environments). |
 | `--no-unbuffer` | off | Don't set `PYTHONUNBUFFERED=1` etc. |
-| `--strict` | off | Bridge failure mid-run → exit 200, kill wrapped command. |
-| `--no-fail-on-bridge` | off | Bridge failure at startup → run wrapped command anyway, no monitoring. |
+| `--strict` | off | Require monitoring at startup (exit 255 if unavailable). Stop the wrapped command if monitoring fails mid-run (exit 200). |
+| `--no-fail-on-bridge` | off | Allow the command to start without monitoring even with `--strict`. The default behavior without `--strict` already allows it. |
 
 ### Config / network flags
 

@@ -72,10 +72,10 @@ func updateCommand(args []string) int {
 		fmt.Printf("Auto-install isn't supported in this version. To upgrade:\n")
 	}
 	fmt.Println()
-	fmt.Println("  curl -fsSL https://github.com/MuteJester/Fernsicht/releases/latest/download/install.sh | sh")
+	fmt.Printf("  curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v%s/install.sh | VERSION=cli/v%s sh\n", latestNorm, latestNorm)
 	fmt.Println()
 	fmt.Println("  # or for Windows:")
-	fmt.Println("  irm https://github.com/MuteJester/Fernsicht/releases/latest/download/install.ps1 | iex")
+	fmt.Printf("  $env:VERSION = \"cli/v%s\"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v%s/install.ps1 | iex\n", latestNorm, latestNorm)
 	return 0
 }
 

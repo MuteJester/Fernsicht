@@ -12,6 +12,7 @@
 //	START|<task_id>|<label>
 //	P|<task_id>|<value>|<elapsed>|<eta>|<n>|<total>|<rate>|<unit>
 //	END|<task_id>
+//	RUN_RESULT|<exit_code>|<canceled>
 //	V|<name1>|<name2>|...
 //	K
 //
@@ -42,6 +43,11 @@ func Start(taskID, label string) string {
 // End returns the END| frame.
 func End(taskID string) string {
 	return "END|" + taskID
+}
+
+// RunResult returns the command exit status for the whole session.
+func RunResult(exitCode int, canceled bool) string {
+	return fmt.Sprintf("RUN_RESULT|%d|%t", exitCode, canceled)
 }
 
 // KeepAlive returns the keepalive frame "K".

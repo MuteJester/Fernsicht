@@ -1,7 +1,7 @@
 # fernsicht CLI installer for Windows.
 #
 # Usage:
-#   irm https://github.com/MuteJester/Fernsicht/releases/latest/download/install.ps1 | iex
+#   $env:VERSION = "cli/v0.1.2"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.ps1 | iex
 #
 # Environment / parameters:
 #   $env:VERSION       — release tag (default: latest stable, e.g. cli/v0.1.0).
@@ -62,27 +62,20 @@ Write-Host ""
 # --- Resolve version ---
 
 if (-not $Version) {
-    Step "Resolving latest release..."
-    # Use the GitHub REST API rather than parsing /releases/latest/
-    # download/* redirects. GitHub recently started routing release
-    # assets via pre-signed Azure blob URLs (release-assets.github-
-    # usercontent.com/...?sig=...) that don't contain the tag name
-    # in the path, so the old regex-on-redirect approach fails.
-    #
-    # The API response is stable JSON with `tag_name` in the root —
-    # no parsing fragility. Rate limit is 60/hour unauth on a public
-    # repo, which is plenty for an installer.
+    Step "Resolving latest stable CLI release..."
     try {
-        # PS 5.1 defaults to TLS 1.0/1.1 which GitHub rejects. Force
-        # TLS 1.2 for the duration of this session.
+        # Windows PowerShell 5.1 can default to TLS versions GitHub rejects.
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $api = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -UseBasicParsing
-        $Tag = $api.tag_name
-        if (-not $Tag) {
-            Fail "GitHub API response missing tag_name"
+        $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=100" -UseBasicParsing
+        $release = $releases | Where-Object {
+            -not $_.draft -and -not $_.prerelease -and $_.tag_name -match '^cli/v[0-9]+\.[0-9]+\.[0-9]+$'
+        } | Select-Object -First 1
+        if (-not $release) {
+            Fail "No stable CLI release found. Set VERSION=cli/vX.Y.Z to install a specific release."
         }
+        $Tag = $release.tag_name
     } catch {
-        Fail "Could not resolve latest release via GitHub API: $_"
+        Fail "Could not resolve latest CLI release via GitHub API: $_"
     }
     Ok "Latest release: $Tag"
 } else {
@@ -183,7 +176,7 @@ try {
     }
 
     Write-Host "Quick start:" -ForegroundColor Cyan
-    Write-Host "  fernsicht run -- echo hello"
+    Write-Host "  fernsicht demo"
     Write-Host ""
     Write-Host "More:" -ForegroundColor Cyan
     Write-Host "  fernsicht --help"

@@ -16,13 +16,13 @@ Pick whichever fits your platform.
 SHA256 verification, PATH guidance):
 
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
 ```
 
 **Windows** (PowerShell):
 
 ```powershell
-irm https://github.com/MuteJester/Fernsicht/releases/latest/download/install.ps1 | iex
+$env:VERSION = "cli/v0.1.2"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.ps1 | iex
 ```
 
 **Homebrew** (macOS / Linux):
@@ -53,7 +53,7 @@ for clean signal forwarding to wrapped commands. Cosign-signed.
 The installer:
 
 - Downloads the binary for your platform from the latest stable
-  GitHub release.
+  CLI release shown above.
 - Verifies SHA256 against the published `SHA256SUMS`.
 - Verifies the cosign signature when cosign is installed (otherwise
   warns and proceeds with SHA256 only).
@@ -65,20 +65,25 @@ The installer:
 Pin a specific version:
 
 ```bash
-VERSION=v0.1.0 sh -c "$(curl -fsSL https://github.com/MuteJester/Fernsicht/releases/latest/download/install.sh)"
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.0/install.sh | VERSION=cli/v0.1.0 sh
 ```
 
 Or download the binary directly from the
-[releases page](https://github.com/MuteJester/Fernsicht/releases) and
+[CLI release assets](https://github.com/MuteJester/Fernsicht/releases/tag/cli/v0.1.2) and
 drop it on your PATH.
 
 See [`RELEASE.md`](RELEASE.md) for full verification + reproducible-
 build instructions.
 
+## Try the viewer
+
+Run `fernsicht demo` and scan the QR code to watch progress for one minute. The demo command is available in builds from this checkout.
+
 ## Subcommands
 
 | Command | What it does |
 |---|---|
+| `fernsicht demo` | Try a one-minute demo using the viewer and QR code. |
 | `fernsicht run -- <cmd>` | Wrap a command and broadcast its progress. |
 | `fernsicht url` | Print the viewer URL of a running session. |
 | `fernsicht doctor` | Diagnose installation + signaling-server reach. |

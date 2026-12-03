@@ -51,7 +51,7 @@ func completionCommand(args []string) int {
 
 // Subcommand list — kept here in one place so the completion scripts
 // stay in sync with main's dispatch table. Keep alphabetized.
-const subcommandList = "completion doctor help magic run update url version"
+const subcommandList = "completion demo doctor help magic run update url version"
 
 // runFlagsList — flags supported by `fernsicht run`. Used by bash/zsh
 // to suggest flags after `fernsicht run`. Kept as a flat space-
@@ -117,6 +117,7 @@ const zshCompletion = `#compdef fernsicht
 _fernsicht() {
     local -a subcommands
     subcommands=(
+        'demo:Try a one-minute live demo'
         'run:Wrap a command; broadcast its progress to a viewer URL'
         'url:Print URL of running session(s)'
         'doctor:Diagnose installation / network'
@@ -190,6 +191,7 @@ const fishCompletion = `# fernsicht completion for fish. Install:
 #   fernsicht completion fish > ~/.config/fish/completions/fernsicht.fish
 
 # Subcommands.
+complete -c fernsicht -f -n '__fish_use_subcommand' -a 'demo'       -d 'Try a one-minute live demo'
 complete -c fernsicht -f -n '__fish_use_subcommand' -a 'run'        -d 'Wrap a command; broadcast progress'
 complete -c fernsicht -f -n '__fish_use_subcommand' -a 'url'        -d 'Print URL of running session(s)'
 complete -c fernsicht -f -n '__fish_use_subcommand' -a 'doctor'     -d 'Diagnose installation / network'
@@ -247,6 +249,7 @@ Register-ArgumentCompleter -Native -CommandName fernsicht -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
 
     $commands = @(
+        @{name='demo';       desc='Try a one-minute live demo'}
         @{name='run';        desc='Wrap a command; broadcast progress'}
         @{name='url';        desc='Print URL of running session(s)'}
         @{name='doctor';     desc='Diagnose installation / network'}

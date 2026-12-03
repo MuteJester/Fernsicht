@@ -9,6 +9,8 @@ package integration
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -129,6 +131,23 @@ func TestIntegration_MirrorsArbitraryExit(t *testing.T) {
 	_, _, code := run(t, "run", "--", "sh", "-c", "exit 73")
 	if code != 73 {
 		t.Errorf("expected exit 73; got %d", code)
+	}
+}
+
+func TestIntegration_SignalingUnavailable(t *testing.T) {
+	signal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}))
+	defer signal.Close()
+
+	out, stderr, code := run(t, "run", "--server-url", signal.URL, "--", "sh", "-c", "echo ran; exit 7")
+	if code != 7 || strings.TrimSpace(out) != "ran" || !strings.Contains(stderr, "without monitoring") {
+		t.Fatalf("default run: stdout=%q stderr=%q exit=%d", out, stderr, code)
+	}
+
+	out, stderr, code = run(t, "run", "--strict", "--server-url", signal.URL, "--", "sh", "-c", "echo ran; exit 7")
+	if code != 255 || out != "" || !strings.Contains(stderr, "bridge open failed") {
+		t.Fatalf("strict run: stdout=%q stderr=%q exit=%d", out, stderr, code)
 	}
 }
 

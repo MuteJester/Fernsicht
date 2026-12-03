@@ -30,6 +30,8 @@ const el = {
   taskBadge:     () => $("taskBadge"),
   // Center: progress readout
   pct:           () => $("pct"),
+  pctUnit:       () => $("pctUnit"),
+  retryConnection: () => $("retryConnection") as HTMLButtonElement,
   fracLabel:     () => $("fracLabel"),
   fracN:         () => $("fracN"),
   fracT:         () => $("fracT"),
@@ -45,12 +47,6 @@ const el = {
   // Center: error/warning banner
   taskBanner:    () => $("taskBanner"),
   taskBannerText: () => $("taskBannerText"),
-  // Completion card
-  doneCard:       () => $("doneCard"),
-  doneCardClose:  () => $("doneCardClose") as HTMLButtonElement,
-  doneCardMaybe:  () => $("doneCardMaybe") as HTMLButtonElement,
-  doneCardElapsed: () => $("doneCardElapsed"),
-  doneCardTimerFill: () => $("doneCardTimerFill"),
   // Right rail: viewers
   viewers:       () => $("viewers"),
   viewerCount2:  () => $("viewerCount2"),
@@ -87,10 +83,7 @@ const RATE_MIN_SAMPLES = 2;
 let rateSamples: RateSample[] = [];
 let taskStartedAt = 0;
 let elapsedTickTimer: ReturnType<typeof setInterval> | null = null;
-let maxProgressSeen = 0; // highest progress value (0..1) observed for the current task
-
-let completedResetTimer: ReturnType<typeof setTimeout> | null = null;
-const COMPLETION_HOLD_MS = 15000;
+let runResultReceived = false;
 
 // --- View switching -------------------------------------------------------
 //
@@ -131,8 +124,6 @@ export function setConnectionStatus(status: Status): void {
       chip.textContent = "Offline";
       chip.classList.add("error");
       el.barState().textContent = "OFFLINE";
-      // No banner here — main.ts decides (completion banner vs. a plain
-      // disconnect notice) based on whether the task actually finished.
       break;
     case "signaling-error":
       chip.textContent = "Error";
@@ -387,22 +378,19 @@ function renderPhaseLiveTick(): void {
 // --- Observation (single active task) -------------------------------------
 
 export function createProgressBar(taskId: string, label: string): void {
-  if (completedResetTimer) {
-    clearTimeout(completedResetTimer);
-    completedResetTimer = null;
-  }
   hideBanner();
+  el.retryConnection().hidden = true;
 
   activeTaskId = taskId;
   taskStartedAt = Date.now();
   rateSamples = [];
-  maxProgressSeen = 0;
   startElapsedTick();
 
   el.taskTitle().textContent = label;
-  el.taskSub().textContent = "Starting…";
+  el.taskSub().textContent = "Running · waiting for progress";
   el.taskBadge().textContent = "Running";
-  el.pct().textContent = "0";
+  el.pct().textContent = "—";
+  el.pctUnit().hidden = true;
   el.fill().style.width = "0%";
   el.dot().style.left = "0%";
   el.fracN().textContent = "—";
@@ -448,7 +436,7 @@ export function updateProgressBar(
   el.pct().textContent = String(Math.floor(pct));
   el.fill().style.width = `${pct}%`;
   el.dot().style.left = `${pct}%`;
-  if (value > maxProgressSeen) maxProgressSeen = value;
+  el.pctUnit().hidden = false;
 
   if (stats) {
     const unit = stats.unit || "items";
@@ -535,133 +523,40 @@ function stopElapsedTick(): void {
   }
 }
 
-export function completeProgressBar(taskId: string): void {
+export function endTask(taskId: string): void {
   if (taskId !== activeTaskId) return;
-
-  el.pct().textContent = "100";
-  el.fill().style.width = "100%";
-  el.dot().style.left = "100%";
-  el.eta().textContent = "done";
-  el.taskSub().textContent = "Completed";
-  el.taskBadge().textContent = "Done";
-
-  logEvent(`task <b>completed</b>`);
-  showDoneCard();
-
+  activeTaskId = null;
   stopElapsedTick();
-
-  if (completedResetTimer) clearTimeout(completedResetTimer);
-  completedResetTimer = setTimeout(() => {
-    activeTaskId = null;
-    taskStartedAt = 0;
-    rateSamples = [];
-    // Don't dismiss the done-card on idle reset — its own auto-dismiss
-    // timer (20s) handles that and keeps the Ko-fi ask on screen briefly
-    // past the task state flip.
-    resetToIdle();
-  }, COMPLETION_HOLD_MS);
-}
-
-/** Safety net: the sender disconnected before an explicit END frame
- *  arrived. If the task had meaningfully progressed, assume it finished
- *  and show the done-card anyway. */
-export function maybeShowCompletionOnClose(): void {
-  if (maxProgressSeen >= 0.95) showDoneCard();
-}
-
-function resetToIdle(): void {
-  hideBanner();
-  el.taskTitle().textContent = "Awaiting signal";
-  el.taskSub().textContent = "Ready for the next observation";
-  el.taskBadge().textContent = "Idle";
-  el.pct().textContent = "0";
-  el.fill().style.width = "0%";
-  el.dot().style.left = "0%";
-  el.fracN().textContent = "—";
-  el.fracT().textContent = "—";
-  el.fracN3().textContent = "—";
-  el.fracT3().textContent = "—";
+  el.taskBadge().textContent = "Task ended";
+  el.taskSub().textContent = "Waiting for the next task or job result";
   el.eta().textContent = "—";
-  el.rate().textContent = "—";
-  el.elapsed().textContent = "—";
-
-  const chip = el.statusChip();
-  if (chip.textContent === "Live") chip.textContent = "Standby";
+  logEvent("task <b>ended</b>");
 }
 
-// --- Done card (task complete → Ko-fi ask) --------------------------------
-//
-// Soft-entrance card shown on task completion. Auto-dismisses after 20s
-// (CSS-driven timer bar). Hovering/focusing pauses the timer so the
-// viewer has time to read. Idempotent per task — showDoneCard is safe
-// to call multiple times; only the first invocation since the last
-// hideDoneCard triggers the entrance animation.
-
-const DONE_CARD_AUTO_DISMISS_MS = 20_000;
-const DONE_CARD_POST_HOVER_MS   =  6_000;
-let doneCardShown = false;
-let doneCardHideTimer: ReturnType<typeof setTimeout> | null = null;
-
-function showDoneCard(): void {
-  if (doneCardShown) return;
-  doneCardShown = true;
-
-  const card = el.doneCard();
-  const timerFill = el.doneCardTimerFill();
-  const elapsedTxt = el.elapsed().textContent?.trim();
-  el.doneCardElapsed().textContent =
-    elapsedTxt && elapsedTxt !== "—" ? elapsedTxt : "finished";
-
-  card.removeAttribute("hidden");
-
-  // Restart the CSS timer animation by toggling the class.
-  timerFill.classList.remove("is-running");
-  // Force a reflow so the keyframes reset.
-  void timerFill.offsetWidth;
-  timerFill.classList.add("is-running");
-
-  if (doneCardHideTimer) clearTimeout(doneCardHideTimer);
-  doneCardHideTimer = setTimeout(hideDoneCard, DONE_CARD_AUTO_DISMISS_MS);
+export function showRunResult(exitCode: number, canceled: boolean): void {
+  runResultReceived = true;
+  stopElapsedTick();
+  el.retryConnection().hidden = true;
+  const outcome = canceled ? "Canceled" : exitCode === 0 ? "Succeeded" : "Failed";
+  if (el.taskTitle().textContent === "Awaiting signal") {
+    el.taskTitle().textContent = "Job finished";
+  }
+  el.taskBadge().textContent = outcome;
+  el.taskSub().textContent = `${outcome} · exit code ${exitCode}`;
+  el.eta().textContent = "—";
+  logEvent(`job <b>${outcome.toLowerCase()}</b> · exit code ${exitCode}`);
 }
 
-function hideDoneCard(): void {
-  const card = el.doneCard();
-  if (card.hasAttribute("hidden")) { doneCardShown = false; return; }
-
-  card.classList.add("is-leaving");
-  if (doneCardHideTimer) { clearTimeout(doneCardHideTimer); doneCardHideTimer = null; }
-  setTimeout(() => {
-    card.setAttribute("hidden", "");
-    card.classList.remove("is-leaving");
-    el.doneCardTimerFill().classList.remove("is-running");
-    doneCardShown = false;
-  }, 420);
+export function showConnectionLost(): void {
+  if (runResultReceived) return;
+  stopElapsedTick();
+  el.taskBadge().textContent = "Offline";
+  el.taskSub().textContent = "Connection lost · outcome unknown";
+  el.eta().textContent = "—";
+  el.retryConnection().hidden = false;
 }
 
-function initDoneCardHandlers(): void {
-  const card = el.doneCard();
-  const timerFill = el.doneCardTimerFill();
-
-  el.doneCardClose().addEventListener("click", hideDoneCard);
-  el.doneCardMaybe().addEventListener("click", hideDoneCard);
-
-  // Pause the auto-dismiss timer while the viewer is reading.
-  const pause = () => {
-    timerFill.classList.add("is-paused");
-    if (doneCardHideTimer) { clearTimeout(doneCardHideTimer); doneCardHideTimer = null; }
-  };
-  const resume = () => {
-    timerFill.classList.remove("is-paused");
-    if (doneCardHideTimer) clearTimeout(doneCardHideTimer);
-    doneCardHideTimer = setTimeout(hideDoneCard, DONE_CARD_POST_HOVER_MS);
-  };
-  card.addEventListener("mouseenter", pause);
-  card.addEventListener("focusin", pause);
-  card.addEventListener("mouseleave", resume);
-  card.addEventListener("focusout", resume);
-}
-
-// --- Flat banner (error / warning only; completion uses doneCard) --------
+// --- Flat banner (error / warning only) -----------------------------------
 
 function showBanner(
   text: string,
@@ -691,7 +586,7 @@ function initViewerOnce(): void {
   viewerInited = true;
 
   initRailToggles();
-  initDoneCardHandlers();
+  el.retryConnection().addEventListener("click", () => window.location.reload());
 
   el.shareCopy().addEventListener("click", async () => {
     try {

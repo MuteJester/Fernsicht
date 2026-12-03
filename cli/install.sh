@@ -2,7 +2,7 @@
 # fernsicht CLI installer.
 #
 # Usage:
-#   curl -fsSL https://github.com/MuteJester/Fernsicht/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
 #   VERSION=v0.1.0 sh -c "$(curl -fsSL ...)"  # pin a specific version
 #   INSTALL_DIR=$HOME/bin sh -c "$(curl -fsSL ...)"  # custom install path
 #
@@ -183,25 +183,18 @@ resolve_version() {
     return
   fi
 
-  # No version specified — ask the GitHub API for the latest non-
-  # prerelease tag_name. We used to parse the /releases/latest/
-  # download/X redirect, but GitHub now routes release assets via
-  # pre-signed Azure blob URLs that don't contain the tag name in
-  # the path, so that approach silently broke.
-  step "Resolving latest release..."
-  api_url="https://api.github.com/repos/${REPO}/releases/latest"
-  # `jq` is commonly NOT installed on a fresh box, so grep+cut the
-  # tag_name out of the raw JSON. The response format is stable.
+  # Stable CLI releases use numeric cli/v tags. Other products have
+  # their own prefixes and CLI prereleases have a suffix.
+  step "Resolving latest stable CLI release..."
+  api_url="https://api.github.com/repos/${REPO}/releases?per_page=100"
   api_body=$(curl -fsSL -H "Accept: application/vnd.github+json" "$api_url") || {
     err "could not query GitHub API: $api_url"
     err "set VERSION=cli/vX.Y.Z manually to skip this step."
     exit 1
   }
-  TAG=$(printf '%s' "$api_body" | grep -E '"tag_name"\s*:' | head -1 | \
-          sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
+  TAG=$(printf '%s\n' "$api_body" | sed -nE 's|^[[:space:]]*"tag_name":[[:space:]]*"(cli/v[0-9]+\.[0-9]+\.[0-9]+)",?[[:space:]]*$|\1|p' | head -n 1)
   if [ -z "$TAG" ]; then
-    err "could not parse tag_name from GitHub API response"
-    err "raw response (first 200 chars): $(printf '%s' "$api_body" | head -c 200)"
+    err "no stable CLI release found; set VERSION=cli/vX.Y.Z to install a specific release."
     exit 1
   fi
   ok "Latest release: $TAG"
@@ -317,7 +310,7 @@ post_install() {
   fi
 
   printf "%sQuick start:%s\n" "$C_BOLD" "$C_RESET"
-  printf "  %sfernsicht run -- echo hello%s\n" "$C_GREEN" "$C_RESET"
+  printf "  %sfernsicht demo%s\n" "$C_GREEN" "$C_RESET"
   printf "\n"
   printf "%sMore:%s\n" "$C_BOLD" "$C_RESET"
   printf "  fernsicht --help    %s# top-level help%s\n"        "$C_DIM" "$C_RESET"

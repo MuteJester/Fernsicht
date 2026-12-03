@@ -101,6 +101,10 @@ type Result struct {
 	// before the command started.
 	ExitCode int
 
+	// Canceled is true when the command exited because it received
+	// an interrupt or termination signal.
+	Canceled bool
+
 	// Killed is true if we sent SIGKILL because the command didn't
 	// exit gracefully within the SIGTERM deadline.
 	Killed bool
@@ -205,6 +209,11 @@ func Run(ctx context.Context, opts Options) (result Result, err error) {
 		return result, err
 	}
 	result.ExitCode = exitCodeFromCmd(cmd)
+	if cmd.ProcessState != nil {
+		if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			result.Canceled = status.Signal() == syscall.SIGINT || status.Signal() == syscall.SIGTERM
+		}
+	}
 	if result.ExitCode == int(syscall.SIGKILL)+128 {
 		result.Killed = true
 	}
@@ -213,6 +222,7 @@ func Run(ctx context.Context, opts Options) (result Result, err error) {
 	// CLI plan §4.4 (250).
 	if opts.StrictMagic && result.strictMagicErr != nil {
 		result.ExitCode = 250
+		result.Canceled = false
 		return result, fmt.Errorf("%w: %v", ErrStrictMagic, result.strictMagicErr)
 	}
 	return result, nil

@@ -492,13 +492,23 @@ func (s *Session) EndTask(taskID string) error {
 //
 // Idempotent — safe to call multiple times.
 func (s *Session) Close(ctx context.Context) error {
+	return s.close(ctx, map[string]any{"op": "close"})
+}
+
+// CloseWithResult sends the wrapped command's exit code to viewers before
+// closing the session. Canceled indicates that the command was interrupted.
+func (s *Session) CloseWithResult(ctx context.Context, exitCode int, canceled bool) error {
+	return s.close(ctx, map[string]any{"op": "close", "exit_code": exitCode, "canceled": canceled})
+}
+
+func (s *Session) close(ctx context.Context, command map[string]any) error {
 	if !s.closed.CompareAndSwap(false, true) {
 		// Already closed by us or by the bridge emitting `closed`.
 		return nil
 	}
 
 	// Best-effort send `close`; ignore errors (pipe may be broken).
-	_ = s.sendUnchecked(map[string]any{"op": "close"})
+	_ = s.sendUnchecked(command)
 
 	// Wait for the bridge to exit (it emits `closed` then returns).
 	select {

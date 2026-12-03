@@ -3,20 +3,21 @@
 import { ViewerPeer } from "./peer";
 import { parseMessage, serializeHello } from "./protocol";
 import {
-  completeProgressBar,
+  endTask,
   createProgressBar,
   getLocalViewerName,
   initStatsPolling,
   logEvent,
   markKeepalive,
-  maybeShowCompletionOnClose,
   setConnectionDetail,
   setConnectionPhase,
   setConnectionStatus,
   setPeerId,
   setPresence,
   setRoomId,
+  showConnectionLost,
   showLanding,
+  showRunResult,
   showViewerView,
   updateProgressBar,
 } from "./ui";
@@ -112,7 +113,10 @@ function startViewer(serverUrl: string, roomId: string): void {
             });
             break;
           case "end":
-            completeProgressBar(msg.taskId);
+            endTask(msg.taskId);
+            break;
+          case "run-result":
+            showRunResult(msg.exitCode, msg.canceled);
             break;
           case "presence":
             setPresence(msg.names);
@@ -129,12 +133,8 @@ function startViewer(serverUrl: string, roomId: string): void {
     },
     onClose: () => {
       setConnectionStatus("disconnected");
-      setConnectionDetail("Disconnected. If it does not recover in a few seconds, refresh once.", "warning");
+      showConnectionLost();
       logEvent("connection <b>closed</b>");
-      // Safety net: if the sender closed the DataChannel without an
-      // explicit END frame but the task had effectively completed,
-      // show the Ko-fi prompt anyway.
-      maybeShowCompletionOnClose();
     },
     onStateChange: (state) => {
       if (state === "connecting" || state === "queued") {

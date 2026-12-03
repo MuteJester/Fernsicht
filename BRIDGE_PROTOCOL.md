@@ -173,7 +173,10 @@ a new task afterwards).
 {"op":"close"}
 ```
 
-Bridge sends `END|<active>` if a task is in flight, drains viewer
+The CLI can pass `{"op":"close","exit_code":7,"canceled":false}` to report the wrapped
+command's result. When `exit_code` is present, the bridge sends the final
+progress snapshot followed by `RUN_RESULT|<exit_code>|<canceled>`. A plain
+`close` still sends `END|<active>` if a task is in flight. The bridge drains viewer
 queues for up to ~2s, closes peer connections, emits `closed`, and
 exits with code 0.
 

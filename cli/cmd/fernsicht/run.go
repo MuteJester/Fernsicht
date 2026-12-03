@@ -94,8 +94,12 @@ func runCommand(args []string) int {
 	}
 
 	// --- Open session ---
-	openCtx, openCancel := context.WithTimeout(context.Background(), 35*time.Second)
-	defer openCancel()
+	failOpen := !flags.strict || flags.noFailOnBridge
+	openTimeout := 35 * time.Second
+	if failOpen {
+		openTimeout = 3 * time.Second
+	}
+	openCtx, openCancel := context.WithTimeout(context.Background(), openTimeout)
 
 	startedAt := time.Now()
 	sess, err := embed.Open(openCtx, embed.Config{
@@ -106,8 +110,9 @@ func runCommand(args []string) int {
 		SDKID:      "cli",
 		SDKVersion: version,
 	})
+	openCancel()
 	if err != nil {
-		if flags.noFailOnBridge {
+		if failOpen {
 			fmt.Fprintf(os.Stderr,
 				"[fernsicht] warn: bridge open failed (%v); running wrapped command without monitoring.\n", err)
 			return runWithoutBridge(flags, cmdArgs, customParsers)
@@ -178,6 +183,8 @@ func runCommand(args []string) int {
 
 	// --- Wire wrap callbacks to embed ---
 	router := newTickRouter(sess, defaultLabel(flags.label, cmdArgs), flags.unit, jsonEmitter)
+	router.activeTaskID = "task-1"
+	_ = sess.StartTask(router.activeTaskID, router.defaultLabel)
 
 	wrapOpts := wrap.Options{
 		Command:     cmdArgs[0],
@@ -208,9 +215,18 @@ func runCommand(args []string) int {
 
 	result, err := wrap.Run(context.Background(), wrapOpts)
 
+	// Send the result before waiting for an optional webhook.
+	exitCode := result.ExitCode
+	if err != nil && exitCode == 0 {
+		exitCode = 254
+	}
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	_ = sess.CloseWithResult(closeCtx, exitCode, result.Canceled)
+	closeCancel()
+
 	// --- Exit + cleanup ---
 	durationSec := time.Since(startedAt).Seconds()
-	jsonEmitter.SessionClose(result.ExitCode, durationSec, viewerMax)
+	jsonEmitter.SessionClose(exitCode, durationSec, viewerMax)
 
 	// Webhook POST (best-effort; doesn't block exit code).
 	if flags.webhook != "" {
@@ -219,10 +235,7 @@ func runCommand(args []string) int {
 
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
-		if result.ExitCode == 0 {
-			return 254
-		}
-		return result.ExitCode
+		return exitCode
 	}
 
 	// --strict: bridge failure overrides exit code (regardless of
@@ -298,13 +311,13 @@ func parseRunFlags(args []string) (runFlags, error) {
 	fs.BoolVar(&f.quiet, "quiet", false, "Suppress fernsicht's own output (still prints URL).")
 	fs.BoolVar(&f.qrOn, "qr", false, "Force QR code rendering.")
 	fs.BoolVar(&f.qrOff, "no-qr", false, "Suppress QR code rendering.")
-	fs.BoolVar(&f.noFailOnBridge, "no-fail-on-bridge", false, "Run wrapped command even if bridge open fails.")
+	fs.BoolVar(&f.noFailOnBridge, "no-fail-on-bridge", false, "Run the command if monitoring cannot start (default without --strict).")
 
 	// Phase 4.
 	fs.StringVar(&f.unit, "unit", "", "Progress unit shown to viewers (default: it).")
 	fs.Var(&f.patterns, "pattern", "Custom regex pattern (repeatable). See `fernsicht magic` for syntax.")
 	fs.BoolVar(&f.copyURL, "copy-url", false, "Copy viewer URL to system clipboard.")
-	fs.BoolVar(&f.strict, "strict", false, "Bridge failure mid-run → kill wrapped command, exit 200.")
+	fs.BoolVar(&f.strict, "strict", false, "Require monitoring at startup and stop the command if monitoring fails during the run.")
 	fs.StringVar(&f.outputMode, "output", "text", "Output mode: text|json.")
 	fs.StringVar(&f.config, "config", "", "Explicit .fernsicht.toml path.")
 	fs.StringVar(&f.urlFile, "url-file", "", "Override URL file path (default: $XDG_RUNTIME_DIR/fernsicht/<pid>.url).")
@@ -453,7 +466,7 @@ func fireWebhook(url string, sess *embed.Session, cmdArgs []string,
 	}
 }
 
-// runWithoutBridge handles --no-fail-on-bridge: wrap normally, no
+// runWithoutBridge handles startup failure in fail-open mode: wrap normally, no
 // session, no monitoring. Custom patterns are still parsed (they may
 // be useful for debug logging) but ticks go nowhere.
 func runWithoutBridge(f runFlags, cmdArgs []string, customParsers []parse.Parser) int {

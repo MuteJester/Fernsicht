@@ -4,6 +4,7 @@
 // Subcommand surface (one file per command in this package):
 //
 //   run         — wrap a command; broadcast progress (run.go)
+//   demo        — try live progress for one minute (demo.go)
 //   url         — print URL of running session(s) (url.go)
 //   doctor      — diagnose installation / network (doctor.go)
 //   magic       — magic-prefix protocol reference (magic.go)
@@ -46,6 +47,10 @@ func main() {
 		printHelp(os.Stdout)
 	case "run":
 		os.Exit(runCommand(os.Args[2:]))
+	case "demo":
+		os.Exit(demoCommand(os.Args[2:]))
+	case "__demo-worker":
+		runDemoWorker()
 	case "url":
 		os.Exit(urlCommand(os.Args[2:]))
 	case "doctor":
@@ -71,7 +76,7 @@ func main() {
 // input. Tiny Levenshtein-style scorer — no external deps.
 func suggestCommand(typed string) string {
 	candidates := []string{
-		"run", "url", "doctor", "magic",
+		"run", "demo", "url", "doctor", "magic",
 		"completion", "update", "version", "help",
 	}
 	best := ""
@@ -121,6 +126,7 @@ USAGE
 
 COMMANDS
     run         Wrap a command; broadcast its progress to a viewer URL.
+    demo        Try a one-minute live progress demo.
     url         Print the viewer URL of a currently-running session.
     doctor      Check that fernsicht can reach the signaling server.
     magic       Show the magic-prefix protocol reference.
@@ -129,6 +135,9 @@ COMMANDS
     version     Print version + build info.
 
 EXAMPLES
+    # Try the viewer on your phone:
+    fernsicht demo
+
     # Wrap a Python script:
     fernsicht run -- python train.py
 

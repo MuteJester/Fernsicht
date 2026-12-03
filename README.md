@@ -49,12 +49,12 @@ Fernsicht wraps a command you already run and streams its progress (elapsed, ETA
 
 **macOS / Linux**
 ```bash
-curl -fsSL https://github.com/MuteJester/Fernsicht/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.sh | VERSION=cli/v0.1.2 sh
 ```
 
 **Windows (PowerShell)**
 ```powershell
-irm https://github.com/MuteJester/Fernsicht/releases/latest/download/install.ps1 | iex
+$env:VERSION = "cli/v0.1.2"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v0.1.2/install.ps1 | iex
 ```
 
 Verify:
@@ -62,7 +62,11 @@ Verify:
 fernsicht --version
 ```
 
-### 2. Wrap any long-running command
+### 2. Try it on your phone
+
+Run `fernsicht demo`, then scan the QR code or open the viewer link. The demo runs for one minute and needs no sample project. The demo command is available in builds from this checkout.
+
+### 3. Wrap any long-running command
 ```bash
 fernsicht run -- python train.py
 fernsicht run -- snakemake --cores 4

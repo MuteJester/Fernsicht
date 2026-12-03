@@ -125,7 +125,10 @@ type EndCmd struct {
 func (EndCmd) Op() string { return "end" }
 func (EndCmd) isCommand() {}
 
-type CloseCmd struct{}
+type CloseCmd struct {
+	ExitCode *int `json:"exit_code,omitempty"`
+	Canceled bool `json:"canceled,omitempty"`
+}
 
 func (CloseCmd) Op() string { return "close" }
 func (CloseCmd) isCommand() {}
@@ -237,10 +240,14 @@ func ParseCommand(line []byte) (Command, error) {
 
 	case "close":
 		var c CloseCmd
-		// CloseCmd has no fields; we still unmarshal to catch malformed
-		// JSON whose envelope happened to contain a valid op.
 		if err := json.Unmarshal(line, &c); err != nil {
 			return nil, fmt.Errorf("invalid close: %w", err)
+		}
+		if c.ExitCode != nil && *c.ExitCode < 0 {
+			return nil, errors.New("close: 'exit_code' must be nonnegative")
+		}
+		if c.Canceled && (c.ExitCode == nil || *c.ExitCode == 0) {
+			return nil, errors.New("close: canceled runs require a nonzero exit_code")
 		}
 		return c, nil
 

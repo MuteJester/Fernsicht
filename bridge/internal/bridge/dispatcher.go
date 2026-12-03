@@ -46,6 +46,7 @@ type dispatcher struct {
 	activeTaskID    string
 	activeTaskLabel string
 	latestProgress  *proto.ProgressCmd
+	runResult       string
 
 	// Channels.
 	cmds       chan proto.Command
@@ -304,6 +305,9 @@ func (d *dispatcher) handleCommand(ctx context.Context, cmd proto.Command) (bool
 	case proto.PingCmd:
 		d.emit(proto.NewPong(c.ID))
 	case proto.CloseCmd:
+		if c.ExitCode != nil {
+			d.runResult = wire.RunResult(*c.ExitCode, c.Canceled)
+		}
 		return true, proto.CloseReasonSDKClose, nil
 	default:
 		d.emit(proto.NewError(proto.ErrCodeInvalidCommand,
@@ -535,7 +539,7 @@ func (d *dispatcher) broadcastPresence() {
 
 // gracefulShutdown is the §8 close path:
 //  1. Stop the poll loop (no new tickets).
-//  2. If a task is active, broadcast END.
+//  2. Broadcast the run result, or END for a legacy graceful close.
 //  3. Drain outbound queues for up to gracefulCloseBudget.
 //  4. Close all peer connections.
 //  5. Emit `closed` with the reason.
@@ -544,7 +548,12 @@ func (d *dispatcher) gracefulShutdown(ctx context.Context, reason string) {
 		d.pollLoopCancel()
 	}
 	if d.peerMgr != nil {
-		if d.activeTaskID != "" {
+		if d.runResult != "" {
+			if d.latestProgress != nil {
+				d.peerMgr.Broadcast(progressFrame(*d.latestProgress))
+			}
+			d.peerMgr.Broadcast(d.runResult)
+		} else if reason == proto.CloseReasonSDKClose && d.activeTaskID != "" {
 			d.peerMgr.Broadcast(wire.End(d.activeTaskID))
 		}
 		_ = d.peerMgr.Close(ctx, gracefulCloseBudget)

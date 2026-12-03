@@ -186,7 +186,7 @@ jobs:
         # Copy install.sh / install.ps1 into dist/ so the release-
         # creation step uploads them alongside the binaries. Users
         # then install via:
-        #   curl -fsSL https://github.com/${{ github.repository }}/releases/latest/download/install.sh | sh
+        #   curl -fsSL https://github.com/OWNER/REPO/releases/download/cli/vX.Y.Z/install.sh | VERSION=cli/vX.Y.Z sh
         run: |
           cp cli/install.sh  cli/dist/install.sh
           cp cli/install.ps1 cli/dist/install.ps1
@@ -325,6 +325,7 @@ jobs:
       # ~10 extra seconds per release.
       - name: Compose release notes
         env:
+          TAG: ${{ needs.preflight.outputs.tag }}
           VERSION: ${{ needs.preflight.outputs.version }}
           REPO: ${{ github.repository }}
         run: |
@@ -336,7 +337,7 @@ jobs:
           ## Install (one-liner)
 
           \`\`\`bash
-          curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | sh
+          curl -fsSL https://github.com/$REPO/releases/download/$TAG/install.sh | VERSION=$TAG sh
           \`\`\`
 
           ## Manual download

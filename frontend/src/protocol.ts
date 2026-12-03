@@ -5,6 +5,7 @@ export type MessageKind =
   | "start"
   | "progress"
   | "end"
+  | "run-result"
   | "keepalive"
   | "ready"
   | "presence";
@@ -37,6 +38,12 @@ export interface EndMessage {
   taskId: string;
 }
 
+export interface RunResultMessage {
+  kind: "run-result";
+  exitCode: number;
+  canceled: boolean;
+}
+
 export interface KeepAliveMessage {
   kind: "keepalive";
 }
@@ -55,6 +62,7 @@ export type FernsichtMessage =
   | StartMessage
   | ProgressMessage
   | EndMessage
+  | RunResultMessage
   | KeepAliveMessage
   | ReadyMessage
   | PresenceMessage;
@@ -128,6 +136,17 @@ export function parseMessage(raw: string): FernsichtMessage {
     case "END": {
       if (parts.length !== 2) throw new Error("END message must have exactly 1 field");
       return { kind: "end", taskId: assertNonEmptyField(parts[1], "taskId") };
+    }
+    case "RUN_RESULT": {
+      const exitCode = Number(parts[1]);
+      const canceled = parts[2] === "true";
+      if (
+        parts.length !== 3 || !/^\d+$/.test(parts[1]) || !Number.isSafeInteger(exitCode)
+        || (!canceled && parts[2] !== "false") || (canceled && exitCode === 0)
+      ) {
+        throw new Error("RUN_RESULT has an invalid exit code or cancellation flag");
+      }
+      return { kind: "run-result", exitCode, canceled };
     }
     case "V": {
       // V|name1|name2|... — authoritative viewer presence list from the
