@@ -115,7 +115,7 @@ def _n(v) -> str:
 def summary(runs: list[dict]) -> str:
     out = ["# Scripted-agent benchmark", "",
            "Real jobs and real commands on real timing; only the agent's decisions are scripted.",
-           f"Token figures are estimates: ceil(bytes/4) per output (cut at {OUTPUT_CAP:,} characters),",
+           f"Token figures are estimates: ceil(bytes/4) per output (longer than {OUTPUT_CAP:,} characters: cut in the middle),",
            f"{CALL_TOKENS} tokens per tool call, and a context that starts at {BASE_CONTEXT:,} tokens and",
            "is re-read on every turn. Re-read tokens are what a long wait mostly costs.", ""]
     by_scn: dict[str, dict[str, dict]] = {}
