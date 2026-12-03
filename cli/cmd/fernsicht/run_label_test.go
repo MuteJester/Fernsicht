@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/MuteJester/fernsicht/cli/internal/job"
+)
 
 func TestDefaultLabel(t *testing.T) {
 	cases := []struct {
@@ -21,6 +25,28 @@ func TestDefaultLabel(t *testing.T) {
 	for _, tc := range cases {
 		if got := defaultLabel(tc.explicit, tc.args); got != tc.want {
 			t.Errorf("%s: got %q want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestTerminalExitCode(t *testing.T) {
+	failed := func(code int, msg string) job.Record {
+		return job.Record{State: job.StateFailed, Exit: &job.Exit{Code: code}, Error: msg}
+	}
+	cases := []struct {
+		rec  job.Record
+		want int
+	}{
+		{job.Record{State: job.StateSucceeded, Exit: &job.Exit{}}, 0},
+		{failed(3, ""), 1},
+		{failed(254, "exec: not found"), 254},
+		{failed(255, "supervisor: job recording unavailable"), 255},
+		{failed(255, ""), 1}, // the command itself exited 255
+		{job.Record{State: job.StateCanceled}, 2},
+	}
+	for _, c := range cases {
+		if got := terminalExitCode(c.rec); got != c.want {
+			t.Errorf("%+v: got %d, want %d", c.rec, got, c.want)
 		}
 	}
 }

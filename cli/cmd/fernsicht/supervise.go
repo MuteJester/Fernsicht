@@ -51,6 +51,7 @@ func superviseCommand(args []string) int {
 	w := s.wrapOptions()
 	w.Stdin = devnull
 	w.Stdout, w.Stderr = io.Discard, io.Discard // the log is captured via OnLine
+	w.HideWindow = true                         // no console window on Windows
 	// A pty keeps tools printing progress as they would on a terminal.
 	// Windows has no pty support yet (wrap would warn and use pipes).
 	if !s.flags.noPty && runtime.GOOS != "windows" {
@@ -59,14 +60,17 @@ func superviseCommand(args []string) int {
 
 	_, res, err := supervisor.Run(context.Background(), s.supervisorOptions(st, rec, w))
 	if errors.Is(err, supervisor.ErrRecorder) {
-		if s.flags.strict {
-			now := time.Now()
-			rec.State, rec.EndedAt = job.StateFailed, &now
-			rec.Exit = &job.Exit{Code: 255}
-			rec.Error = err.Error()
-			_ = st.Write(rec)
-		}
-		return runUnrecorded(s, w, err)
+		// Detached, nobody would see an unrecorded run, and readers
+		// would call the job lost and rerun it. The command has not
+		// started: mark the job failed (best effort) and give up; the
+		// parent's startup loop reports it.
+		now := time.Now()
+		rec.State, rec.EndedAt = job.StateFailed, &now
+		rec.Exit = &job.Exit{Code: 255}
+		rec.Error = err.Error()
+		_ = st.Write(rec)
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
+		return 255
 	}
 	return mirrorExit(res, err)
 }

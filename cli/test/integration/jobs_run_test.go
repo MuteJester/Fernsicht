@@ -307,3 +307,78 @@ func TestURLRemoved(t *testing.T) {
 		t.Errorf("exit %d stderr %q", code, errOut)
 	}
 }
+
+// A detached job that ends inside the startup window still answers in
+// JSON when --output json is set: one job_end line, no human digest.
+func TestRunDetachJSONEndsInStartupWindow(t *testing.T) {
+	cases := []struct {
+		cmd   []string
+		code  int
+		state string
+		exit  int
+	}{
+		{[]string{"true"}, 0, "succeeded", 0},
+		{[]string{"false"}, 1, "failed", 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.cmd[0], func(t *testing.T) {
+			dir := jobsDir(t)
+			args := append([]string{"run", "-d", "--output", "json", "--"}, tc.cmd...)
+			out, errOut, code := runIn(t, dir, args...)
+			if code != tc.code {
+				t.Fatalf("exit %d, want %d (stdout %q stderr %q)", code, tc.code, out, errOut)
+			}
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			if len(lines) != 1 {
+				t.Fatalf("want one JSON line, got %d: %q", len(lines), out)
+			}
+			var ev struct {
+				Event    string `json:"event"`
+				ID       int    `json:"id"`
+				State    string `json:"state"`
+				ExitCode *int   `json:"exit_code"`
+				Dir      string `json:"dir"`
+			}
+			if err := json.Unmarshal([]byte(lines[0]), &ev); err != nil {
+				t.Fatalf("stdout is not JSON: %q (%v)", out, err)
+			}
+			if ev.Event != "job_end" || ev.ID != 1 || ev.State != tc.state || ev.ExitCode == nil || *ev.ExitCode != tc.exit ||
+				ev.Dir != filepath.Join(dir, "jobs", "1") {
+				t.Errorf("event %s", lines[0])
+			}
+		})
+	}
+}
+
+// A detached supervisor that cannot record the job must not run the
+// command invisibly (it would be reported lost and rerun by agents): it
+// marks the job failed with exit 255 and exits 255 without running it.
+func TestSuperviseRecorderFailureIsFatal(t *testing.T) {
+	dir := jobsDir(t)
+	st, err := job.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	rec := &job.Record{Label: "x", State: job.StateStarting, StartedAt: now, HeartbeatAt: now}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	// output.log as a directory: the recorder cannot open its log,
+	// while job.json stays writable.
+	if err := os.Mkdir(filepath.Join(st.JobDir(rec.ID), "output.log"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(t.TempDir(), "ran")
+	_, errOut, code := runIn(t, dir, "__supervise", "--job", "1", "--state-dir", dir, "--", "sh", "-c", "touch "+marker)
+	if code != 255 {
+		t.Fatalf("exit %d, want 255 (stderr %q)", code, errOut)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the command ran unrecorded")
+	}
+	got := readJob(t, dir, 1)
+	if got.State != job.StateFailed || got.Exit == nil || got.Exit.Code != 255 || got.Error == "" || got.EndedAt == nil {
+		t.Errorf("job.json: state %q exit %+v error %q", got.State, got.Exit, got.Error)
+	}
+}

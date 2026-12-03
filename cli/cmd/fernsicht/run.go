@@ -387,9 +387,9 @@ func runDetached(s *runSetup) int {
 	for {
 		cur, err := st.Read(rec.ID)
 		if err == nil {
-			a := assessNow(*cur)
+			a := readerView(st, *cur)
 			if a.State.Terminal() {
-				printDigest(os.Stdout, a)
+				printEnded(s, a, st)
 				_ = st.MarkSeen(a.ID)
 				return terminalExitCode(a)
 			}
@@ -443,6 +443,20 @@ func printStarted(s *runSetup, rec job.Record, st *job.Store) {
 	fmt.Printf("job %d started · %q\n", rec.ID, rec.DisplayName())
 	fmt.Printf("  status: fernsicht status %d\n", rec.ID)
 	fmt.Printf("  wait:   fernsicht wait %d\n", rec.ID)
+}
+
+// printEnded reports a job that ended inside the startup window: its
+// digest, or in JSON mode one job_end line shaped like job_started.
+func printEnded(s *runSetup, rec job.Record, st *job.Store) {
+	if s.outMode != output.ModeJSON {
+		printDigest(os.Stdout, rec)
+		return
+	}
+	code := terminalExitCode(rec)
+	if rec.Exit != nil {
+		code = rec.Exit.Code
+	}
+	output.NewEmitter(os.Stdout).JobEnded(rec.ID, rec.Name, st.JobDir(rec.ID), string(rec.State), code, rec.ElapsedSec)
 }
 
 // compileCustomPatterns folds --pattern flag values + config-file

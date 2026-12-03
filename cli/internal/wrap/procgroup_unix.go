@@ -23,6 +23,9 @@ func configureProcessGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr.Pgid = 0 // 0 → use child's pid as the new pgid
 }
 
+// hideConsoleWindow is a no-op on unix (see Options.HideWindow).
+func hideConsoleWindow(cmd *exec.Cmd) {}
+
 // signalGroup delivers sig to every process in cmd's process group.
 // The negative pid is the standard kill(2) trick for "all in group."
 //

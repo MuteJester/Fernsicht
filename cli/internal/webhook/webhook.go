@@ -14,12 +14,29 @@ import (
 	"github.com/MuteJester/fernsicht/cli/internal/job"
 )
 
-// Payload is the JSON shape POSTed to the webhook URL: the event name
-// ("job_end") and the job's final record, exactly as written to
-// job.json (see docs/job-format.md). Fields are only ever added.
+// Payload is what Send POSTs to the webhook URL: the event name
+// ("job_end") and the job's final record as in job.json (see
+// docs/job-format.md), minus the fields that carry the command's
+// output (`tail`, `errors`): alerts never carry output. Fields are only
+// ever added.
 type Payload struct {
 	Event string     `json:"event"`
 	Job   job.Record `json:"job"`
+}
+
+// wirePayload is Payload as sent.
+type wirePayload struct {
+	Event string     `json:"event"`
+	Job   alertedJob `json:"job"`
+}
+
+// alertedJob is a job record without its output. The outer fields
+// shadow the embedded record's `tail` and `errors`, and as nil
+// pointers with omitempty they are left out of the JSON.
+type alertedJob struct {
+	job.Record
+	Errors *struct{} `json:"errors,omitempty"`
+	Tail   *struct{} `json:"tail,omitempty"`
 }
 
 // Default timeout for the POST. Fire-and-forget — we don't want a
@@ -49,7 +66,7 @@ func (c *Client) Send(ctx context.Context, url string, p Payload) error {
 	if c == nil {
 		c = New()
 	}
-	body, err := json.Marshal(p)
+	body, err := json.Marshal(wirePayload{Event: p.Event, Job: alertedJob{Record: p.Job}})
 	if err != nil {
 		return fmt.Errorf("webhook: marshal: %w", err)
 	}

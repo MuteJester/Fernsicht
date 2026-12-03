@@ -138,6 +138,9 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 	}()
 
 	res, runErr := wrap.Run(ctx, w)
+	// The command is gone: give Ctrl-C back to the default handler so a
+	// slow webhook below can still be interrupted.
+	signal.Stop(sigCh)
 
 	// R13: the Recorder has no post-Finish guard, so both goroutines
 	// must be gone before Finish.

@@ -106,6 +106,13 @@ type Options struct {
 	// signal-escalation paths fast.
 	SecondInterruptWindow time.Duration
 	TermDeadline          time.Duration
+
+	// HideWindow starts the command without a console window
+	// (Windows CREATE_NO_WINDOW). Set by the detached supervisor, which
+	// has no console of its own: otherwise Windows opens a visible
+	// console for the command, and closing it kills the job. No-op on
+	// unix.
+	HideWindow bool
 }
 
 // Result captures everything a caller might need after Run returns.
@@ -166,6 +173,9 @@ func buildCmd(opts Options) *exec.Cmd {
 		cmd.Env = applyUnbufferEnv(cmd.Env)
 	}
 	configureProcessGroup(cmd)
+	if opts.HideWindow {
+		hideConsoleWindow(cmd)
+	}
 	return cmd
 }
 

@@ -89,6 +89,21 @@ func (e *Emitter) JobStarted(id int, name, dir string) {
 	})
 }
 
+// JobEnded is the one line `run -d --output json` prints instead of
+// job_started when the detached job ended inside the startup window.
+// exitCode is the job's own exit code (254: could not be spawned).
+func (e *Emitter) JobEnded(id int, name, dir, state string, exitCode int, durationSec float64) {
+	e.emit(map[string]any{
+		"event":        "job_end",
+		"id":           id,
+		"name":         name,
+		"dir":          dir,
+		"state":        state,
+		"exit_code":    exitCode,
+		"duration_sec": durationSec,
+	})
+}
+
 // Tick records a progress observation. Optional — most users only
 // want job_start/job_end, but JSON consumers building dashboards
 // may want the full stream.

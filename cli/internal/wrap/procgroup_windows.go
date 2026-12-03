@@ -26,6 +26,19 @@ func configureProcessGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr.CreationFlags |= syscall.CREATE_NEW_PROCESS_GROUP
 }
 
+// createNoWindow is CREATE_NO_WINDOW: run a console program without a
+// console window.
+const createNoWindow = 0x08000000
+
+// hideConsoleWindow starts cmd without a console window (see
+// Options.HideWindow).
+func hideConsoleWindow(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= createNoWindow
+}
+
 // signalGroup on Windows can only really kill the immediate child.
 // SIGINT / SIGTERM aren't first-class Windows signals; the closest
 // equivalent for graceful shutdown is sending CTRL_BREAK_EVENT to

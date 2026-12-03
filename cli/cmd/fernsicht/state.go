@@ -74,7 +74,9 @@ func printDigest(w io.Writer, rec job.Record) {
 
 // terminalExitCode maps a finished job to the exit code `run -d`
 // returns when the job ended inside the startup window: succeeded 0,
-// spawn failure 254, other failure 1, canceled or lost 2.
+// spawn failure 254, recording unavailable 255 (the supervisor set
+// `error`; a command's own exit 255 is a plain failure), other failure
+// 1, canceled or lost 2.
 func terminalExitCode(rec job.Record) int {
 	switch rec.State {
 	case job.StateSucceeded:
@@ -82,6 +84,9 @@ func terminalExitCode(rec job.Record) int {
 	case job.StateFailed:
 		if rec.Exit != nil && rec.Exit.Code == 254 {
 			return 254
+		}
+		if rec.Exit != nil && rec.Exit.Code == 255 && rec.Error != "" {
+			return 255
 		}
 		return 1
 	}
