@@ -111,3 +111,35 @@ func TestWatchJumpTasksStallETA(t *testing.T) {
 		t.Errorf("ETA under 1s should be omitted\n%s", out)
 	}
 }
+
+// A job that ended without ever writing events.jsonl (e.g. "could not
+// start supervisor") must not make watch hang: it prints the final
+// digest and returns the job's wait code.
+func TestWatchJobTerminalWithoutEvents(t *testing.T) {
+	st, err := job.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	rec := &job.Record{Schema: 1, Name: "x", State: job.StateFailed, StartedAt: now, HeartbeatAt: now,
+		EndedAt: &now, Host: localHost(), Exit: &job.Exit{Code: 254}, Error: "could not start supervisor: boom"}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	lostCheckEvery = 50 * time.Millisecond
+	defer func() { lostCheckEvery = 5 * time.Second }()
+	var buf bytes.Buffer
+	done := make(chan int, 1)
+	go func() { done <- watchJob(st, rec, 10, &buf) }()
+	select {
+	case code := <-done:
+		if code != 1 || !strings.Contains(buf.String(), "FAILED (exit 254)") {
+			t.Fatalf("code %d out %q", code, buf.String())
+		}
+		if !st.IsSeen(rec.ID) {
+			t.Error("not marked seen")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("watchJob hung on a terminal job without events")
+	}
+}

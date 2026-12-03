@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/job"
@@ -35,7 +37,7 @@ func waitCommand(args []string) int {
 	rest := args
 	for {
 		if err := fs.Parse(rest); err != nil {
-			return waitUsage(err)
+			return flagError("wait", fs, err)
 		}
 		if fs.NArg() == 0 {
 			break
@@ -44,17 +46,17 @@ func waitCommand(args []string) int {
 		rest = fs.Args()[1:]
 	}
 	if len(refs) == 0 {
-		return waitUsage(errors.New("want at least one job (ID, name or last)"))
+		return usageError("wait", errors.New("want at least one job (ID, name or last)"))
 	}
 	if *anyJob && *allJobs {
-		return waitUsage(errors.New("--any and --all are exclusive"))
+		return usageError("wait", errors.New("--any and --all are exclusive"))
 	}
 	if *timeout <= 0 {
-		return waitUsage(errors.New("--timeout must be positive"))
+		return usageError("wait", errors.New("--timeout must be positive"))
 	}
 	until, err := job.ParseUntil(*untilStr)
 	if err != nil {
-		return waitUsage(err)
+		return usageError("wait", err)
 	}
 
 	c, err := loadConfig(*config)
@@ -100,14 +102,15 @@ func waitCommand(args []string) int {
 	if res.Code == job.ExitTimeout {
 		fmt.Printf("still running after %s:\n", job.FormatDuration(*timeout))
 	}
+	var stalled []string
 	for _, r := range res.Records {
 		printDigest(os.Stdout, r)
+		if r.Stalled {
+			stalled = append(stalled, strconv.Itoa(r.ID))
+		}
+	}
+	if res.Code == job.ExitStalled && until.Kind == job.UntilAttention && len(stalled) > 0 {
+		fmt.Printf("hint: fernsicht wait %s --until done keeps waiting through stalls\n", strings.Join(stalled, " "))
 	}
 	return res.Code
-}
-
-func waitUsage(err error) int {
-	fmt.Fprintf(os.Stderr, "[fernsicht] error: wait: %v\n", err)
-	fmt.Fprintln(os.Stderr, "Usage: fernsicht wait <job...> [--until done|stalled|progress:F|match:RE] [--timeout 9m] [--any|--all] [--json]")
-	return job.ExitUsage
 }

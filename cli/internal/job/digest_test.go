@@ -130,3 +130,41 @@ func TestDigestTruncatesAndRemoteHost(t *testing.T) {
 		}
 	}
 }
+
+// A running job never shows 100%: 0.996 would round up, so the display
+// is capped at 99% until the job is terminal.
+func TestDigestRunningCapsAt99(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	r := digestBase(now)
+	r.Progress = &Progress{Fraction: 0.996, N: 996, Total: 1000, UpdatedAt: now}
+	if got := Digest(r, "h", now); !strings.Contains(got, "running · 99% (996/1,000)") {
+		t.Errorf("running at 0.996:\n%s", got)
+	}
+	r.State = StateSucceeded
+	r.Progress.Fraction, r.Progress.N = 1, 1000
+	if got := Digest(r, "h", now); !strings.Contains(got, "succeeded · 100%") {
+		t.Errorf("succeeded:\n%s", got)
+	}
+	for _, c := range []struct {
+		f    float64
+		st   State
+		want int
+	}{{0.996, StateRunning, 99}, {1, StateRunning, 99}, {0.5, StateRunning, 50}, {0.996, StateFailed, 100}, {1, StateSucceeded, 100}} {
+		if got := DisplayPercent(c.f, c.st); got != c.want {
+			t.Errorf("DisplayPercent(%v, %v)=%d want %d", c.f, c.st, got, c.want)
+		}
+	}
+}
+
+// Stalled at 100% means the output went quiet, not the progress.
+func TestDigestStalledAtCompleteSaysNoOutput(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	r := digestBase(now)
+	r.Progress = &Progress{Fraction: 1, N: 10, Total: 10, UpdatedAt: now.Add(-time.Hour)}
+	lo := now.Add(-11 * time.Minute)
+	r.LastOutputAt = &lo
+	r.Stalled = true
+	if got := Digest(r, "h", now); !strings.Contains(got, "no output for 11m") {
+		t.Errorf("stalled at 100%%:\n%s", got)
+	}
+}

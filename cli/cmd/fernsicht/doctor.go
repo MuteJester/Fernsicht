@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -28,9 +29,13 @@ func doctorCommand(args []string) int {
 	explain := fs.String("explain", "", "Look up an error code (e.g., E001) instead of running checks.")
 	stateDir := fs.String("state-dir", "", "Job state directory to check.")
 	config := fs.String("config", "", "Explicit .fernsicht.toml path.")
-	fs.String("server-url", "", "Removed in 0.2; ignored.")
+	fs.String("server-url", "", removedFlagUsage)
 	noColor := fs.Bool("no-color", false, "Don't colorize PASS/FAIL output.")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printUsage(os.Stdout, "doctor", fs)
+			return 0
+		}
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
 		return 2
 	}

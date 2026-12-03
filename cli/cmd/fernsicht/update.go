@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -30,6 +31,10 @@ func updateCommand(args []string) int {
 	fs.SetOutput(io.Discard)
 	check := fs.Bool("check", false, "Check only, don't install.")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printUsage(os.Stdout, "update", fs)
+			return 0
+		}
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
 		return 2
 	}

@@ -74,10 +74,10 @@ func lsCommand(args []string) int {
 	asJSON := fs.Bool("json", false, "Print assessed records as JSON.")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
-		return lsUsage(err)
+		return flagError("ls", fs, err)
 	}
 	if len(pos) > 0 {
-		return lsUsage(errors.New("unexpected argument " + pos[0]))
+		return usageError("ls", errors.New("unexpected argument "+pos[0]))
 	}
 	h, code := openForRead(*stateDir, *config)
 	if h == nil {
@@ -143,7 +143,7 @@ func lsCommand(args []string) int {
 		}
 		progress, eta := "-", "-"
 		if p := rec.Progress; p != nil {
-			progress = fmt.Sprintf("%d%%", int(p.Fraction*100+0.5))
+			progress = fmt.Sprintf("%d%%", job.DisplayPercent(p.Fraction, rec.State))
 			if !rec.State.Terminal() && p.EtaSec != nil {
 				eta = job.FormatDuration(time.Duration(*p.EtaSec * float64(time.Second)))
 			}
@@ -170,12 +170,6 @@ func lsCommand(args []string) int {
 	return 0
 }
 
-func lsUsage(err error) int {
-	fmt.Fprintf(os.Stderr, "[fernsicht] error: ls: %v\n", err)
-	fmt.Fprintln(os.Stderr, "Usage: fernsicht ls [--all] [--json] [--state-dir DIR]")
-	return 64
-}
-
 // statusCommand handles `fernsicht status <job> [--json]`.
 func statusCommand(args []string) int {
 	fs := flag.NewFlagSet("status", flag.ContinueOnError)
@@ -185,7 +179,7 @@ func statusCommand(args []string) int {
 	asJSON := fs.Bool("json", false, "Print the assessed record as JSON.")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
-		return usageError("status", err)
+		return flagError("status", fs, err)
 	}
 	if len(pos) != 1 {
 		return usageError("status", errors.New("want exactly one job (ID, name or last)"))
@@ -222,7 +216,7 @@ func logsCommand(args []string) int {
 	all := fs.Bool("all", false, "Show the whole log.")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
-		return usageError("logs", err)
+		return flagError("logs", fs, err)
 	}
 	if len(pos) != 1 {
 		return usageError("logs", errors.New("want exactly one job (ID, name or last)"))

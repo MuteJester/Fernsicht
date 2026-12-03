@@ -32,6 +32,13 @@ func TestWaitCLIStalledJob(t *testing.T) {
 	if code != 3 || time.Since(start) > 6*time.Second {
 		t.Fatalf("exit %d after %v\n%s%s", code, time.Since(start), out, e)
 	}
+	if hint := "hint: fernsicht wait 1 --until done keeps waiting through stalls"; !strings.Contains(out, hint) {
+		t.Errorf("default-condition stall: stdout missing %q:\n%s", hint, out)
+	}
+	// Asked for stalls explicitly: no hint.
+	if out, _, code := runIn(t, dir, "wait", "1", "--until", "stalled"); code != 3 || strings.Contains(out, "hint:") {
+		t.Errorf("--until stalled: exit %d\n%s", code, out)
+	}
 }
 
 func TestWaitCLIUnknown(t *testing.T) {

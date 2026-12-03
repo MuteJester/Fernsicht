@@ -51,7 +51,16 @@ func FormatCount(n int) string {
 
 func secs(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
 
-func pct(f float64) string { return fmt.Sprintf("%d%%", int(f*100+0.5)) }
+// DisplayPercent is the percent shown for progress fraction f of a job
+// in state st: rounded, but capped at 99 until the job is terminal, so
+// a running job never reads 100%.
+func DisplayPercent(f float64, st State) int {
+	p := int(f*100 + 0.5)
+	if p > 99 && !st.Terminal() {
+		return 99
+	}
+	return p
+}
 
 // Digest renders the short status text for an assessed record.
 func Digest(rec Record, localHost string, now time.Time) string {
@@ -66,12 +75,12 @@ func Digest(rec Record, localHost string, now time.Time) string {
 	}
 	at := ""
 	if p != nil {
-		at = " at " + pct(p.Fraction)
+		at = " at " + fmt.Sprintf("%d%%", DisplayPercent(p.Fraction, rec.State))
 	}
 
 	var progSeg []string
 	if p != nil {
-		seg := pct(p.Fraction)
+		seg := fmt.Sprintf("%d%%", DisplayPercent(p.Fraction, rec.State))
 		if p.Total > 0 {
 			count := FormatCount(p.N) + "/" + FormatCount(p.Total)
 			if p.Unit != "" {
@@ -89,7 +98,7 @@ func Digest(rec Record, localHost string, now time.Time) string {
 		case rec.Stalled:
 			parts = append(parts, "STALLED")
 			parts = append(parts, progSeg...)
-			if p != nil {
+			if p != nil && p.Fraction < 1 { // see Assess
 				parts = append(parts, "no progress for "+FormatDuration(now.Sub(p.UpdatedAt)))
 			} else {
 				parts = append(parts, "no output for "+FormatDuration(quiet))

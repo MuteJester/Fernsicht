@@ -27,6 +27,11 @@ func completionCommand(args []string) int {
 			"Usage: fernsicht completion {bash|zsh|fish|powershell}")
 		return 2
 	}
+	if isHelpFlag(args[0]) {
+		fmt.Println("Usage: fernsicht completion {bash|zsh|fish|powershell}")
+		fmt.Println("Print a shell completion script to stdout.")
+		return 0
+	}
 	shell := strings.ToLower(args[0])
 	var script string
 	switch shell {

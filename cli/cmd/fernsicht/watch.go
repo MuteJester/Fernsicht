@@ -36,7 +36,7 @@ func watchCommand(args []string) int {
 	rest := args
 	for {
 		if err := fs.Parse(rest); err != nil {
-			return watchUsage(err)
+			return flagError("watch", fs, err)
 		}
 		if fs.NArg() == 0 {
 			break
@@ -45,10 +45,10 @@ func watchCommand(args []string) int {
 		rest = fs.Args()[1:]
 	}
 	if len(refs) != 1 {
-		return watchUsage(errors.New("want exactly one job (ID, name or last)"))
+		return usageError("watch", errors.New("want exactly one job (ID, name or last)"))
 	}
 	if *every < 1 || *every > 100 {
-		return watchUsage(errors.New("--every must be between 1 and 100"))
+		return usageError("watch", errors.New("--every must be between 1 and 100"))
 	}
 	c, err := loadConfig(*config)
 	if err != nil {
@@ -68,15 +68,11 @@ func watchCommand(args []string) int {
 	return watchJob(st, rec, *every, os.Stdout)
 }
 
-func watchUsage(err error) int {
-	fmt.Fprintf(os.Stderr, "[fernsicht] error: watch: %v\n", err)
-	fmt.Fprintln(os.Stderr, "Usage: fernsicht watch <job> [--every 10]")
-	return job.ExitUsage
-}
-
 // watchJob prints one milestone line per event of rec until the job ends
 // (returns CodeFor of the final record, marking it seen), is lost (prints
-// LOST, returns 2) or the process is interrupted (returns 130).
+// LOST, returns 2) or the process is interrupted (returns 130). A job
+// that ended without an end event (e.g. its supervisor never started)
+// is reported by its final digest.
 func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 	if every < 1 {
 		every = defaultWatchEvery
@@ -88,7 +84,7 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 
 	id := rec.ID
 	name := rec.DisplayName()
-	var lost atomic.Bool
+	var lost, terminal atomic.Bool
 	go func() {
 		t := time.NewTicker(lostCheckEvery)
 		defer t.Stop()
@@ -101,8 +97,21 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 				if err != nil {
 					continue
 				}
-				if a := assessNow(*cur); a.State == job.StateLost {
+				a := assessNow(*cur)
+				if a.State == job.StateLost {
 					lost.Store(true)
+					cancel()
+					return
+				}
+				if a.State.Terminal() {
+					// Normally the end event is already in events.jsonl;
+					// give the follower time to reach it first.
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(2 * job.PollInterval):
+					}
+					terminal.Store(true)
 					cancel()
 					return
 				}
@@ -217,6 +226,16 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 	if lost.Load() {
 		fmt.Fprintf(w, "%s job %d  LOST\n", time.Now().Format("15:04:05"), id)
 		return job.ExitCanceledOrLost
+	}
+	if terminal.Load() {
+		final := rec
+		if cur, err := st.Read(id); err == nil {
+			final = cur
+		}
+		a := readerView(st, *final)
+		printDigest(w, a)
+		_ = st.MarkSeen(id)
+		return job.CodeFor(a)
 	}
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: watch: %v\n", err)

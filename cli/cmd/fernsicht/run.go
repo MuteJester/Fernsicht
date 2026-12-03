@@ -96,7 +96,7 @@ func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
 	fs.StringVar(&f.label, "label", "", "Job label (default: the command).")
 	fs.BoolVar(&f.quiet, "quiet", false, "Suppress fernsicht's own output.")
 	fs.StringVar(&f.unit, "unit", "", "Progress unit (default: it).")
-	fs.Var(&f.patterns, "pattern", "Custom progress regex (repeatable). See `fernsicht magic`.")
+	fs.Var(&f.patterns, "pattern", "Custom progress regex (repeatable); see: fernsicht magic.")
 	fs.BoolVar(&f.strict, "strict", false, "Exit 255 instead of running unrecorded when the job cannot be recorded.")
 	fs.StringVar(&f.outputMode, "output", "text", "Output mode: text|json.")
 	fs.StringVar(&f.config, "config", "", "Explicit .fernsicht.toml path.")
@@ -113,9 +113,9 @@ func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
 	for name := range removedRunFlags {
 		switch name {
 		case "server-url", "join-secret", "max-viewers", "url-file":
-			fs.StringVar(&ignored, name, "", "Removed in 0.2; ignored.")
+			fs.StringVar(&ignored, name, "", removedFlagUsage)
 		default:
-			fs.BoolVar(new(bool), name, false, "Removed in 0.2; ignored.")
+			fs.BoolVar(new(bool), name, false, removedFlagUsage)
 		}
 	}
 	return fs
@@ -139,6 +139,17 @@ type runSetup struct {
 // prepareRun parses flags and config. On failure it has already
 // printed the error and returns (nil, code, false).
 func prepareRun(name string, args []string) (*runSetup, int, bool) {
+	// --help before the `--` (or with no `--` at all) is ours; after
+	// it, it belongs to the wrapped command.
+	if before, _, _ := splitAtSeparator(args); name == "run" {
+		for _, a := range before {
+			if isHelpFlag(a) {
+				var f runFlags
+				printUsage(os.Stdout, "run", newRunFlagSet(name, &f))
+				return nil, 0, false
+			}
+		}
+	}
 	flagArgs, cmdArgs, ok := splitAtSeparator(args)
 	if !ok {
 		printRunMissingSeparator(args, os.Stderr)

@@ -28,7 +28,7 @@ func stopCommand(args []string) int {
 	rest := args
 	for {
 		if err := fs.Parse(rest); err != nil {
-			return usageError("stop", err)
+			return flagError("stop", fs, err)
 		}
 		if fs.NArg() == 0 {
 			break
@@ -82,11 +82,4 @@ func stopCommand(args []string) int {
 	printDigest(os.Stdout, last)
 	fmt.Fprintf(os.Stderr, "[fernsicht] warn: job %d did not stop within 15s\n", rec.ID)
 	return 1
-}
-
-// usageError prints a one-line usage error for cmd and returns 64.
-func usageError(cmd string, err error) int {
-	fmt.Fprintf(os.Stderr, "[fernsicht] error: %s: %v\n", cmd, err)
-	fmt.Fprintf(os.Stderr, "Usage: fernsicht %s [--state-dir DIR] <job>\n", cmd)
-	return 64
 }
