@@ -1,13 +1,10 @@
-#' fernsicht: Watch Your R Code's Progress From Anywhere
+#' fernsicht: Progress for the Fernsicht Job Supervisor
 #'
-#' Wrap any long-running loop with `blick()` (or use the lower-level
-#' `with_session()` / [session()] APIs) to stream live progress to a
-#' shareable URL. Progress flows peer-to-peer via WebRTC; the package
-#' wraps the `fernsicht-bridge` Go binary which is downloaded lazily
-#' from GitHub releases on first use.
-#'
-#' See `vignette("fernsicht")` for a walkthrough.
+#' Fernsicht is a local job supervisor for long-running commands, built
+#' for AI agents and humans. Run an R script under `fernsicht run` and
+#' [blick()] (or [tick()]) reports its progress to the supervisor;
+#' `fernsicht status` and `fernsicht wait` then show progress, ETA,
+#' stalls and the outcome.
 #'
 #' @keywords internal
-#' @importFrom R6 R6Class
 "_PACKAGE"

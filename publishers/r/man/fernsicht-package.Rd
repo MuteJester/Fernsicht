@@ -4,22 +4,18 @@
 \name{fernsicht-package}
 \alias{fernsicht}
 \alias{fernsicht-package}
-\title{fernsicht: Watch Your R Code's Progress From Anywhere}
+\title{fernsicht: Progress for the Fernsicht Job Supervisor}
 \description{
-Wrap any long-running loop with \code{blick()} (or use the lower-level
-\code{with_session()} / \code{\link[=session]{session()}} APIs) to stream live progress to a
-shareable URL. Progress flows peer-to-peer via WebRTC; the package
-wraps the \code{fernsicht-bridge} Go binary which is downloaded lazily
-from GitHub releases on first use.
-}
-\details{
-See \code{vignette("fernsicht")} for a walkthrough.
+Fernsicht is a local job supervisor for long-running commands, built
+for AI agents and humans. Run an R script under \verb{fernsicht run} and
+\code{\link[=blick]{blick()}} (or \code{\link[=tick]{tick()}}) reports its progress to the supervisor;
+\verb{fernsicht status} and \verb{fernsicht wait} then show progress, ETA,
+stalls and the outcome.
 }
 \seealso{
 Useful links:
 \itemize{
   \item \url{https://github.com/MuteJester/Fernsicht}
-  \item \url{https://app.fernsicht.space/}
   \item Report bugs at \url{https://github.com/MuteJester/Fernsicht/issues}
 }
 

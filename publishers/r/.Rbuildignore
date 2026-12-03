@@ -11,5 +11,4 @@
 ^\.travis\.yml$
 ^\.codecov\.yml$
 ^revdep$
-^tools/update_sha256\.R$
 ^LICENSE\.md$

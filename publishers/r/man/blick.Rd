@@ -2,38 +2,30 @@
 % Please edit documentation in R/blick.R
 \name{blick}
 \alias{blick}
-\title{Iterate with live progress streamed to viewers.}
+\title{Apply a function over items with progress fernsicht can see}
 \usage{
 blick(items, fun, label = NULL, unit = "it")
 }
 \arguments{
-\item{items}{A vector or list. Names are preserved on the result.}
+\item{items}{A vector or list.}
 
-\item{fun}{A function applied to each element of \code{items}.}
+\item{fun}{A function applied to each element.}
 
-\item{label}{Optional human-readable label shown to viewers. If
-\code{NULL} (default), the deparsed call is used (truncated).}
+\item{label}{Task label shown by \verb{fernsicht status}. Defaults to
+\code{"fernsicht"}.}
 
-\item{unit}{Short label for "what one iteration represents" (e.g.
-\code{"row"}, \code{"epoch"}, \code{"sim"}). Defaults to \code{"it"} to match the
-Python SDK.}
+\item{unit}{Unit name, e.g. \code{"sample"}.}
 }
 \value{
-A list of the same length as \code{items}, with the same names
-if any (matches \code{lapply} semantics).
+The same list \code{lapply(items, fun)} returns.
 }
 \description{
-Drop-in replacement for \code{\link[=lapply]{lapply()}} that emits a progress update
-after each element. The first call in an R process spawns the
-bridge subprocess and prints the viewer URL; subsequent \code{blick()}
-calls in the same process \strong{reuse the same session} — viewers
-keep watching the same URL across runs.
+A drop-in for \code{\link[base:lapply]{base::lapply()}}. Under \verb{fernsicht run} (the \code{FERNSICHT_JOB}
+environment variable is set) it prints \verb{__fernsicht__} progress lines
+that the supervisor strips from the output and records, at most two a
+second. Anywhere else it shows a text progress bar on stderr in
+interactive sessions and is silent otherwise.
 }
 \examples{
-\dontrun{
-result <- blick(1:100, function(i) {
-  Sys.sleep(0.05)
-  i * 2
-})
-}
+squares <- blick(1:10, function(i) i^2, label = "Squares")
 }
