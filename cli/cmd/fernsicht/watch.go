@@ -1,0 +1,213 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/MuteJester/fernsicht/cli/internal/job"
+)
+
+const (
+	defaultWatchEvery = 10
+	watchLineMax      = 300
+)
+
+// lostCheckEvery is how often watchJob re-assesses the job for "lost".
+var lostCheckEvery = 5 * time.Second
+
+// watchCommand handles `fernsicht watch <job> [--every 10]`: a stream of
+// milestone lines for humans (plain text, no cursor control).
+func watchCommand(args []string) int {
+	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	stateDir := fs.String("state-dir", "", "Job state directory.")
+	config := fs.String("config", "", "Explicit .fernsicht.toml path.")
+	every := fs.Int("every", defaultWatchEvery, "Print a line each time progress crosses a multiple of this percent.")
+
+	var refs []string
+	rest := args
+	for {
+		if err := fs.Parse(rest); err != nil {
+			return watchUsage(err)
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		refs = append(refs, fs.Arg(0))
+		rest = fs.Args()[1:]
+	}
+	if len(refs) != 1 {
+		return watchUsage(errors.New("want exactly one job (ID, name or last)"))
+	}
+	if *every < 1 || *every > 100 {
+		return watchUsage(errors.New("--every must be between 1 and 100"))
+	}
+	c, err := loadConfig(*config)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: config load: %v\n", err)
+		return job.ExitUsage
+	}
+	st, err := openStore(*stateDir, c)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
+		return job.ExitUsage
+	}
+	rec, err := st.Resolve(refs[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: no job %q\n", refs[0])
+		return job.ExitUsage
+	}
+	return watchJob(st, rec, *every, os.Stdout)
+}
+
+func watchUsage(err error) int {
+	fmt.Fprintf(os.Stderr, "[fernsicht] error: watch: %v\n", err)
+	fmt.Fprintln(os.Stderr, "Usage: fernsicht watch <job> [--every 10]")
+	return job.ExitUsage
+}
+
+// watchJob prints one milestone line per event of rec until the job ends
+// (returns CodeFor of the final record, marking it seen), is lost (prints
+// LOST, returns 2) or the process is interrupted (returns 130).
+func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
+	if every < 1 {
+		every = defaultWatchEvery
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	id := rec.ID
+	name := rec.DisplayName()
+	var lost atomic.Bool
+	go func() {
+		t := time.NewTicker(lostCheckEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				cur, err := st.Read(id)
+				if err != nil {
+					continue
+				}
+				if a := assessNow(*cur); a.State == job.StateLost {
+					lost.Store(true)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
+	var (
+		first   = true
+		started time.Time
+		lastBkt int
+		unit    string
+		ended   bool
+	)
+	line := func(t time.Time, format string, a ...any) {
+		fmt.Fprintf(w, "%s job %d  %s\n", t.Local().Format("15:04:05"), id, fmt.Sprintf(format, a...))
+	}
+	err := job.FollowEvents(ctx, st.JobDir(id)+"/events.jsonl", job.PollInterval, func(ev job.Event) bool {
+		if first {
+			first = false
+			started = ev.T
+			line(ev.T, "started %q", name)
+		}
+		switch ev.Type {
+		case "progress":
+			if ev.Fraction == nil {
+				break
+			}
+			bkt := int(*ev.Fraction*100+1e-9) / every
+			if bkt <= lastBkt {
+				break
+			}
+			lastBkt = bkt
+			if unit == "" {
+				if cur, err := st.Read(id); err == nil && cur.Progress != nil {
+					unit = cur.Progress.Unit
+				}
+			}
+			s := fmt.Sprintf("%d%%", bkt*every)
+			if ev.Total > 0 {
+				s += fmt.Sprintf(" (%s/%s", job.FormatCount(ev.N), job.FormatCount(ev.Total))
+				if unit != "" {
+					s += " " + unit
+				}
+				s += ")"
+			}
+			if f := *ev.Fraction; f > 0 && f < 1 && !started.IsZero() {
+				if el := ev.T.Sub(started); el > 0 {
+					s += " · ETA " + job.FormatDuration(time.Duration(float64(el)*(1-f)/f))
+				}
+			}
+			line(ev.T, "%s", s)
+		case "task_start":
+			line(ev.T, "task %q", ev.Label)
+		case "error":
+			line(ev.T, "error L%d: %s", ev.Line, truncateWatch(ev.Text))
+		case "stall":
+			win := ""
+			if cur, err := st.Read(id); err == nil && cur.StallWindowSec > 0 {
+				win = job.FormatDuration(time.Duration(cur.StallWindowSec * float64(time.Second)))
+			}
+			line(ev.T, "STALLED · no progress for %s", win)
+		case "resume":
+			line(ev.T, "resumed")
+		case "end":
+			ended = true
+			switch {
+			case ev.State == string(job.StateSucceeded):
+				line(ev.T, "succeeded · took %s", job.FormatDuration(ev.T.Sub(started)))
+			case ev.State == string(job.StateFailed):
+				code := 1
+				if ev.ExitCode != nil {
+					code = *ev.ExitCode
+				}
+				line(ev.T, "FAILED (exit %d)", code)
+			default:
+				line(ev.T, "canceled")
+			}
+			return true
+		}
+		return false
+	})
+	if ended {
+		final, rerr := st.Read(id)
+		if rerr != nil {
+			final = rec
+		}
+		_ = st.MarkSeen(id)
+		return job.CodeFor(*final)
+	}
+	if lost.Load() {
+		fmt.Fprintf(w, "%s job %d  LOST\n", time.Now().Format("15:04:05"), id)
+		return job.ExitCanceledOrLost
+	}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: watch: %v\n", err)
+		return job.ExitUsage
+	}
+	return 130
+}
+
+func truncateWatch(s string) string {
+	s = strings.TrimRight(s, "\r\n")
+	if r := []rune(s); len(r) > watchLineMax {
+		return string(r[:watchLineMax])
+	}
+	return s
+}

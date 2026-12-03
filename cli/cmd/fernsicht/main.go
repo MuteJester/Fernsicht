@@ -47,6 +47,8 @@ func main() {
 		os.Exit(runCommand(os.Args[2:]))
 	case "wait":
 		os.Exit(waitCommand(os.Args[2:]))
+	case "watch":
+		os.Exit(watchCommand(os.Args[2:]))
 	case "stop":
 		os.Exit(stopCommand(os.Args[2:]))
 	case "ls":
@@ -87,7 +89,7 @@ func main() {
 // input. Tiny Levenshtein-style scorer — no external deps.
 func suggestCommand(typed string) string {
 	candidates := []string{
-		"run", "stop", "wait", "ls", "status", "logs", "demo", "doctor", "magic",
+		"run", "stop", "wait", "watch", "ls", "status", "logs", "demo", "doctor", "magic",
 		"completion", "update", "version", "help",
 	}
 	best := ""
@@ -139,6 +141,7 @@ COMMANDS
     run         Run a command as a recorded job (-d: detach and return).
     stop        Stop a running job.
     wait        Block until a job ends, stalls or matches; print one digest.
+    watch       Follow a job live: one line per milestone (for humans).
     ls          List jobs.
     status      Show a job's digest.
     logs        Show a job's output.
