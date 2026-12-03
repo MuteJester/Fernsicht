@@ -63,6 +63,20 @@ type Options struct {
 	// Phase 3 wires this to bridge lifecycle calls.
 	OnLifecycle func(parse.MagicLine)
 
+	// OnLine is called for every emitted output line (ANSI-stripped,
+	// including empty lines, excluding magic-prefix lines). boundary
+	// is '\n', '\r', or 0 for an EOF flush / overflow.
+	OnLine func(text string, boundary byte)
+
+	// OnStart is called once with the child PID after it starts.
+	OnStart func(pid int)
+
+	// ForcePty allocates a pty even when Stdout is not a terminal.
+	ForcePty bool
+
+	// PtyCols/PtyRows, when non-zero, set the pty window size.
+	PtyCols, PtyRows uint16
+
 	// CustomParsers (Phase 4) are user-supplied Tier-3 patterns from
 	// --pattern flags + .fernsicht.toml. Appended to the registry
 	// after the built-in Tier-1 parsers.
@@ -195,7 +209,7 @@ func Run(ctx context.Context, opts Options) (result Result, err error) {
 	//   - Caller didn't opt out via --no-pty
 	//   - The caller's stdout is itself a tty (otherwise pty's CR/LF
 	//     translation corrupts bytes piped to a file or other tool)
-	usePty := !opts.NoPty && stdoutIsTerminal(opts.Stdout)
+	usePty := !opts.NoPty && (opts.ForcePty || stdoutIsTerminal(opts.Stdout))
 
 	start := time.Now()
 	if usePty {
@@ -256,6 +270,9 @@ func runPipe(ctx context.Context, cmd *exec.Cmd, opts Options, result *Result) e
 		stderrW.Close()
 		return fmt.Errorf("%w: %v", ErrSpawnFailed, err)
 	}
+	if opts.OnStart != nil && cmd.Process != nil {
+		opts.OnStart(cmd.Process.Pid)
+	}
 
 	// Close the write ends in the parent so the reader pumps EOF
 	// after the child exits.
@@ -308,7 +325,7 @@ func runPipe(ctx context.Context, cmd *exec.Cmd, opts Options, result *Result) e
 // --no-pty.
 func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result) error {
 	cmd := *cmdPtr
-	master, err := startPty(cmd)
+	master, err := startPty(cmd, opts.PtyCols, opts.PtyRows)
 	if err != nil {
 		// Auto-fall-back to pipe mode rather than fail. This handles
 		// CI envs and sandboxed environments (seccomp / AppArmor /
@@ -331,6 +348,9 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 		return runPipe(ctx, fresh, opts, result)
 	}
 	defer master.Close()
+	if opts.OnStart != nil && cmd.Process != nil {
+		opts.OnStart(cmd.Process.Pid)
+	}
 
 	stopSig := installSignalHandler(ctx, cmd, opts)
 	defer stopSig()
@@ -403,6 +423,7 @@ func newPump(opts Options, forward io.Writer,
 		EventLog:          errLog(opts),
 		OnTick:            opts.OnTick,
 		OnLifecycle:       opts.OnLifecycle,
+		OnLine:            opts.OnLine,
 		MagicEnabled:      !opts.NoMagic,
 		StrictMagic:       opts.StrictMagic,
 		Debug:             opts.Debug,
@@ -426,7 +447,7 @@ func installSignalHandler(ctx context.Context, cmd *exec.Cmd, opts Options) func
 	var stopFn func()
 	if sigCh == nil {
 		ch := make(chan os.Signal, 4)
-		signal.Notify(ch, defaultSignalSet()...)
+		signal.Notify(ch, DefaultSignals()...)
 		sigCh = ch
 		stopFn = func() { signal.Stop(ch) }
 	} else {

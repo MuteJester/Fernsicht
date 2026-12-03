@@ -20,10 +20,21 @@ import (
 //
 // Caller is responsible for closing the master and forwarding bytes
 // to/from it (see runPty in wrap.go).
-func startPty(cmd *exec.Cmd) (io.ReadWriteCloser, error) {
+func startPty(cmd *exec.Cmd, cols, rows uint16) (io.ReadWriteCloser, error) {
 	master, err := pty.Start(cmd)
 	if err != nil {
 		return nil, err
+	}
+
+	if cols != 0 || rows != 0 {
+		if cols == 0 {
+			cols = 80
+		}
+		if rows == 0 {
+			rows = 50
+		}
+		_ = pty.Setsize(master, &pty.Winsize{Cols: cols, Rows: rows})
+		return master, nil
 	}
 
 	// Best-effort: copy the parent terminal's window size onto the

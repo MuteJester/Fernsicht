@@ -10,9 +10,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/MuteJester/fernsicht/cli/internal/parse"
 )
 
 // --- Basic exit-code mirroring -------------------------------------
@@ -115,7 +118,7 @@ func TestRun_PtyAllocatesTty(t *testing.T) {
 	// that case and is exercised by other tests.
 	probe := exec.Command("sh", "-c", "tty; exit 0")
 	configureProcessGroup(probe)
-	master, err := startPty(probe)
+	master, err := startPty(probe, 0, 0)
 	if err != nil {
 		t.Skipf("pty allocation unavailable in this environment: %v", err)
 	}
@@ -312,5 +315,88 @@ func TestRun_NoUnbufferDoesNotSetEnv(t *testing.T) {
 	}
 	if got := strings.TrimSpace(stdout.String()); got != "[unset]" {
 		t.Errorf("expected PYTHONUNBUFFERED unset with --no-unbuffer; got %q", got)
+	}
+}
+
+type lineRec struct {
+	s string
+	b byte
+}
+
+func TestRunOnLineReceivesNonMagicLines(t *testing.T) {
+	var mu sync.Mutex
+	var lines []lineRec
+	ticks := 0
+	_, err := Run(context.Background(), Options{
+		Command: "sh",
+		Args:    []string{"-c", `printf "x\r__fernsicht__ progress 1/2\ny\n"`},
+		NoPty:   true,
+		Stdout:  io.Discard,
+		Stderr:  io.Discard,
+		OnLine: func(s string, b byte) {
+			mu.Lock()
+			lines = append(lines, lineRec{s, b})
+			mu.Unlock()
+		},
+		OnTick: func(parse.Tick) { ticks++ },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []lineRec{{"x", '\r'}, {"y", '\n'}}
+	if len(lines) != 2 || lines[0] != want[0] || lines[1] != want[1] {
+		t.Fatalf("lines = %v want %v", lines, want)
+	}
+	if ticks != 1 {
+		t.Fatalf("ticks = %d want 1", ticks)
+	}
+}
+
+func TestRunOnStartGetsPID(t *testing.T) {
+	var pids []int
+	_, err := Run(context.Background(), Options{
+		Command: "true", NoPty: true, Stdout: io.Discard, Stderr: io.Discard,
+		OnStart: func(pid int) { pids = append(pids, pid) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pids) != 1 || pids[0] <= 0 {
+		t.Fatalf("pids = %v", pids)
+	}
+}
+
+func TestRunForcePtyWithNonTTYStdout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no pty on windows")
+	}
+	probe := exec.Command("sh", "-c", "exit 0")
+	configureProcessGroup(probe)
+	if m, err := startPty(probe, 0, 0); err != nil {
+		t.Skipf("pty allocation unavailable in this environment: %v", err)
+	} else {
+		m.Close()
+		_ = probe.Wait()
+	}
+	var mu sync.Mutex
+	var lines []string
+	var buf bytes.Buffer
+	_, err := Run(context.Background(), Options{
+		Command: "sh", Args: []string{"-c", "stty size"},
+		ForcePty: true, PtyCols: 200, PtyRows: 50,
+		Stdout: &buf, Stderr: io.Discard,
+		OnLine: func(s string, _ byte) { mu.Lock(); lines = append(lines, s); mu.Unlock() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, l := range lines {
+		if strings.TrimSpace(l) == "50 200" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("lines = %q (pty fallback? stdout=%q)", lines, buf.String())
 	}
 }

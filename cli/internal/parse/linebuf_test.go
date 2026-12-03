@@ -106,3 +106,19 @@ func TestLineBuffer_HandlesPartialLineAtFlush(t *testing.T) {
 		t.Errorf("Flush should emit pending; got %v", lines)
 	}
 }
+
+func TestLineBufferBoundary(t *testing.T) {
+	type got struct {
+		s string
+		b byte
+	}
+	var out []got
+	lb := &LineBuffer{}
+	lb.Emit = func(s, _ []byte) { out = append(out, got{string(s), lb.Boundary()}) }
+	lb.Write([]byte("a\rb\nc"))
+	lb.Flush()
+	want := []got{{"a", '\r'}, {"b", '\n'}, {"c", 0}}
+	if len(out) != 3 || out[0] != want[0] || out[1] != want[1] || out[2] != want[2] {
+		t.Fatalf("got %v want %v", out, want)
+	}
+}

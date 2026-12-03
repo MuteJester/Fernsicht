@@ -38,9 +38,15 @@ type LineBuffer struct {
 	// internal state
 	raw      []byte         // raw bytes since last boundary
 	overflow bool
+	boundary byte // byte that ended the line being emitted; 0 for Flush/overflow
 	stripper AnsiStripper
 	scratch  []byte         // reusable buffer for stripped output
 }
+
+// Boundary returns the byte that ended the line currently being
+// emitted ('\n' or '\r'), or 0 for a Flush at EOF or an overflow emit.
+// Only meaningful when called from within the Emit callback.
+func (lb *LineBuffer) Boundary() byte { return lb.boundary }
 
 // Write appends p to the buffer, dispatching emit for each boundary.
 //
@@ -53,12 +59,14 @@ func (lb *LineBuffer) Write(p []byte) (int, error) {
 	}
 	for _, b := range p {
 		if b == '\n' || b == '\r' {
+			lb.boundary = b
 			lb.flush()
 			continue
 		}
 		if len(lb.raw) >= maxLen {
 			if !lb.overflow {
 				lb.overflow = true
+				lb.boundary = 0
 				// Emit the truncated line so a parser still sees the
 				// portion before the cap. Subsequent bytes are dropped
 				// until the next boundary.
@@ -75,6 +83,7 @@ func (lb *LineBuffer) Write(p []byte) (int, error) {
 // when the wrapped command exits without a trailing newline.
 func (lb *LineBuffer) Flush() {
 	if len(lb.raw) > 0 {
+		lb.boundary = 0
 		lb.flush()
 	}
 }

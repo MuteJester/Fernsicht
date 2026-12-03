@@ -7,14 +7,14 @@ import (
 	"syscall"
 )
 
-// defaultSignalSet on Windows is much smaller — Windows doesn't have
+// DefaultSignals on Windows is much smaller — Windows doesn't have
 // the unix signal model. Console events become SIGINT (Ctrl-C) and
 // SIGBREAK (Ctrl-Break); SIGTERM is recognized when sent via
 // taskkill /F.
 //
 // SIGUSR1 doesn't exist; the URL re-print feature is unix-only for
 // Phase 4. Phase 6 polish may add a named-pipe alternative.
-func defaultSignalSet() []os.Signal {
+func DefaultSignals() []os.Signal {
 	return []os.Signal{
 		syscall.SIGINT, syscall.SIGTERM,
 	}

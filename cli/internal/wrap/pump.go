@@ -51,6 +51,11 @@ type Pump struct {
 	// Phase 3 wires this to bridge lifecycle calls.
 	OnLifecycle func(parse.MagicLine)
 
+	// OnLine, when non-nil, is called for every emitted line (ANSI
+	// stripped, including empty ones) except magic-prefix lines.
+	// boundary is '\n', '\r', or 0 (EOF flush / overflow).
+	OnLine func(text string, boundary byte)
+
 	// MagicEnabled / StrictMagic are policy flags.
 	//
 	// Tier-1 enable/disable is encoded in Registry itself: --no-detect
@@ -79,6 +84,7 @@ type Pump struct {
 
 	// State machine for line-start magic-prefix lookahead.
 	state   pumpState
+	magicLine bool // current line went through stSuppressMagic
 	accum   []byte // held bytes during inspection (max len(MagicPrefix))
 
 	// LineBuffer for the parser side. Created lazily so callers don't
@@ -147,6 +153,7 @@ func (p *Pump) Write(chunk []byte) (int, error) {
 	for _, b := range chunk {
 		p.processByte(b)
 		if b == '\n' || b == '\r' {
+			p.magicLine = false
 			// Reset to await next line start regardless of state.
 			p.state = stAwaitLineStart
 		}
@@ -203,6 +210,7 @@ func (p *Pump) processByte(b byte) {
 			_, _ = p.lb.Write(p.accum)
 			p.accum = p.accum[:0]
 			p.state = stSuppressMagic
+			p.magicLine = true
 		}
 		// else: still inspecting; hold bytes.
 
@@ -223,6 +231,9 @@ func (p *Pump) passThrough(b byte) {
 
 // emitLine is the LineBuffer's per-line callback.
 func (p *Pump) emitLine(stripped, raw []byte) {
+	if p.OnLine != nil && !p.magicLine {
+		p.OnLine(string(stripped), p.lb.Boundary())
+	}
 	if len(bytes.TrimSpace(stripped)) == 0 {
 		return
 	}

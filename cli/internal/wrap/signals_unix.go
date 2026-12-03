@@ -7,10 +7,10 @@ import (
 	"syscall"
 )
 
-// defaultSignalSet returns the signals the wrap layer subscribes to
+// DefaultSignals returns the signals the wrap layer subscribes to
 // when Options.SignalSource isn't injected. Unix supports the full
 // kit including SIGUSR1 (used by run for URL re-print).
-func defaultSignalSet() []os.Signal {
+func DefaultSignals() []os.Signal {
 	return []os.Signal{
 		syscall.SIGINT, syscall.SIGTERM,
 		syscall.SIGQUIT, syscall.SIGHUP,
