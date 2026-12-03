@@ -163,6 +163,7 @@ func TestRecorderStallAndResumeEvents(t *testing.T) {
 	clk.Add(time.Second)
 	r.OnTick(tick(2, 10))
 	r.Flush(false)
+	defer r.Finish(Outcome{}) // release the job files before TempDir cleanup (Windows)
 	evs := readEvents(t, st, id)
 	if count(evs, "stall") != 1 || count(evs, "resume") != 1 {
 		t.Fatalf("events %v", types(evs))

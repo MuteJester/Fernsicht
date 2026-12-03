@@ -69,6 +69,7 @@ func replay(t *testing.T, fixture []byte) string {
 
 	a := Assess(final, clk.Now(), Probe{Host: final.Host, PIDAlive: func(int) bool { return true }})
 	out := Digest(a, final.Host, clk.Now())
+	out = strings.ReplaceAll(out, st.JobDir(final.ID)+string(filepath.Separator), "<dir>/")
 	return strings.ReplaceAll(out, st.JobDir(final.ID), "<dir>") + "\n"
 }
 
