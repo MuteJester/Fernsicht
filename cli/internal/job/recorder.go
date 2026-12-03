@@ -259,6 +259,9 @@ func (r *Recorder) Finish(o Outcome) Record {
 		r.rec.QuietForSec = now.Sub(*r.rec.LastOutputAt).Seconds()
 	}
 	r.writeLocked()
+	// A reader may have marked the job seen while it only looked lost;
+	// the recorded end is news, so it must be reported again.
+	r.warn(r.o.Store.ClearSeen(r.rec.ID))
 	r.ev.Close()
 	r.ev = nil
 	return r.rec

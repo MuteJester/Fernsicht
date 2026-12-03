@@ -24,12 +24,12 @@ Then, in Claude Code:
   - waiting with `fernsicht wait`, either as a background command or with `fernsicht watch` in the Monitor tool, instead of `sleep` loops;
   - reading `status` and `logs --errors` instead of whole logs;
   - what each outcome means.
-- **A session-start report.** When a session starts, resumes, clears or compacts, it runs `fernsicht ls --brief --mark-seen`. If any job is running, or finished without being reported, the session opens with lines such as:
+- **A session-start report.** When a session starts, resumes, clears or compacts, it runs `fernsicht ls --brief --mark-seen --cwd "$CLAUDE_PROJECT_DIR"`. That covers jobs started in this project only; jobs from other projects are counted on one line and left for their own sessions. If any job is running, or finished without being reported, the session opens with lines such as:
 
   ```
   fernsicht jobs (running, or finished and not yet reported; `fernsicht status <id>` for details):
-  job 7 "align" FAILED 40m ago · 95% (not yet seen)
   job 9 "train" running 12m · 82%
+  job 7 "align" FAILED 40m ago · 95% (not yet seen)
   ```
 
   A finished job is reported once. When there is nothing to report, or `fernsicht` is not installed, the hook prints nothing.

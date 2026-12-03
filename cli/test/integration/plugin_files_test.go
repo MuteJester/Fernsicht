@@ -66,6 +66,9 @@ func TestPluginFiles(t *testing.T) {
 		!strings.HasSuffix(h.Command, "|| true") || h.Timeout <= 0 || h.Timeout > 30 {
 		t.Errorf("hook: %+v", h)
 	}
+	if !strings.Contains(h.Command, `--cwd "${CLAUDE_PROJECT_DIR:-}"`) {
+		t.Errorf("hook must scope to the project: %s", h.Command)
+	}
 	for _, m := range []string{"startup", "resume", "clear", "compact"} {
 		if !strings.Contains(ss[0].Matcher, m) {
 			t.Errorf("matcher %q lacks %s", ss[0].Matcher, m)
@@ -90,7 +93,7 @@ func TestPluginFiles(t *testing.T) {
 	if desc == "" {
 		t.Errorf("SKILL.md frontmatter lacks a description")
 	}
-	for _, want := range []string{"fernsicht run -d", "fernsicht wait", "never poll", "fernsicht watch", "fernsicht ls"} {
+	for _, want := range []string{"fernsicht run -d", "fernsicht wait", "never poll", "fernsicht watch", "fernsicht ls", "--timeout 100s", "background"} {
 		if !strings.Contains(strings.ToLower(skill), want) {
 			t.Errorf("SKILL.md lacks %q", want)
 		}

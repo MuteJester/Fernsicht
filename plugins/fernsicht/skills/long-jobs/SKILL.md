@@ -18,8 +18,9 @@ Use a short name; it refers to the newest job with that name. Progress from tqdm
 
 Never poll with `sleep`, `tail` or repeated `status` calls. Instead:
 
-- `fernsicht wait train` blocks until the job ends or stalls and prints a short digest. Exit codes: 0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running after `--timeout` (default 9m: call it again), 5 the `--until` condition matched.
-- Better, run `fernsicht wait train` as a background command: you are notified when it exits and can keep working meanwhile.
+- Best: run `fernsicht wait train` as a background command. You are notified when it exits and can keep working meanwhile.
+- In the foreground, keep it under the Bash tool's limit (2 minutes unless you raise it): `fernsicht wait train --timeout 100s`, and call it again on exit 4.
+- `wait` prints a short digest. Exit codes: 0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout (default 9m), 5 the `--until` condition matched.
 - With the Monitor tool, `fernsicht watch train` prints only milestones (every 10% of progress, stall, error lines, the outcome) and exits when the job ends.
 - Other conditions: `--until progress:0.5`, `--until match:REGEX`, `--until done` (ignore stalls). Several jobs: `--any` or `--all`.
 

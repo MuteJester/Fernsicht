@@ -120,3 +120,31 @@ func TestInstallRefusesBrokenBlock(t *testing.T) {
 		})
 	}
 }
+
+func TestInstallWritesThroughSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "AGENTS.md")
+	link := filepath.Join(dir, "CLAUDE.md")
+	os.WriteFile(target, []byte("# P\n"), 0o644)
+	if err := os.Symlink("AGENTS.md", link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, err := Install(link); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link was replaced: %v %v", fi.Mode(), err)
+	}
+	if got := read(t, target); got != "# P\n\n"+Snippet() {
+		t.Errorf("target = %q", got)
+	}
+}
+
+func TestSnippetBoundsForegroundWait(t *testing.T) {
+	s := Snippet()
+	for _, want := range []string{"background", "--timeout 100s"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("snippet lacks %q", want)
+		}
+	}
+}

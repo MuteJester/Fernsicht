@@ -19,7 +19,8 @@ const (
 const body = `## Long-running commands (fernsicht)
 
 - Run any command expected to take more than ~2 minutes as a job: ` + "`fernsicht run -d --name <name> -- <cmd>`" + `. It keeps running if this session ends.
-- Then call ` + "`fernsicht wait <name>`" + `. Never poll with ` + "`sleep`" + ` or re-read logs in a loop. ` + "`wait`" + ` prints a short digest and exits 0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running after ` + "`--timeout`" + ` (default 9m: call it again).
+- Then wait with ` + "`fernsicht wait <name>`" + `, run as a background command if your tool can; in the foreground pass a ` + "`--timeout`" + ` shorter than your shell tool's limit (for example ` + "`--timeout 100s`" + `). Never poll with ` + "`sleep`" + ` or re-read logs in a loop.
+- ` + "`wait`" + ` prints a short digest and exits 0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout (call it again).
 - For details use ` + "`fernsicht status <name>`" + ` or ` + "`fernsicht logs <name> --errors`" + ` (or ` + "`--tail 50`" + `); never print the whole log.
 - At session start, run ` + "`fernsicht ls`" + ` to see jobs from earlier sessions.
 `
@@ -35,6 +36,7 @@ func Snippet() string {
 // endings. changed is false when the file already holds the current block.
 // A file with a broken block (a lone or repeated marker) is not written.
 func Install(path string) (changed bool, err error) {
+	path = resolveLink(path)
 	old, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false, err
@@ -76,6 +78,26 @@ func Install(path string) (changed bool, err error) {
 		return false, nil
 	}
 	return true, writeAtomic(path, []byte(next))
+}
+
+// resolveLink returns the file a symlink points to, so that installing
+// into CLAUDE.md -> AGENTS.md updates AGENTS.md and keeps the link.
+func resolveLink(path string) string {
+	fi, err := os.Lstat(path)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return path
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	target, err := os.Readlink(path) // dangling: create the target
+	if err != nil {
+		return path
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(path), target)
+	}
+	return target
 }
 
 // writeAtomic replaces path through a temp file in the same directory,

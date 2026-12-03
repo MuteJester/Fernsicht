@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "out=$(fernsicht ls --brief --mark-seen 2>/dev/null) && [ -n \"$out\" ] && printf 'fernsicht jobs (running, or finished and not yet reported; `fernsicht status <id>` for details):\\n%s\\n' \"$out\" || true",
+            "command": "out=$(fernsicht ls --brief --mark-seen --cwd \"${CLAUDE_PROJECT_DIR:-}\" 2>/dev/null) && [ -n \"$out\" ] && printf 'fernsicht jobs (running, or finished and not yet reported; `fernsicht status <id>` for details):\\n%s\\n' \"$out\" || true",
             "timeout": 10
           }
         ]

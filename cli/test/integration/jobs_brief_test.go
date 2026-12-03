@@ -3,6 +3,7 @@ package integration
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -63,10 +64,10 @@ func TestLsBriefLines(t *testing.T) {
 	if code != 0 || len(lines) != 2 {
 		t.Fatalf("exit %d, want 2 lines:\n%s", code, out)
 	}
-	if !regexp.MustCompile(`^job 1 "f" FAILED \S+ ago \(not yet seen\)$`).MatchString(lines[0]) {
+	if !regexp.MustCompile(`^job 2 "r" running \S+$`).MatchString(lines[0]) {
 		t.Errorf("line 1 = %q", lines[0])
 	}
-	if !regexp.MustCompile(`^job 2 "r" running \S+$`).MatchString(lines[1]) {
+	if !regexp.MustCompile(`^job 1 "f" FAILED \S+ ago \(not yet seen\)$`).MatchString(lines[1]) {
 		t.Errorf("line 2 = %q", lines[1])
 	}
 }
@@ -127,5 +128,60 @@ func TestLsTableCountOnly(t *testing.T) {
 	out, _, _ = runIn(t, dir, "ls", "--brief")
 	if !strings.Contains(out, `job 1 "load" running`) || !strings.HasSuffix(strings.TrimSpace(out), "· 1,234 row") {
 		t.Errorf("brief:\n%s", out)
+	}
+}
+
+// runFrom is runIn with the command started in cwd.
+func runFrom(t *testing.T, dir, cwd string, args ...string) (string, int) {
+	t.Helper()
+	cmd := exec.Command(fernsicht(t), args...)
+	cmd.Dir = cwd
+	cmd.Env = append(os.Environ(), "FERNSICHT_STATE_DIR="+dir)
+	out, err := cmd.Output()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	}
+	return string(out), code
+}
+
+func TestLsBriefRunningAndNewestFirst(t *testing.T) {
+	dir := jobsDir(t)
+	for i := 0; i < 12; i++ {
+		runIn(t, dir, "run", "--", "false")
+	}
+	runIn(t, dir, "run", "-d", "--name", "train", "--", "sleep", "30")
+	out, _, _ := runIn(t, dir, "ls", "--brief")
+	lines := briefLines(out)
+	if len(lines) != 11 || !strings.HasPrefix(lines[0], `job 13 "train" running`) ||
+		!strings.HasPrefix(lines[1], "job 12 ") || !strings.HasPrefix(lines[9], "job 4 ") ||
+		lines[10] != "… and 3 more (fernsicht ls)" {
+		t.Fatalf("want the running job first, then newest failures:\n%s", out)
+	}
+}
+
+func TestLsBriefCwdScope(t *testing.T) {
+	dir := jobsDir(t)
+	base := t.TempDir()
+	projA, projB := filepath.Join(base, "a"), filepath.Join(base, "b")
+	sub := filepath.Join(projA, "sub")
+	for _, d := range []string{sub, projB} {
+		os.MkdirAll(d, 0o755)
+	}
+	runFrom(t, dir, sub, "run", "--name", "ja", "--", "false")
+	runFrom(t, dir, projB, "run", "--name", "jb", "--", "false")
+	out, code := runFrom(t, dir, projA, "ls", "--brief", "--mark-seen", "--cwd", projA)
+	lines := briefLines(out)
+	if code != 0 || len(lines) != 2 || !strings.HasPrefix(lines[0], `job 1 "ja" FAILED`) ||
+		lines[1] != "… and 1 more in other directories (fernsicht ls)" {
+		t.Fatalf("scoped brief:\n%s", out)
+	}
+	out, _ = runFrom(t, dir, projB, "ls", "--brief", "--cwd", projB)
+	if lines := briefLines(out); len(lines) != 1 || !strings.HasPrefix(lines[0], `job 2 "jb" FAILED`) {
+		t.Fatalf("project B's job was consumed by project A's session:\n%s", out)
+	}
+	out, _ = runFrom(t, dir, projA, "ls", "--brief", "--cwd", "")
+	if len(briefLines(out)) != 1 {
+		t.Fatalf("empty --cwd should not filter:\n%s", out)
 	}
 }

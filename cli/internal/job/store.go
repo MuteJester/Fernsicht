@@ -215,6 +215,17 @@ func (s *Store) exists(id int, name string) bool {
 // MarkSeen records that a terminal result has been shown to a reader.
 func (s *Store) MarkSeen(id int) error { return s.touch(id, seenFile) }
 
+// ClearSeen removes the seen marker. The recorder calls it when it writes
+// the end of a job, so an outcome a reader only guessed (lost, from a
+// stale heartbeat) does not hide the real one.
+func (s *Store) ClearSeen(id int) error {
+	err := os.Remove(filepath.Join(s.JobDir(id), seenFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 // IsSeen reports whether the seen marker exists.
 func (s *Store) IsSeen(id int) bool { return s.exists(id, seenFile) }
 

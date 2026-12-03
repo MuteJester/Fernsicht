@@ -275,3 +275,17 @@ func TestRecorderProgressEventsForEveryBar(t *testing.T) {
 		t.Fatalf("want 30 progress events with 3 at 100%%, got %d with %d at 100%%", total, full)
 	}
 }
+
+// A reader may mark a job seen while it only looks lost (stale heartbeat);
+// the real outcome must still be reported once the supervisor records it.
+func TestRecorderFinishClearsSeenMarker(t *testing.T) {
+	r, st, _, _, id := newRec(t, time.Minute)
+	r.Started(1)
+	if err := st.MarkSeen(id); err != nil {
+		t.Fatal(err)
+	}
+	r.Finish(Outcome{ExitCode: 1})
+	if st.IsSeen(id) {
+		t.Fatal("seen marker survived the recorded end")
+	}
+}

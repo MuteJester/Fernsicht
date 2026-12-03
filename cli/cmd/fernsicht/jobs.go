@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -74,6 +75,7 @@ func lsCommand(args []string) int {
 	asJSON := fs.Bool("json", false, "Print assessed records as JSON.")
 	brief := fs.Bool("brief", false, "One line per running or not-yet-seen job; nothing when there is nothing to report.")
 	markSeen := fs.Bool("mark-seen", false, "With --brief: mark the finished jobs it printed as seen.")
+	cwd := fs.String("cwd", "", "With --brief: list only jobs started in DIR or below; count the rest.")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return flagError("ls", fs, err)
@@ -81,14 +83,14 @@ func lsCommand(args []string) int {
 	if len(pos) > 0 {
 		return usageError("ls", errors.New("unexpected argument "+pos[0]))
 	}
-	if *markSeen && !*brief {
-		return usageError("ls", errors.New("--mark-seen needs --brief"))
+	if (*markSeen || *cwd != "") && !*brief {
+		return usageError("ls", errors.New("--mark-seen and --cwd need --brief"))
 	}
 	if *brief {
 		if *asJSON || *all {
 			return usageError("ls", errors.New("--brief does not combine with --json or --all"))
 		}
-		lsBrief(*stateDir, *config, *markSeen, os.Stdout)
+		lsBrief(*stateDir, *config, *cwd, *markSeen, os.Stdout)
 		return 0
 	}
 	h, code := openForRead(*stateDir, *config)
@@ -285,7 +287,11 @@ const briefLimit = 10
 // seen yet, and nothing at all when there is nothing to report. It never
 // fails: it runs from session-start hooks, where an error would only add
 // noise, so a missing or unusable state dir prints nothing.
-func lsBrief(stateDir, config string, markSeen bool, w io.Writer) {
+//
+// With scope set, only jobs started in that directory or below are listed
+// (and marked seen); the others are counted on one line, so a session in
+// one project does not consume another project's news.
+func lsBrief(stateDir, config, scope string, markSeen bool, w io.Writer) {
 	c, err := loadConfig(config)
 	if err != nil {
 		return
@@ -300,24 +306,76 @@ func lsBrief(stateDir, config string, markSeen bool, w io.Writer) {
 		return
 	}
 	now := time.Now()
+	inScope := dirMatcher(scope)
 	var rows []job.Record
+	elsewhere := 0
 	for _, r := range recs {
 		a := h.WithMarkers(job.Assess(*r, now, job.LocalProbe()))
 		if a.State.Terminal() && a.Seen {
 			continue
 		}
+		if !inScope(a.Cwd) {
+			elsewhere++
+			continue
+		}
 		rows = append(rows, a)
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	// Running jobs first, then the newest outcomes: old unseen failures
+	// must not push current work past the cap.
+	sort.Slice(rows, func(i, j int) bool {
+		ti, tj := rows[i].State.Terminal(), rows[j].State.Terminal()
+		if ti != tj {
+			return !ti
+		}
+		return rows[i].ID > rows[j].ID
+	})
 	for i, rec := range rows {
 		if i == briefLimit {
 			fmt.Fprintf(w, "… and %d more (fernsicht ls)\n", len(rows)-briefLimit)
 			break
 		}
 		fmt.Fprintln(w, briefLine(rec, now))
+		// Mark only outcomes the supervisor recorded. A job that merely
+		// looks lost may still be running; the recorder clears the mark
+		// anyway when it writes the end.
 		if markSeen && rec.State.Terminal() {
 			_ = h.MarkSeen(rec.ID)
 		}
+	}
+	if elsewhere > 0 {
+		fmt.Fprintf(w, "… and %d more in other directories (fernsicht ls)\n", elsewhere)
+	}
+}
+
+// dirMatcher reports whether a job's working directory is dir or below
+// it. An empty dir matches everything. Symlinks are resolved on both
+// sides, best effort.
+func dirMatcher(dir string) func(string) bool {
+	if dir == "" {
+		return func(string) bool { return true }
+	}
+	canon := func(p string) string {
+		if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		}
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			p = real
+		}
+		return filepath.Clean(p)
+	}
+	root := canon(dir)
+	cache := map[string]bool{}
+	return func(cwd string) bool {
+		if cwd == "" {
+			return false
+		}
+		if v, ok := cache[cwd]; ok {
+			return v
+		}
+		c := canon(cwd)
+		v := c == root || strings.HasPrefix(c, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator))
+		cache[cwd] = v
+		return v
 	}
 }
 
