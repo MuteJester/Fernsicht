@@ -39,6 +39,11 @@ type Options struct {
 	// nil means inherit os.Environ().
 	Env []string
 
+	// JobID, if non-empty, is exported to the wrapped command as
+	// FERNSICHT_JOB (replacing any inherited value) so SDKs know they
+	// are supervised and may emit __fernsicht__ lines.
+	JobID string
+
 	// NoPty forces pipe mode even when stdout is a tty.
 	NoPty bool
 
@@ -171,6 +176,9 @@ func buildCmd(opts Options) *exec.Cmd {
 	}
 	if !opts.NoUnbuffer {
 		cmd.Env = applyUnbufferEnv(cmd.Env)
+	}
+	if opts.JobID != "" {
+		cmd.Env = setEnv(cmd.Env, JobEnv, opts.JobID)
 	}
 	configureProcessGroup(cmd)
 	if opts.HideWindow {

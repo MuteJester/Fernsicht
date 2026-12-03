@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -70,6 +71,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 	}
 
 	w := o.Wrap
+	w.JobID = strconv.Itoa(o.Record.ID)
 	userTick, userLife, userLine, userStart := w.OnTick, w.OnLifecycle, w.OnLine, w.OnStart
 	w.OnTick = func(t parse.Tick) {
 		rec.OnTick(t)

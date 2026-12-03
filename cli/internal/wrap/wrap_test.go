@@ -318,3 +318,23 @@ func TestRunForcePtyWithNonTTYStdout(t *testing.T) {
 		t.Fatalf("lines = %q (pty fallback? stdout=%q)", lines, buf.String())
 	}
 }
+
+func TestRun_SetsFernsichtJob(t *testing.T) {
+	var stdout bytes.Buffer
+	_, err := Run(context.Background(), Options{
+		Command:    "sh",
+		Args:       []string{"-c", "env | grep '^FERNSICHT_JOB='"},
+		Env:        []string{"PATH=" + os.Getenv("PATH"), "FERNSICHT_JOB=outer"},
+		NoPty:      true,
+		NoUnbuffer: true,
+		JobID:      "7",
+		Stdout:     &stdout,
+		Stderr:     io.Discard,
+	})
+	if err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "FERNSICHT_JOB=7" {
+		t.Errorf("wrapped env FERNSICHT_JOB lines = %q, want exactly FERNSICHT_JOB=7", got)
+	}
+}

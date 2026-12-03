@@ -182,7 +182,7 @@ try {
     Write-Host "  fernsicht --help"
     Write-Host "  fernsicht run --help"
     Write-Host ""
-    Write-Host "Privacy: no telemetry, no accounts. Progress flows P2P via WebRTC." -ForegroundColor DarkGray
+    Write-Host "Privacy: no telemetry, no accounts. Job state stays on your machine." -ForegroundColor DarkGray
 } finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -185,6 +185,18 @@ percentage if > 1.0, otherwise as a 0..1 fraction). For more control:
 use a `.fernsicht.toml` file with explicit `n_capture` /
 `total_capture` / `value_capture`. See [config.md](config.md).
 
+## Detecting supervision
+
+`fernsicht run` (foreground and `-d`) sets `FERNSICHT_JOB=<job id>` in
+the wrapped command's environment, replacing any inherited value so a
+nested job reports to the innermost supervisor. Emit `__fernsicht__`
+lines only when it is set; outside fernsicht they would land in your
+real stdout. The Python and R SDKs follow this rule.
+
+```bash
+[ -n "$FERNSICHT_JOB" ] && echo "__fernsicht__ progress 42/100"
+```
+
 ## Why is the prefix `__fernsicht__`?
 
 - Distinctive: vanishingly rare to occur naturally in stdout.

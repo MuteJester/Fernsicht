@@ -82,3 +82,28 @@ func TestServerCodesDeprecatedAndJobCodesPresent(t *testing.T) {
 		t.Error("E020 must not be deprecated")
 	}
 }
+
+func TestNoEntryPointsAtTheRetiredServer(t *testing.T) {
+	for _, e := range All() {
+		out := Format(e)
+		for _, bad := range []string{"signal.fernsicht.space", "FERNSICHT_JOIN_SECRET", "fernsicht.env", "--bridge-path", "SECURITY.md"} {
+			if strings.Contains(out, bad) {
+				t.Errorf("%s still mentions %q:\n%s", e.Code, bad, out)
+			}
+		}
+	}
+}
+
+func TestDeprecatedHintIsUpgradeOnly(t *testing.T) {
+	e, _ := Lookup("E001")
+	if e.Hint != "Nothing to do on 0.2 and later. If you still see this, you are running a 0.1.x binary: reinstall fernsicht." {
+		t.Errorf("E001 hint = %q", e.Hint)
+	}
+}
+
+func TestFormatDocsLinkIsTroubleshooting(t *testing.T) {
+	e, _ := Lookup("E060")
+	if !strings.Contains(Format(e), "docs:  https://github.com/MuteJester/Fernsicht/blob/main/cli/docs/troubleshooting.md") {
+		t.Errorf("docs link wrong:\n%s", Format(e))
+	}
+}

@@ -53,3 +53,20 @@ func applyUnbufferEnv(env []string) []string {
 	}
 	return out
 }
+
+// JobEnv is the variable that tells a wrapped command it runs under a
+// fernsicht supervisor; its value is the job ID.
+const JobEnv = "FERNSICHT_JOB"
+
+// setEnv returns a copy of env with every key entry removed and
+// key=value appended.
+func setEnv(env []string, key, value string) []string {
+	out := make([]string, 0, len(env)+1)
+	for _, kv := range env {
+		if strings.HasPrefix(kv, key+"=") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, key+"="+value)
+}
