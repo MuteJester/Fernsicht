@@ -114,3 +114,16 @@ func TestRunner_FAILDominatesWARN(t *testing.T) {
 		t.Errorf("expected hint in output; got: %q", buf.String())
 	}
 }
+
+func TestRunner_SkipNeverRaisesWorst(t *testing.T) {
+	pass := Check{Name: "p", Run: func(_ context.Context) Result { return Result{Status: StatusPass} }}
+	skip := Check{Name: "s", Run: func(_ context.Context) Result { return Result{Status: StatusSkip} }}
+	fail := Check{Name: "f", Run: func(_ context.Context) Result { return Result{Status: StatusFail} }}
+	r := &Runner{Out: &strings.Builder{}, NoColor: true}
+	if w := r.Run(context.Background(), []Check{pass, skip}); w != StatusPass {
+		t.Errorf("Pass+Skip: want PASS, got %v", w)
+	}
+	if w := r.Run(context.Background(), []Check{pass, skip, fail}); w != StatusFail {
+		t.Errorf("Pass+Skip+Fail: want FAIL, got %v", w)
+	}
+}

@@ -269,7 +269,7 @@ fernsicht doctor --explain Exxx
 Runs a local diagnostic suite: binary integrity, platform support,
 libc compatibility, `state directory` (resolves, is writable, mode
 `0700`, shows the path), `detached start` (spawns a detached demo job
-and confirms it ends `succeeded` within 5 seconds), pty allocation,
+and confirms it ends `succeeded` within 5 seconds), pty allocation (skipped on Windows; the libc check is skipped off Linux),
 the magic-prefix parser and a telemetry-free declaration. It makes no
 network calls. Each check shows PASS / WARN / FAIL with a hint when
 not PASS.

@@ -284,7 +284,7 @@ func (r *Runner) Run(ctx context.Context, checks []Check) Status {
 			fmt.Fprintf(r.Out, "    hint: %s\n", res.Hint)
 		}
 
-		if res.Status > worst {
+		if res.Status != StatusSkip && res.Status > worst { // a skipped check never raises the result
 			worst = res.Status
 		}
 	}
