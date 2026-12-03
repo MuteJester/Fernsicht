@@ -47,6 +47,6 @@ func TestFernsichtJobEnvDetached(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(b), "JOB=1") {
-		t.Fatalf("log %q, want JOB=1", b)
+		t.Fatalf("log %q, want JOB=1 (state %q exit %+v)", b, rec.State, rec.Exit)
 	}
 }

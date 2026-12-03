@@ -146,3 +146,25 @@ func TestRunPtySignalReachesGroupChild(t *testing.T) {
 		t.Fatalf("fell back to pipe mode: %s", warn.String())
 	}
 }
+
+// A command that exits immediately must not lose output still buffered
+// in the pty: closing the master before draining it discarded it.
+func TestRunPty_FastExitKeepsOutput(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		var stdout bytes.Buffer
+		_, err := Run(context.Background(), Options{
+			Command:  "sh",
+			Args:     []string{"-c", "echo hi"},
+			ForcePty: true,
+			Stdin:    bytes.NewReader(nil),
+			Stdout:   &stdout,
+			Stderr:   io.Discard,
+		})
+		if err != nil {
+			t.Fatalf("run %d: %v", i, err)
+		}
+		if !strings.Contains(stdout.String(), "hi") {
+			t.Fatalf("run %d: output lost, got %q", i, stdout.String())
+		}
+	}
+}

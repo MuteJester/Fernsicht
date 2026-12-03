@@ -346,6 +346,10 @@ func runPipe(ctx context.Context, cmd *exec.Cmd, opts Options, result *Result) e
 // pty stream — we can't separate them. Most tools that print progress
 // write it to one of them, and users who need separation can pass
 // --no-pty.
+// ptyDrainGrace bounds how long runPty keeps reading the pty after the
+// command exits, for output still buffered in it.
+const ptyDrainGrace = 2 * time.Second
+
 func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result) error {
 	cmd := *cmdPtr
 	master, err := startPty(cmd, opts.PtyCols, opts.PtyRows)
@@ -382,10 +386,9 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 	killCmd := func() { _ = signalGroup(cmd, syscall.SIGTERM) }
 	pump := newPump(opts, opts.Stdout, registry, confidence, tui, killCmd)
 
-	var wg sync.WaitGroup
-	wg.Add(1)
+	drained := make(chan struct{})
 	go func() {
-		defer wg.Done()
+		defer close(drained)
 		_, _ = io.Copy(pump, master)
 		pump.Flush()
 	}()
@@ -401,9 +404,17 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 		return err
 	}
 
-	// Closing the master ensures the pump goroutine returns.
+	// Let the pump drain what the command wrote before it exited: the
+	// master returns the buffered bytes and then EIO once the slave is
+	// gone. Closing it first discards that output. A background child
+	// that keeps the slave open would block the read forever, so cap
+	// the drain at ptyDrainGrace, then close the master to unblock it.
+	select {
+	case <-drained:
+	case <-time.After(ptyDrainGrace):
+	}
 	_ = master.Close()
-	wg.Wait()
+	<-drained
 
 	if e := pump.FatalErr(); e != nil {
 		result.strictMagicErr = e
