@@ -1,0 +1,3 @@
+# Test fixtures are byte-exact input (\r redraws, LF line ends): never
+# convert their line endings on checkout, or replay timings change.
+cli/internal/*/testdata/** -text

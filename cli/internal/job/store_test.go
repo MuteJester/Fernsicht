@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"reflect"
 	"strings"
 	"sync"
@@ -34,12 +35,15 @@ func TestCreateAllocatesSequentialIDs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fi.Mode().Perm() != 0o600 {
-			t.Errorf("job.json mode = %v", fi.Mode().Perm())
-		}
 		di, err := os.Stat(st.JobDir(rec.ID))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if runtime.GOOS == "windows" {
+			continue // Windows has no Unix permission bits; ACLs apply instead.
+		}
+		if fi.Mode().Perm() != 0o600 {
+			t.Errorf("job.json mode = %v", fi.Mode().Perm())
 		}
 		if di.Mode().Perm() != 0o700 {
 			t.Errorf("job dir mode = %v", di.Mode().Perm())
