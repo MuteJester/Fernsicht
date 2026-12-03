@@ -72,7 +72,7 @@ var runCompletionFlags = []string{
 // main's dispatch table and help text.
 var completionCmds = []completionCmd{
 	{"run", "Run a command as a recorded job (-d: detach)", runCompletionFlags},
-	{"ls", "List jobs", []string{"--all", "--json", "--state-dir", "--config"}},
+	{"ls", "List jobs", []string{"--all", "--json", "--brief", "--mark-seen", "--state-dir", "--config"}},
 	{"status", "Show a job's digest", []string{"--json", "--state-dir", "--config"}},
 	{"wait", "Block until a job ends, stalls or matches", []string{"--until", "--timeout", "--any", "--all", "--json", "--state-dir", "--config"}},
 	{"watch", "Follow a job live, one line per milestone", []string{"--every", "--state-dir", "--config"}},

@@ -164,7 +164,7 @@ unseen.
 ## `fernsicht ls`
 
 ```
-fernsicht ls [--all] [--json] [--state-dir DIR]
+fernsicht ls [--all] [--json] [--brief [--mark-seen]] [--state-dir DIR]
 ```
 
 Lists jobs: `ID`, `NAME`, `STATE`, `PROGRESS`, `ETA` and `AGE`. `AGE` is
@@ -178,6 +178,22 @@ when the store holds jobs from other machines (shared home).
 ID  NAME   STATE            PROGRESS  ETA   AGE
 3   train  running          63%       38m   1h02m
 4   eval   succeeded (new)  100%      -     12m
+```
+
+A job that reports a bare count with no total shows the count
+(`1,234 row`) instead of a percentage.
+
+`--brief` is for session-start hooks and agents. It prints one line per
+running job and per finished job nobody has looked at yet, at most 10
+lines plus `… and N more (fernsicht ls)`. When there is nothing to
+report it prints nothing; a missing or unusable state directory also
+prints nothing and exits 0, so a hook can never break a session.
+`--mark-seen` marks the finished jobs it printed as seen, so the next
+session does not repeat them.
+
+```
+job 7 "align" FAILED 40m ago · 95% (not yet seen)
+job 9 "train" running 12m · 82%
 ```
 
 Exit code: 0.

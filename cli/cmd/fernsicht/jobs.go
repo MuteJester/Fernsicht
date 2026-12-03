@@ -64,7 +64,7 @@ func resolveJob(h *jobStoreHandle, ref string) (job.Record, bool) {
 	return readerView(h.Store, *rec), true
 }
 
-// lsCommand handles `fernsicht ls [--all] [--json]`.
+// lsCommand handles `fernsicht ls [--all] [--json] [--brief [--mark-seen]]`.
 func lsCommand(args []string) int {
 	fs := flag.NewFlagSet("ls", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -72,12 +72,24 @@ func lsCommand(args []string) int {
 	config := fs.String("config", "", "Explicit .fernsicht.toml path.")
 	all := fs.Bool("all", false, "Show every job.")
 	asJSON := fs.Bool("json", false, "Print assessed records as JSON.")
+	brief := fs.Bool("brief", false, "One line per running or not-yet-seen job; nothing when there is nothing to report.")
+	markSeen := fs.Bool("mark-seen", false, "With --brief: mark the finished jobs it printed as seen.")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return flagError("ls", fs, err)
 	}
 	if len(pos) > 0 {
 		return usageError("ls", errors.New("unexpected argument "+pos[0]))
+	}
+	if *markSeen && !*brief {
+		return usageError("ls", errors.New("--mark-seen needs --brief"))
+	}
+	if *brief {
+		if *asJSON || *all {
+			return usageError("ls", errors.New("--brief does not combine with --json or --all"))
+		}
+		lsBrief(*stateDir, *config, *markSeen, os.Stdout)
+		return 0
 	}
 	h, code := openForRead(*stateDir, *config)
 	if h == nil {
@@ -143,7 +155,7 @@ func lsCommand(args []string) int {
 		}
 		progress, eta := "-", "-"
 		if p := rec.Progress; p != nil {
-			progress = fmt.Sprintf("%d%%", job.DisplayPercent(p.Fraction, rec.State))
+			progress = job.ProgressText(p, rec.State)
 			if !rec.State.Terminal() && p.EtaSec != nil {
 				eta = job.FormatDuration(time.Duration(*p.EtaSec * float64(time.Second)))
 			}
@@ -263,4 +275,86 @@ func logsCommand(args []string) int {
 	}
 	fmt.Print(sb.String())
 	return 0
+}
+
+// briefLimit caps `ls --brief` so a session-start hook on a busy shared
+// state dir cannot flood an agent's context.
+const briefLimit = 10
+
+// lsBrief prints one line per running job and per finished job nobody has
+// seen yet, and nothing at all when there is nothing to report. It never
+// fails: it runs from session-start hooks, where an error would only add
+// noise, so a missing or unusable state dir prints nothing.
+func lsBrief(stateDir, config string, markSeen bool, w io.Writer) {
+	c, err := loadConfig(config)
+	if err != nil {
+		return
+	}
+	st, err := openStore(stateDir, c)
+	if err != nil {
+		return
+	}
+	h := &jobStoreHandle{st}
+	recs, err := h.List()
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	var rows []job.Record
+	for _, r := range recs {
+		a := h.WithMarkers(job.Assess(*r, now, job.LocalProbe()))
+		if a.State.Terminal() && a.Seen {
+			continue
+		}
+		rows = append(rows, a)
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	for i, rec := range rows {
+		if i == briefLimit {
+			fmt.Fprintf(w, "… and %d more (fernsicht ls)\n", len(rows)-briefLimit)
+			break
+		}
+		fmt.Fprintln(w, briefLine(rec, now))
+		if markSeen && rec.State.Terminal() {
+			_ = h.MarkSeen(rec.ID)
+		}
+	}
+}
+
+// briefLine renders one `ls --brief` line, e.g.
+// `job 7 "align" FAILED 40m ago (not yet seen)` or
+// `job 9 "train" running 12m · 82%`.
+func briefLine(rec job.Record, now time.Time) string {
+	name := rec.DisplayName()
+	if r := []rune(name); len(r) > 40 {
+		name = string(r[:39]) + "…"
+	}
+	var word string
+	switch {
+	case rec.State == job.StateRunning && rec.Stalled:
+		word = "STALLED"
+	case rec.State == job.StateFailed:
+		word = "FAILED"
+	case rec.State == job.StateLost:
+		word = "LOST"
+	default:
+		word = string(rec.State)
+	}
+	line := fmt.Sprintf("job %d %q %s ", rec.ID, name, word)
+	if rec.State.Terminal() {
+		end := rec.StartedAt
+		if rec.EndedAt != nil {
+			end = *rec.EndedAt
+		}
+		line += job.FormatDuration(now.Sub(end)) + " ago"
+	} else {
+		line += job.FormatDuration(now.Sub(rec.StartedAt))
+	}
+	if p := rec.Progress; p != nil {
+		line += " · " + job.ProgressText(p, rec.State)
+	}
+	if rec.State.Terminal() {
+		line += " (not yet seen)"
+	}
+	return line
 }

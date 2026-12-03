@@ -178,3 +178,12 @@ func TestDigestCountOnlyProgress(t *testing.T) {
 		t.Errorf("digest = %q", got)
 	}
 }
+
+func TestProgressText(t *testing.T) {
+	if got := ProgressText(&Progress{N: 1234, Unit: "row"}, StateRunning); got != "1,234 row" {
+		t.Errorf("count-only = %q", got)
+	}
+	if got := ProgressText(&Progress{N: 63, Total: 100, Fraction: 0.63}, StateRunning); got != "63%" {
+		t.Errorf("with total = %q", got)
+	}
+}

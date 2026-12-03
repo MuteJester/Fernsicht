@@ -12,7 +12,7 @@ import (
 // --help and after a usage error.
 var usageLines = map[string]string{
 	"run":    "Usage: fernsicht run [flags] -- <command> [args...]",
-	"ls":     "Usage: fernsicht ls [--all] [--json] [--state-dir DIR]",
+	"ls":     "Usage: fernsicht ls [--all] [--json] [--brief [--mark-seen]] [--state-dir DIR]",
 	"status": "Usage: fernsicht status <job> [--json] [--state-dir DIR]",
 	"logs":   "Usage: fernsicht logs <job> [--tail N] [--errors] [--grep RE] [--all] [--state-dir DIR]",
 	"stop":   "Usage: fernsicht stop <job> [--state-dir DIR]",

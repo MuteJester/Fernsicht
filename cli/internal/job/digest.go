@@ -62,9 +62,9 @@ func DisplayPercent(f float64, st State) int {
 	return p
 }
 
-// progressHead is "63%", or "1,234 row" for a bare counter with no
+// ProgressText is "63%", or "1,234 row" for a bare counter with no
 // total, where a percentage would be a meaningless 0%.
-func progressHead(p *Progress, st State) string {
+func ProgressText(p *Progress, st State) string {
 	if p.Total <= 0 && p.Fraction == 0 && p.N > 0 {
 		return strings.TrimSpace(FormatCount(p.N) + " " + p.Unit)
 	}
@@ -84,12 +84,12 @@ func Digest(rec Record, localHost string, now time.Time) string {
 	}
 	at := ""
 	if p != nil {
-		at = " at " + progressHead(p, rec.State)
+		at = " at " + ProgressText(p, rec.State)
 	}
 
 	var progSeg []string
 	if p != nil {
-		seg := progressHead(p, rec.State)
+		seg := ProgressText(p, rec.State)
 		if p.Total > 0 {
 			count := FormatCount(p.N) + "/" + FormatCount(p.Total)
 			if p.Unit != "" {
