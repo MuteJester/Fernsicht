@@ -85,8 +85,11 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 	id := rec.ID
 	name := rec.DisplayName()
 	var lost, terminal atomic.Bool
+	// Snapshot test-tunable globals so the goroutine never reads them.
+	checkEvery := lostCheckEvery
+	pollEvery := job.PollInterval
 	go func() {
-		t := time.NewTicker(lostCheckEvery)
+		t := time.NewTicker(checkEvery)
 		defer t.Stop()
 		for {
 			select {
@@ -109,7 +112,7 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 					select {
 					case <-ctx.Done():
 						return
-					case <-time.After(2 * job.PollInterval):
+					case <-time.After(2 * pollEvery):
 					}
 					terminal.Store(true)
 					cancel()
@@ -131,7 +134,7 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 	line := func(t time.Time, format string, a ...any) {
 		fmt.Fprintf(w, "%s job %d  %s\n", t.Local().Format("15:04:05"), id, fmt.Sprintf(format, a...))
 	}
-	err := job.FollowEvents(ctx, st.JobDir(id)+"/events.jsonl", job.PollInterval, func(ev job.Event) bool {
+	err := job.FollowEvents(ctx, st.JobDir(id)+"/events.jsonl", pollEvery, func(ev job.Event) bool {
 		if first {
 			first = false
 			if started.IsZero() {

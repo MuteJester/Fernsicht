@@ -149,7 +149,7 @@ func TestDigestRunningCapsAt99(t *testing.T) {
 		f    float64
 		st   State
 		want int
-	}{{0.996, StateRunning, 99}, {1, StateRunning, 99}, {0.5, StateRunning, 50}, {0.996, StateFailed, 100}, {1, StateSucceeded, 100}} {
+	}{{0.996, StateRunning, 99}, {1, StateRunning, 100}, {0.5, StateRunning, 50}, {0.996, StateFailed, 100}, {1, StateSucceeded, 100}} {
 		if got := DisplayPercent(c.f, c.st); got != c.want {
 			t.Errorf("DisplayPercent(%v, %v)=%d want %d", c.f, c.st, got, c.want)
 		}

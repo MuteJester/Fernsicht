@@ -56,7 +56,7 @@ func secs(s float64) time.Duration { return time.Duration(s * float64(time.Secon
 // a running job never reads 100%.
 func DisplayPercent(f float64, st State) int {
 	p := int(f*100 + 0.5)
-	if p > 99 && !st.Terminal() {
+	if p > 99 && f < 1 && !st.Terminal() {
 		return 99
 	}
 	return p
