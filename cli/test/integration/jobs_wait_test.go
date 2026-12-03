@@ -1,0 +1,77 @@
+package integration
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestWaitCLIMatchAndExitCodes(t *testing.T) {
+	dir := jobsDir(t)
+	if _, e, code := runIn(t, dir, "run", "-d", "--", "sh", "-c", "sleep 1; echo READY; sleep 30"); code != 0 {
+		t.Fatalf("run -d: %d %s", code, e)
+	}
+	start := time.Now()
+	out, e, code := runIn(t, dir, "wait", "1", "--until", "match:READY")
+	if code != 5 || time.Since(start) > 5*time.Second {
+		t.Fatalf("exit %d after %v\n%s%s", code, time.Since(start), out, e)
+	}
+	if _, _, code := runIn(t, dir, "stop", "1"); code != 0 {
+		t.Fatalf("stop %d", code)
+	}
+}
+
+func TestWaitCLIStalledJob(t *testing.T) {
+	dir := jobsDir(t)
+	if _, e, code := runIn(t, dir, "run", "-d", "--stall-after", "2s", "--", "sh", "-c",
+		`for i in 1 2 3; do echo "__fernsicht__ progress $i/10"; sleep 0.1; done; sleep 30`); code != 0 {
+		t.Fatalf("run -d: %d %s", code, e)
+	}
+	start := time.Now()
+	out, e, code := runIn(t, dir, "wait", "1")
+	if code != 3 || time.Since(start) > 6*time.Second {
+		t.Fatalf("exit %d after %v\n%s%s", code, time.Since(start), out, e)
+	}
+}
+
+func TestWaitCLIUnknown(t *testing.T) {
+	dir := jobsDir(t)
+	_, e, code := runIn(t, dir, "wait", "99")
+	if code != 64 || !strings.Contains(e, `no job "99"`) {
+		t.Fatalf("exit %d %q", code, e)
+	}
+	if _, _, code := runIn(t, dir, "wait", "1", "--until", "bogus"); code != 64 {
+		t.Fatalf("bad until exit %d", code)
+	}
+}
+
+func TestWaitCLIFailAfter95(t *testing.T) {
+	dir := jobsDir(t)
+	if _, e, code := runIn(t, dir, "run", "-d", "--", "sh", "-c",
+		`echo "__fernsicht__ progress 95/100"; sleep 1; exit 1`); code != 0 {
+		t.Fatalf("run -d: %d %s", code, e)
+	}
+	out, e, code := runIn(t, dir, "wait", "1")
+	if code != 1 || !strings.Contains(out, "FAILED (exit 1)") || !strings.Contains(out, "at 95%") {
+		t.Fatalf("exit %d\n%s%s", code, out, e)
+	}
+}
+
+func TestWaitCLITimeoutAndFinished(t *testing.T) {
+	dir := jobsDir(t)
+	if _, e, code := runIn(t, dir, "run", "-d", "--", "sleep", "30"); code != 0 {
+		t.Fatalf("run -d: %d %s", code, e)
+	}
+	out, _, code := runIn(t, dir, "wait", "1", "--timeout", "1s", "--json")
+	if code != 4 || !strings.Contains(out, `"code": 4`) {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	out, _, code = runIn(t, dir, "wait", "last", "--timeout", "1s")
+	if code != 4 || !strings.Contains(out, "still running after 1s:") {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	runIn(t, dir, "stop", "1")
+	if _, _, code := runIn(t, dir, "wait", "1"); code != 2 {
+		t.Fatalf("finished (canceled) exit %d", code)
+	}
+}
