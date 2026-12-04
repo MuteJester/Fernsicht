@@ -101,13 +101,13 @@ jobs:
           # CLI version is embedded at link time via -ldflags, so
           # there's no manifest file to check for the CLI specifically —
           # the linker substitutes whatever `VERSION` env var we pass.
-          # What we CAN check: the Dockerfile and Makefile don't
-          # hard-code an older version, and the SDKs' manifest versions
-          # align with what they expect.
+          # What we CAN check: the Makefile doesn't hard-code an older
+          # version, and the SDK's manifest version aligns with what it
+          # expects.
           echo "Expected version from tag: $EXPECTED"
 
           # SDK manifest checks — these don't need to match the CLI tag
-          # exactly (separate tag namespaces: cli/v*, py/v*, r/v*), but
+          # exactly (separate tag namespaces: cli/v* and py/v*), but
           # if the SDK manifest references a specific CLI version as a
           # peer dep, that must match.
           if grep -qE '^# *CLI peer:' publishers/python/pyproject.toml; then

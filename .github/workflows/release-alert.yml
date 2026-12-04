@@ -1,7 +1,7 @@
 # Alert on release-workflow failures.
 #
 # Fires when ANY tag-triggered release workflow (cli-release,
-# python-release, cli-docker, brew-scoop-pr) exits
+# python-release, brew-scoop-pr) exits
 # with a non-success conclusion. Opens a GitHub issue with the
 # failed-step logs excerpt so the maintainer can't miss it.
 #
@@ -18,7 +18,6 @@ on:
   workflow_run:
     workflows:
       - cli-release
-      - cli-docker
       - python-release
       - brew-scoop-pr
     types: [completed]

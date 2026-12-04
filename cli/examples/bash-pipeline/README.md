@@ -31,10 +31,6 @@ ones, and forwards everything else.
 
 ## Variations
 
-- `--label "Phase 1"` to set the task label from a flag rather
-  than via the magic-prefix `start` event.
-- `--unit seconds` if your iteration represents wall time, not
-  items.
 - For richer info per tick, switch to JSON form:
 
   ```sh

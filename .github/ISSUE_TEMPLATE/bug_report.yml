@@ -27,7 +27,7 @@ body:
     attributes:
       label: Version
       description: Output of `fernsicht --version`, or your SDK package version.
-      placeholder: "cli v0.1.2"
+      placeholder: "cli v1.0.0"
     validations:
       required: true
   - type: textarea
@@ -48,7 +48,7 @@ body:
   - type: input
     id: os
     attributes:
-      label: OS / shell / browser
+      label: OS / shell
       description: "e.g., Ubuntu 24.04 / bash · macOS 14 / zsh · Windows 11 / PowerShell · Chrome 131"
       placeholder: "macOS 14 / zsh"
     validations:
@@ -57,7 +57,7 @@ body:
     id: logs
     attributes:
       label: Logs / error output
-      description: Relevant terminal output, browser console, or CI logs.
+      description: Relevant terminal output, `fernsicht status --json`, or CI logs.
       render: shell
   - type: checkboxes
     id: security-check

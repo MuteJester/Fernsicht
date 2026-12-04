@@ -1,7 +1,7 @@
 # CI — runs tests, vet, and typecheck on every pull request and push to main.
 #
 # This is intentionally separate from the release workflows (cli-release,
-# python-release, cli-docker, brew-scoop-pr). Those are tag-triggered
+# python-release, brew-scoop-pr). Those are tag-triggered
 # and produce signed artefacts; this one is a fast, on-every-PR gate.
 #
 # Action SHAs match the pin style used elsewhere in .github/workflows/ —

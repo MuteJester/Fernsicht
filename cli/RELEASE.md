@@ -194,10 +194,9 @@ the old SHA256 cached and tries to verify.
 
 ## Partial-release failure recovery
 
-A release touches N independent channels: GH Release, GHCR, Docker
-Hub, Homebrew tap, Scoop bucket, PyPI (for `py/v*` tags), CRAN (for
-`r/v*` tags). Some channels are **immutable** — PyPI never lets a
-version be re-uploaded, and Docker image SHAs are permanent. If the
+A release touches several independent channels: GH Release, Homebrew
+tap, Scoop bucket and PyPI (for `py/v*` tags). PyPI is **immutable**:
+it never lets a version be re-uploaded. If the
 pipeline publishes to one and fails on the next, we need a
 deterministic path forward rather than ad-hoc scrambling.
 
@@ -211,14 +210,12 @@ The release workflows publish in this order, least-reversible last:
 3. Supply-chain scan (vuln + license)       (retryable)
 4. macOS binary workaround (Gatekeeper doc) (no action at release time)
 5. Publish GH Release (draft-then-published) (DELETABLE + retryable)
-6. Publish Docker image (GHCR)              (retryable by tag bump)
-7. Publish Docker image (Docker Hub mirror) (retryable by tag bump)
-8. Publish to PyPI                          ⚠️  IMMUTABLE — commit point
-9. Open tap PRs (Brew + Scoop)              (revertable PR)
+6. Publish to PyPI                          ⚠️  IMMUTABLE — commit point
+7. Open tap PRs (Brew + Scoop)              (revertable PR)
 ```
 
-Steps 1–7 are safely idempotent: a failure anywhere leaves the
-release in a recoverable state. **PyPI publish (step 8) is the commit
+Steps 1–5 are safely idempotent: a failure anywhere leaves the
+release in a recoverable state. **PyPI publish (step 6) is the commit
 point** — once it succeeds, the version number is permanently claimed
 and you're forward-only.
 
@@ -229,13 +226,12 @@ and you're forward-only.
 | Preflight (tests / version assertion) | Nothing published | Fix the code / bump the manifest / retag. Safe to reuse the same version number. |
 | Cross-compile / sign | Nothing published | Re-run workflow; repro builds are deterministic so the second run produces identical hashes. |
 | GH Release creation | Draft release may exist | Delete draft from GH UI; re-run workflow. |
-| GHCR / Docker Hub push | Image tag may exist but unsigned | Re-run workflow; cosign will sign on the second pass. |
 | PyPI publish (Python only) | Version claimed; SBOM/SLSA may be missing | **Cut `X.Y.Z+1` ASAP.** Don't try to re-publish the same version — PyPI will refuse. |
 | Tap PR (Brew/Scoop) | Binaries are out; users via `curl \| sh` can install. `brew`/`scoop` users temporarily can't get the new version. | Manually re-run `brew-scoop-pr.yml` via workflow_dispatch, OR copy rendered manifests into tap repos by hand. |
 
 ### Stale draft cleanup
 
-Failed runs may leave GH Release drafts or unreferenced GHCR tags.
+Failed runs may leave GH Release drafts.
 No automated reaper today; check the Releases tab quarterly and
 delete drafts older than 7 days that never went public.
 
@@ -259,7 +255,6 @@ rotation schedule + break-glass procedure:
 |---|---|---|---|---|
 | `RELEASE_APP_ID` | `brew-scoop-pr.yml` | Public app ID (not a secret, but stored for convenience) | — | — |
 | `RELEASE_APP_PRIVATE_KEY` | `brew-scoop-pr.yml` | GitHub App private key (`.pem`); mints installation tokens scoped to tap repos only. App must have repo permissions `contents:write` + `pull_requests:write` on both tap repos. | **Every 12 months.** New key via Settings → Developer settings → GitHub Apps → Fernsicht Release Bot → "Generate a private key". | Uninstall app from `homebrew-fernsicht` + `scoop-fernsicht` immediately. |
-| `DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN` | `cli-docker.yml` | Docker Hub push access (username public; token is a `dckr_pat_*`) | **Every 90 days.** New token via Docker Hub → Account Settings → Security. | Revoke token in Docker Hub UI; push to GHCR still works (separate auth via `GITHUB_TOKEN`). |
 | `GITHUB_TOKEN` | All workflows | Ephemeral per-job token minted by Actions | N/A (per-run) | N/A |
 
 OIDC tokens (PyPI trusted publisher, cosign keyless, SLSA
@@ -276,16 +271,6 @@ defense-in-depth against accidental commits.
 ## Package-manager onramps
 
 Each release also publishes:
-
-- **Docker image** at `ghcr.io/mutejester/fernsicht:vX.Y.Z` (and
-  `:latest` for stable releases). Multi-arch (linux/amd64 +
-  linux/arm64), built from [`cli/Dockerfile`](Dockerfile) by
-  [`.github/workflows/cli-docker.yml`](../.github/workflows/cli-docker.yml).
-  Signed with cosign keyless.
-
-  ```bash
-  docker run --rm ghcr.io/mutejester/fernsicht:latest --version
-  ```
 
 - **Homebrew formula** at `MuteJester/homebrew-fernsicht/Formula/fernsicht.rb`.
   Rendered from [`dist-templates/fernsicht.rb.tmpl`](dist-templates/fernsicht.rb.tmpl)
@@ -318,28 +303,3 @@ If tap PR automation fails, use the fallback:
 
 See [`dist-templates/README.md`](dist-templates/README.md) for the
 first-ever tap repo creation steps.
-
-### Verifying the Docker image
-
-Same cosign keyless pattern as the binary releases:
-
-```bash
-cosign verify ghcr.io/mutejester/fernsicht:latest \
-  --certificate-identity-regexp 'https://github.com/MuteJester/Fernsicht/.+' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
-```
-
-## No bridge since 1.0
-
-From `cli/v1.0.0` the CLI is a self-contained Go module with no
-`replace` directive. The WebRTC bridge module it used to link has been
-deleted from the repo, so a CLI release depends on no other release. `fernsicht --version` reports
-the CLI alone:
-
-```
-fernsicht 1.0.0
-  commit:   abc1234
-  built:    2026-12-03T18:32:00Z
-  go:       go1.26.2
-  os/arch:  linux/amd64
-```

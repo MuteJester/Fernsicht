@@ -54,15 +54,6 @@ scoop bucket add fernsicht https://github.com/MuteJester/scoop-fernsicht
 scoop install fernsicht
 ```
 
-**Docker** (try without installing, or use in CI):
-
-```bash
-docker run --rm ghcr.io/mutejester/fernsicht:latest --version
-```
-
-Multi-arch (linux/amd64 + linux/arm64), built on Alpine with `tini`
-for clean signal forwarding to wrapped commands. Cosign-signed.
-
 ### What the curl/irm installer does
 
 The installer:

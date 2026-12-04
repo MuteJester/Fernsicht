@@ -1,9 +1,8 @@
 # Continuous supply-chain scanning.
 #
 # Runs vulnerability + license compliance checks across every
-# ecosystem the repo touches: Go (CLI), Python (SDK), Docker (CLI
-# image), plus an aggregate pass with
-# osv-scanner that catches cross-ecosystem issues.
+# ecosystem the repo touches: Go (CLI) and Python (SDK), plus an
+# aggregate pass with osv-scanner that catches cross-ecosystem issues.
 #
 # Triggers:
 #   - push to main (on anything that could affect deps)
@@ -108,24 +107,6 @@ jobs:
       - name: Run pip-audit
         working-directory: publishers/python
         run: pip-audit --strict --requirement .deps.txt
-
-  # ------------------------------------------------------------------
-  # Docker: trivy scan of the Dockerfile + filesystem. Catches CVEs
-  # in the base image layers and in any packages Dockerfile installs.
-  # ------------------------------------------------------------------
-  trivy-docker:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # pin v4.2.2
-
-      - name: Trivy config scan (Dockerfile)
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1  # pin v0.35.0
-        with:
-          scan-type: 'config'
-          scan-ref: 'cli/Dockerfile'
-          severity: 'CRITICAL,HIGH'
-          exit-code: '1'
 
   # ------------------------------------------------------------------
   # Cross-ecosystem: osv-scanner aggregate. Catches things individual
@@ -275,7 +256,6 @@ jobs:
     needs:
       - govulncheck
       - pip-audit
-      - trivy-docker
       - osv-scanner
       - license-scan
       - license-python

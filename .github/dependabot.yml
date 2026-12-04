@@ -53,17 +53,3 @@ updates:
     labels:
       - "dependencies"
       - "python"
-
-  # Docker — base image of cli/Dockerfile.
-  - package-ecosystem: "docker"
-    directory: "/cli"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 3
-    commit-message:
-      prefix: "chore(cli/docker)"
-      include: "scope"
-    labels:
-      - "dependencies"
-      - "docker"
