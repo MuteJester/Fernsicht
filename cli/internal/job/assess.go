@@ -36,7 +36,7 @@ func Assess(rec Record, now time.Time, p Probe) Record {
 	}
 	r.QuietForSec = now.Sub(last).Seconds()
 
-	r.Stalled, r.ProgressStalled = false, false
+	r.Stalled, r.ProgressStalled, r.Busy = false, false, false
 	if r.State != StateStarting && r.State != StateRunning {
 		return r
 	}
@@ -57,6 +57,11 @@ func Assess(rec Record, now time.Time, p Probe) Record {
 			// No progress, or the bar is complete and the job is in its
 			// tail phase: only output quietness counts.
 			r.Stalled = now.Sub(last) > window
+		}
+		// Quiet but computing is not stuck: the CPU must have been idle
+		// for the whole window too.
+		if r.Stalled && r.CPUBusyAt != nil && now.Sub(*r.CPUBusyAt) <= window {
+			r.Stalled, r.ProgressStalled, r.Busy = false, false, true
 		}
 	}
 	return r

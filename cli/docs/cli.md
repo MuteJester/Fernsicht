@@ -91,7 +91,7 @@ id=$(fernsicht run -d --json -- ./long_test.sh | jq .id)
 | `--json` | off | With `-d`: print the job record as JSON instead of the human lines. |
 | `--name NAME` | (none) | Job name, usable instead of the number. `^[A-Za-z][A-Za-z0-9._-]{0,63}$`. |
 | `--state-dir DIR` | (see above) | Job state directory. |
-| `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. |
+| `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. A job that is quiet but still using CPU is not stalled. |
 | `--error-pattern REGEX` | (none) | Extra regex marking an output line as an error (repeatable). |
 | `--on-end CMD` | (none) | Run a shell command when the job ends, with the job in `FERNSICHT_*` variables; see [`notify`](#notify). |
 | `--notify` | off | Alert through the configured channels when this job ends, however short it was. |
@@ -227,6 +227,12 @@ hint: fernsicht wait 3 --until done keeps waiting through stalls
 
 A job whose progress bar is complete (100%) but that is still running
 is only stalled when its output goes quiet for the stall window.
+
+A job is never stalled while its processes still use CPU: a silent
+compute phase (evaluation after training, a big sort or merge) shows as
+`running · quiet for 25m, CPU busy`, and `status --json` has `"busy": true`.
+It is stalled only when it is quiet **and** its CPU stayed idle (under 5%
+of a core) for the whole window.
 
 | Exit code | Meaning |
 |---|---|

@@ -81,6 +81,11 @@ type Record struct {
 	Progress     *Progress  `json:"progress"`
 	LastOutputAt *time.Time `json:"last_output_at"`
 	QuietForSec  float64    `json:"quiet_for_sec"`
+	// CPUBusyAt is the last time the job's processes used at least 5%
+	// of a core (written by the supervisor; nil when not measured).
+	CPUBusyAt *time.Time `json:"cpu_busy_at"`
+	// Busy: quiet past the stall window but still using CPU (read-time).
+	Busy bool `json:"busy"`
 
 	Exit   *Exit       `json:"exit"`
 	Error  string      `json:"error,omitempty"`

@@ -196,6 +196,14 @@ func (r *Recorder) refresh(now time.Time) {
 	r.rec.StallWindowSec = r.tr.StallWindow(r.o.StallAfter).Seconds()
 }
 
+// CPUBusy records that the job's processes were using CPU at t.
+func (r *Recorder) CPUBusy(t time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rec.CPUBusyAt = &t
+	r.dirty = true
+}
+
 // Flush evaluates stall/resume and writes job.json (rate limited unless force).
 func (r *Recorder) Flush(force bool) {
 	r.mu.Lock()
@@ -215,7 +223,7 @@ func (r *Recorder) flushLocked(force bool) {
 			r.emit(Event{T: now, Type: "resume"})
 		}
 		r.stalled = a.Stalled
-		r.rec.Stalled, r.rec.ProgressStalled = a.Stalled, a.ProgressStalled
+		r.rec.Stalled, r.rec.ProgressStalled, r.rec.Busy = a.Stalled, a.ProgressStalled, a.Busy
 		r.rec.ElapsedSec, r.rec.QuietForSec = a.ElapsedSec, a.QuietForSec
 		if turnedStalled && r.o.OnStall != nil {
 			go r.o.OnStall(alertCopy(r.rec))
@@ -256,7 +264,7 @@ func (r *Recorder) Finish(o Outcome) Record {
 		r.rec.Exit = &Exit{Code: o.ExitCode, Signal: o.Signal}
 	}
 	r.rec.EndedAt = &now
-	r.rec.Stalled, r.rec.ProgressStalled = false, false
+	r.rec.Stalled, r.rec.ProgressStalled, r.rec.Busy = false, false, false
 	code := r.rec.Exit.Code
 	r.emit(Event{T: now, Type: "end", State: string(r.rec.State), ExitCode: &code})
 	r.log.Close()

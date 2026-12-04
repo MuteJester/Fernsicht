@@ -9,7 +9,8 @@ import (
 )
 
 func table() ([]Proc, error) {
-	out, err := exec.Command("ps", "-A", "-o", "pid=,ppid=,pgid=,time=").Output()
+	// -S adds the time of reaped children to their parent.
+	out, err := exec.Command("ps", "-A", "-S", "-o", "pid=,ppid=,pgid=,time=").Output()
 	if err != nil {
 		return nil, err
 	}

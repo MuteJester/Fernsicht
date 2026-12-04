@@ -113,3 +113,41 @@ func TestAssessCompleteProgressUsesOutputQuiet(t *testing.T) {
 		t.Fatalf("quiet at 100%%: stalled=%v pstalled=%v", got.Stalled, got.ProgressStalled)
 	}
 }
+
+// A job quiet past the window but still using CPU is busy, not stalled.
+func TestAssessQuietButBusyIsNotStalled(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	r.Progress = &Progress{UpdatedAt: now.Add(-11 * time.Minute)}
+	busy := now.Add(-time.Second)
+	r.CPUBusyAt = &busy
+	got := Assess(r, now, probe(true))
+	if got.Stalled || got.ProgressStalled || !got.Busy {
+		t.Errorf("stalled=%v pstalled=%v busy=%v", got.Stalled, got.ProgressStalled, got.Busy)
+	}
+}
+
+func TestAssessQuietAndIdleIsStalled(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	lo := now.Add(-11 * time.Minute)
+	r.LastOutputAt = &lo
+	busy := now.Add(-20 * time.Minute)
+	r.CPUBusyAt = &busy
+	got := Assess(r, now, probe(true))
+	if !got.Stalled || got.Busy {
+		t.Errorf("stalled=%v busy=%v", got.Stalled, got.Busy)
+	}
+}
+
+// Busy only matters once the job is quiet past its window.
+func TestAssessBusyNeedsQuiet(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	r.Progress = &Progress{UpdatedAt: now.Add(-time.Minute)}
+	busy := now
+	r.CPUBusyAt = &busy
+	if got := Assess(r, now, probe(true)); got.Busy || got.Stalled {
+		t.Errorf("busy=%v stalled=%v", got.Busy, got.Stalled)
+	}
+}

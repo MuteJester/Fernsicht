@@ -19,9 +19,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/MuteJester/fernsicht/cli/internal/cpu"
 	"github.com/MuteJester/fernsicht/cli/internal/job"
-	"github.com/MuteJester/fernsicht/cli/internal/parse"
 	"github.com/MuteJester/fernsicht/cli/internal/notify"
+	"github.com/MuteJester/fernsicht/cli/internal/parse"
 	"github.com/MuteJester/fernsicht/cli/internal/wrap"
 )
 
@@ -34,7 +35,64 @@ const (
 	flushEvery    = time.Second
 	stopPollEvery = 500 * time.Millisecond
 	logFile       = "output.log"
+
+	// busyShare is the share of one core above which a sample counts
+	// the job as computing.
+	busyShare = 0.05
 )
+
+// sampleEvery is the CPU sampling period: a quarter of the stall
+// window, between 250 ms and 15 s.
+func sampleEvery(stallAfter time.Duration) time.Duration {
+	d := stallAfter / 4
+	if d < 250*time.Millisecond {
+		d = 250 * time.Millisecond
+	}
+	if d > 15*time.Second {
+		d = 15 * time.Second
+	}
+	return d
+}
+
+// sampleCPU marks the job busy whenever its processes used at least
+// busyShare of a core since the previous sample. It is best effort: on
+// the first error it warns once and stops, and stall detection falls
+// back to output and progress alone.
+func sampleCPU(done <-chan struct{}, pids <-chan int, rec *job.Recorder, every time.Duration, errLog io.Writer) {
+	var pid int
+	select {
+	case <-done:
+		return
+	case pid = <-pids:
+	}
+	prev, err := cpu.TreeTime(pid)
+	prevAt := time.Now()
+	if err != nil {
+		fmt.Fprintf(errLog, "[fernsicht] warn: CPU sampling unavailable (%v); stall detection uses output only\n", err)
+		return
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-t.C:
+			cur, err := cpu.TreeTime(pid)
+			now := time.Now()
+			if err != nil {
+				fmt.Fprintf(errLog, "[fernsicht] warn: CPU sampling stopped (%v); stall detection uses output only\n", err)
+				return
+			}
+			// A busy child that exited takes its time with it: the sum
+			// can go down. Only a rise counts.
+			if used := cur - prev; used > 0 && float64(used) >= busyShare*float64(now.Sub(prevAt)) {
+				rec.CPUBusy(now)
+			}
+			prev, prevAt = cur, now
+		}
+	}
+}
 
 // Options configures Run.
 type Options struct {
@@ -93,8 +151,13 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 			userLine(text, boundary)
 		}
 	}
+	pids := make(chan int, 1)
 	w.OnStart = func(pid int) {
 		rec.Started(pid)
+		select {
+		case pids <- pid:
+		default:
+		}
 		if userStart != nil {
 			userStart(pid)
 		}
@@ -107,7 +170,11 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 
 	done := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		sampleCPU(done, pids, rec, sampleEvery(o.StallAfter), o.ErrLog)
+	}()
 	go func() { // stop requests → SIGTERM, once
 		defer wg.Done()
 		t := time.NewTicker(stopPollEvery)

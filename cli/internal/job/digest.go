@@ -133,6 +133,14 @@ func Digest(rec Record, localHost string, now time.Time) string {
 			} else {
 				parts = append(parts, "no output for "+FormatDuration(quiet))
 			}
+		case rec.Busy:
+			parts = append(parts, "running")
+			parts = append(parts, progSeg...)
+			q := quiet
+			if p != nil && p.Fraction < 1 {
+				q = now.Sub(p.UpdatedAt)
+			}
+			parts = append(parts, "quiet for "+FormatDuration(q)+", CPU busy")
 		case p != nil:
 			parts = append(parts, "running")
 			parts = append(parts, progSeg...)

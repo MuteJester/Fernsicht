@@ -240,3 +240,17 @@ func TestDigestBudget(t *testing.T) {
 		}
 	}
 }
+
+// A quiet job that still computes says so instead of STALLED.
+func TestDigestQuietButBusy(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	r := digestBase(now)
+	lo := now.Add(-25 * time.Minute)
+	r.LastOutputAt = &lo
+	r.Busy = true
+	got := Digest(r, "h", now)
+	first := strings.SplitN(got, "\n", 2)[0]
+	if !strings.Contains(first, "running") || !strings.Contains(first, "quiet for 25m, CPU busy") || strings.Contains(got, "STALLED") {
+		t.Errorf("busy digest:\n%s", got)
+	}
+}
