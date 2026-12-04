@@ -12,7 +12,7 @@ import (
 // time must count once they are reaped.
 func TestTreeTimeCountsReapedChildren(t *testing.T) {
 	cmd := exec.Command("sh", "-c", "while :; do /bin/sh -c 'i=0; while [ $i -lt 300 ]; do i=$((i+1)); done'; done")
-	if d := growth(t, cmd); d < 200*time.Millisecond {
-		t.Errorf("forking child loop used %v in 600ms, want >= 200ms", d)
+	if d := growth(t, cmd); d < 300*time.Millisecond {
+		t.Errorf("forking child loop used %v in 1s, want >= 300ms", d)
 	}
 }

@@ -55,19 +55,28 @@ func idleCmd() *exec.Cmd {
 	return exec.Command("sleep", "10")
 }
 
-// growth samples cmd's tree time over 600 ms, after a warm-up.
+// warmUp lets an interpreter finish starting before sampling:
+// PowerShell takes over a second on a CI runner.
+func warmUp() time.Duration {
+	if runtime.GOOS == "windows" {
+		return 4 * time.Second
+	}
+	return 700 * time.Millisecond
+}
+
+// growth samples cmd's tree time over one second, after a warm-up.
 func growth(t *testing.T, cmd *exec.Cmd) time.Duration {
 	t.Helper()
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
-	time.Sleep(700 * time.Millisecond) // let an interpreter finish starting
+	time.Sleep(warmUp())
 	a, err := TreeTime(cmd.Process.Pid)
 	if err != nil {
 		t.Fatalf("TreeTime: %v", err)
 	}
-	time.Sleep(600 * time.Millisecond)
+	time.Sleep(time.Second)
 	b, err := TreeTime(cmd.Process.Pid)
 	if err != nil {
 		t.Fatalf("TreeTime: %v", err)
@@ -76,13 +85,13 @@ func growth(t *testing.T, cmd *exec.Cmd) time.Duration {
 }
 
 func TestTreeTimeGrowsForBusyChild(t *testing.T) {
-	if d := growth(t, busyCmd()); d < 200*time.Millisecond {
-		t.Errorf("busy child used %v in 600ms, want >= 200ms", d)
+	if d := growth(t, busyCmd()); d < 300*time.Millisecond {
+		t.Errorf("busy child used %v in 1s, want >= 300ms", d)
 	}
 }
 
 func TestTreeTimeIdleChild(t *testing.T) {
 	if d := growth(t, idleCmd()); d > 50*time.Millisecond {
-		t.Errorf("idle child used %v in 600ms, want < 50ms", d)
+		t.Errorf("idle child used %v in 1s, want < 50ms", d)
 	}
 }
