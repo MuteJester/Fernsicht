@@ -63,9 +63,9 @@ type completionCmd struct {
 
 // runCompletionFlags are the flags of `fernsicht run`.
 var runCompletionFlags = []string{
-	"--detach", "-d", "--name", "--state-dir", "--stall-after", "--error-pattern",
-	"--no-pty", "--no-unbuffer", "--debug", "--no-detect", "--no-magic", "--strict-magic",
-	"--label", "--quiet", "--digest", "--unit", "--pattern", "--strict", "--output", "--config", "--webhook", "--notify", "--no-notify", "--on-end",
+	"--detach", "-d", "--json", "--name", "--state-dir", "--stall-after", "--error-pattern",
+	"--no-pty", "--debug", "--no-detect", "--quiet", "--digest", "--pattern", "--config",
+	"--notify", "--no-notify", "--on-end",
 }
 
 // completionCmds is the one list of subcommands. Keep in sync with

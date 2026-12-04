@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,7 +18,7 @@ import (
 	"github.com/MuteJester/fernsicht/cli/internal/cfg"
 	"github.com/MuteJester/fernsicht/cli/internal/job"
 	"github.com/MuteJester/fernsicht/cli/internal/notify"
-	"github.com/MuteJester/fernsicht/cli/internal/output"
+
 	"github.com/MuteJester/fernsicht/cli/internal/parse"
 	"github.com/MuteJester/fernsicht/cli/internal/supervisor"
 	"github.com/MuteJester/fernsicht/cli/internal/wrap"
@@ -47,24 +48,17 @@ func runCommand(args []string) int {
 
 // runFlags is the parsed flag bundle shared by `run` and `__supervise`.
 type runFlags struct {
-	noPty       bool
-	noUnbuffer  bool
-	debug       bool
-	noDetect    bool
-	noMagic     bool
-	strictMagic bool
-	label       string
-	quiet       bool
-	digest      bool
-	unit        string
-	patterns    stringSlice // repeated --pattern
-	strict      bool
-	outputMode  string
-	config      string
-	webhook     string
-	notify      bool
-	noNotify    bool
-	onEnd       string
+	noPty    bool
+	debug    bool
+	noDetect bool
+	quiet    bool
+	digest   bool
+	json     bool
+	patterns stringSlice // repeated --pattern
+	config   string
+	notify   bool
+	noNotify bool
+	onEnd    string
 
 	detach        bool
 	name          string
@@ -86,22 +80,15 @@ func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
 	fs.SetOutput(io.Discard)
 
 	fs.BoolVar(&f.noPty, "no-pty", false, "Don't allocate a pty.")
-	fs.BoolVar(&f.noUnbuffer, "no-unbuffer", false, "Don't set PYTHONUNBUFFERED=1 etc.")
 	fs.BoolVar(&f.debug, "debug", false, "Verbose internal logging.")
 	fs.BoolVar(&f.noDetect, "no-detect", false, "Disable Tier-1 auto-detection.")
-	fs.BoolVar(&f.noMagic, "no-magic", false, "Don't intercept __fernsicht__ prefix lines.")
-	fs.BoolVar(&f.strictMagic, "strict-magic", false, "Exit 250 on invalid magic-prefix lines.")
-	fs.StringVar(&f.label, "label", "", "Job label (default: the command).")
 	fs.BoolVar(&f.quiet, "quiet", false, "Suppress fernsicht's own output.")
 	fs.BoolVar(&f.digest, "digest", false, "Send the command's output only to the job log and print the job digest when it ends.")
-	fs.StringVar(&f.unit, "unit", "", "Progress unit (default: it).")
 	fs.Var(&f.patterns, "pattern", "Custom progress regex (repeatable); see: fernsicht magic.")
-	fs.BoolVar(&f.strict, "strict", false, "Exit 255 instead of running unrecorded when the job cannot be recorded.")
-	fs.StringVar(&f.outputMode, "output", "text", "Output mode: text|json.")
+	fs.BoolVar(&f.json, "json", false, "With -d: print the job record as JSON, as status --json does.")
 	fs.StringVar(&f.config, "config", "", "Explicit .fernsicht.toml path.")
-	fs.StringVar(&f.webhook, "webhook", "", "POST the final job record as JSON to URL when the job ends.")
 	fs.BoolVar(&f.notify, "notify", false, "Alert through the configured channels when this job ends, however short it was.")
-	fs.BoolVar(&f.noNotify, "no-notify", false, "No configured alerts for this job (--webhook and --on-end still fire).")
+	fs.BoolVar(&f.noNotify, "no-notify", false, "No configured alerts for this job (--on-end still fires).")
 	fs.StringVar(&f.onEnd, "on-end", "", "Run this shell command when the job ends (job details in FERNSICHT_* variables).")
 
 	fs.BoolVar(&f.detach, "d", false, "Run detached; print the job ID and return.")
@@ -120,7 +107,6 @@ type runSetup struct {
 	fs            *flag.FlagSet
 	flags         runFlags
 	cmdArgs       []string
-	outMode       output.Mode
 	config        *cfg.File
 	customParsers []parse.Parser
 	errorPatterns []*regexp.Regexp
@@ -176,14 +162,11 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 	}
 
 	var err error
-	if s.outMode, err = output.ParseMode(s.flags.outputMode); err != nil {
-		return fail("%v", err)
-	}
 	if s.flags.digest && s.flags.detach {
 		return fail("--digest and -d are exclusive (wait on a detached job with `fernsicht wait`)")
 	}
-	if s.flags.digest && s.outMode == output.ModeJSON {
-		return fail("--digest and --output json are exclusive")
+	if s.flags.json && !s.flags.detach {
+		return fail("--json needs -d")
 	}
 	if s.flags.name != "" {
 		if err := job.ValidateName(s.flags.name); err != nil {
@@ -196,7 +179,6 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 	if s.config, err = loadConfig(s.flags.config); err != nil {
 		return fail("config load: %v", err)
 	}
-	mergeConfigDefaults(&s.flags, s.config)
 
 	if s.customParsers, err = compileCustomPatterns(s.flags.patterns, s.config); err != nil {
 		return fail("%v", err)
@@ -245,21 +227,10 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 		Configured: chans, On: on, MinDuration: minDur,
 		Force: s.flags.notify, Silence: s.flags.noNotify, ErrLog: os.Stderr,
 	}
-	if s.flags.webhook != "" {
-		s.alerts.Explicit = append(s.alerts.Explicit, notify.Webhook(s.flags.webhook))
-	}
 	if s.flags.onEnd != "" {
 		s.alerts.Explicit = append(s.alerts.Explicit, notify.Command(s.flags.onEnd))
 	}
 	return s, 0, true
-}
-
-// mergeConfigDefaults overlays config-file defaults onto unset flag
-// values. Flag > env > config > default.
-func mergeConfigDefaults(f *runFlags, c *cfg.File) {
-	if c == nil {
-		return
-	}
 }
 
 // wrapOptions builds the wrap options for the command (terminal stdio).
@@ -268,11 +239,8 @@ func (s *runSetup) wrapOptions() wrap.Options {
 		Command:       s.cmdArgs[0],
 		Args:          s.cmdArgs[1:],
 		NoPty:         s.flags.noPty,
-		NoUnbuffer:    s.flags.noUnbuffer,
 		Debug:         s.flags.debug,
 		NoDetect:      s.flags.noDetect,
-		NoMagic:       s.flags.noMagic,
-		StrictMagic:   s.flags.strictMagic,
 		CustomParsers: s.customParsers,
 	}
 }
@@ -283,7 +251,7 @@ func (s *runSetup) newRecord(supervisorPID int) *job.Record {
 	now := time.Now()
 	return &job.Record{
 		Name:           s.flags.name,
-		Label:          defaultLabel(s.flags.label, s.cmdArgs),
+		Label:          defaultLabel(s.cmdArgs),
 		Command:        append([]string(nil), s.cmdArgs...),
 		Cwd:            cwd,
 		Host:           localHost(),
@@ -312,14 +280,7 @@ func (s *runSetup) supervisorOptions(st *job.Store, rec *job.Record, w wrap.Opti
 // runForeground supervises the command in this process, with the
 // terminal as its stdio.
 func runForeground(s *runSetup) int {
-	emitter := output.NewEmitter(nil)
-	if s.outMode == output.ModeJSON {
-		emitter = output.NewEmitter(os.Stdout)
-	}
 	w := s.wrapOptions()
-	if s.outMode == output.ModeJSON {
-		w.OnTick = func(t parse.Tick) { emitter.Tick(t.TaskID, t.Value, t.N, t.Total) }
-	}
 
 	st, err := openStore(s.flags.stateDir, s.config)
 	var rec *job.Record
@@ -334,7 +295,6 @@ func runForeground(s *runSetup) int {
 	if !s.flags.quiet && !s.flags.digest {
 		fmt.Fprintf(os.Stderr, "[fernsicht] job %d · status: fernsicht status %d\n", rec.ID, rec.ID)
 	}
-	emitter.JobStart(rec.ID, rec.Name, st.JobDir(rec.ID))
 
 	sw := w
 	if s.flags.digest {
@@ -350,7 +310,6 @@ func runForeground(s *runSetup) int {
 		return runUnrecorded(s, w, err)
 	}
 	code := mirrorExit(res, err)
-	emitter.JobEnd(final.ID, string(final.State), code, final.ElapsedSec)
 	if s.flags.digest {
 		shown := final
 		if cur, err := st.Read(final.ID); err == nil {
@@ -362,17 +321,13 @@ func runForeground(s *runSetup) int {
 	return code
 }
 
-// runUnrecorded handles a job store that cannot be used: with --strict
-// it exits 255, otherwise the command runs anyway (fail-open).
+// runUnrecorded handles a job store that cannot be used: the command
+// runs anyway (fail-open), except under --digest.
 func runUnrecorded(s *runSetup, w wrap.Options, cause error) int {
 	if s.flags.digest {
 		// Running anyway would stream the whole output --digest exists
 		// to keep out of the caller's context.
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: job recording unavailable (%v); --digest needs a recorded job, rerun without it\n", cause)
-		return 255
-	}
-	if s.flags.strict {
-		fmt.Fprintf(os.Stderr, "[fernsicht] error: job recording unavailable: %v\n", cause)
 		return 255
 	}
 	fmt.Fprintf(os.Stderr,
@@ -382,7 +337,7 @@ func runUnrecorded(s *runSetup, w wrap.Options, cause error) int {
 }
 
 // mirrorExit is run's exit code: the command's own (128+N for signal
-// N), 250 for strict-magic, 254 when it could not be spawned.
+// N), 254 when it could not be spawned.
 func mirrorExit(res wrap.Result, err error) int {
 	code := res.ExitCode
 	if err != nil {
@@ -430,12 +385,12 @@ func runDetached(s *runSetup) int {
 		if err == nil {
 			a := readerView(st, *cur)
 			if a.State.Terminal() {
-				printEnded(s, a, st)
+				printEnded(s, a)
 				_ = st.MarkSeen(a.ID)
 				return terminalExitCode(a)
 			}
 			if a.State == job.StateRunning && time.Since(spawned) >= detachMinWindow {
-				printStarted(s, a, st)
+				printStarted(s, a)
 				return 0
 			}
 		}
@@ -444,7 +399,7 @@ func runDetached(s *runSetup) int {
 			if err == nil {
 				shown = *cur
 			}
-			printStarted(s, shown, st)
+			printStarted(s, shown)
 			fmt.Fprintln(os.Stderr, "[fernsicht] warn: supervisor has not reported yet")
 			return 0
 		}
@@ -459,7 +414,7 @@ func superviseArgs(s *runSetup, id int, stateDir string) []string {
 	args := []string{"__supervise", "--job", strconv.Itoa(id), "--state-dir", stateDir}
 	s.fs.Visit(func(fl *flag.Flag) {
 		switch {
-		case fl.Name == "d" || fl.Name == "detach" || fl.Name == "state-dir":
+		case fl.Name == "d" || fl.Name == "detach" || fl.Name == "json" || fl.Name == "state-dir":
 		case fl.Name == "pattern":
 			for _, p := range s.flags.patterns {
 				args = append(args, "--pattern="+p)
@@ -476,9 +431,9 @@ func superviseArgs(s *runSetup, id int, stateDir string) []string {
 	return append(args, s.cmdArgs...)
 }
 
-func printStarted(s *runSetup, rec job.Record, st *job.Store) {
-	if s.outMode == output.ModeJSON {
-		output.NewEmitter(os.Stdout).JobStarted(rec.ID, rec.Name, st.JobDir(rec.ID))
+func printStarted(s *runSetup, rec job.Record) {
+	if s.flags.json {
+		printRecordJSON(rec)
 		return
 	}
 	fmt.Printf("job %d started · %q\n", rec.ID, rec.DisplayName())
@@ -487,17 +442,19 @@ func printStarted(s *runSetup, rec job.Record, st *job.Store) {
 }
 
 // printEnded reports a job that ended inside the startup window: its
-// digest, or in JSON mode one job_end line shaped like job_started.
-func printEnded(s *runSetup, rec job.Record, st *job.Store) {
-	if s.outMode != output.ModeJSON {
-		printDigest(os.Stdout, rec)
+// digest, or with --json its record.
+func printEnded(s *runSetup, rec job.Record) {
+	if s.flags.json {
+		printRecordJSON(rec)
 		return
 	}
-	code := terminalExitCode(rec)
-	if rec.Exit != nil {
-		code = rec.Exit.Code
-	}
-	output.NewEmitter(os.Stdout).JobEnded(rec.ID, rec.Name, st.JobDir(rec.ID), string(rec.State), code, rec.ElapsedSec)
+	printDigest(os.Stdout, rec)
+}
+
+// printRecordJSON prints rec as `status --json` does.
+func printRecordJSON(rec job.Record) {
+	b, _ := json.MarshalIndent(rec, "", "  ")
+	fmt.Println(string(b))
 }
 
 // compileCustomPatterns folds --pattern flag values + config-file
@@ -541,10 +498,7 @@ func compileCustomPatterns(flagPatterns []string, configFile *cfg.File) ([]parse
 }
 
 // defaultLabel computes the job label when the user didn't pass one.
-func defaultLabel(explicit string, cmdArgs []string) string {
-	if explicit != "" {
-		return explicit
-	}
+func defaultLabel(cmdArgs []string) string {
 	// Collapse whitespace runs (including newlines from a multi-line
 	// `python -c` script) so the label is one line.
 	// A path argument (a script, a binary) shows as its base name; an

@@ -9,31 +9,28 @@ import (
 func TestDefaultLabel(t *testing.T) {
 	cases := []struct {
 		name     string
-		explicit string
 		args     []string
 		want     string
 	}{
-		{"explicit wins", "mine", []string{"x"}, "mine"},
-		{"joined", "", []string{"python", "train.py"}, "python train.py"},
-		{"multi-line python -c collapses", "", []string{"python3", "-c", "import time,sys\nfor i in range(30):\n    print(i)\n\tsys.exit(1)"},
+		{"joined", []string{"python", "train.py"}, "python train.py"},
+		{"multi-line python -c collapses", []string{"python3", "-c", "import time,sys\nfor i in range(30):\n    print(i)\n\tsys.exit(1)"},
 			"python3 -c import time,sys for i in range(30): print(i) s..."},
-		{"long is cut to 60", "", []string{"echo", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+		{"long is cut to 60", []string{"echo", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
 			"echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..."},
-		{"cut keeps utf-8 valid", "", []string{"echo", "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"},
+		{"cut keeps utf-8 valid", []string{"echo", "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"},
 			"echo éééééééééééééééééééééééééééééééééééééééééééééééééééé..."},
 	}
 	cases = append(cases, []struct {
 		name     string
-		explicit string
 		args     []string
 		want     string
 	}{
-		{"script path shortened", "", []string{"python3", "/tmp/x/y/train.py", "--epochs", "5"}, "python3 train.py --epochs 5"},
-		{"relative script", "", []string{"./run.sh"}, "run.sh"},
-		{"-c script with spaces kept", "", []string{"bash", "-c", "echo a/b"}, "bash -c echo a/b"},
+		{"script path shortened", []string{"python3", "/tmp/x/y/train.py", "--epochs", "5"}, "python3 train.py --epochs 5"},
+		{"relative script", []string{"./run.sh"}, "run.sh"},
+		{"-c script with spaces kept", []string{"bash", "-c", "echo a/b"}, "bash -c echo a/b"},
 	}...)
 	for _, tc := range cases {
-		if got := defaultLabel(tc.explicit, tc.args); got != tc.want {
+		if got := defaultLabel(tc.args); got != tc.want {
 			t.Errorf("%s: got %q want %q", tc.name, got, tc.want)
 		}
 	}

@@ -220,25 +220,6 @@ func TestRun_AppliesUnbufferEnv(t *testing.T) {
 	}
 }
 
-func TestRun_NoUnbufferDoesNotSetEnv(t *testing.T) {
-	var stdout bytes.Buffer
-	_, err := Run(context.Background(), Options{
-		Command:    "sh",
-		Args:       []string{"-c", "echo \"[${PYTHONUNBUFFERED:-unset}]\""},
-		Env:        []string{"PATH=" + os.Getenv("PATH")},
-		NoPty:      true,
-		NoUnbuffer: true,
-		Stdout:     &stdout,
-		Stderr:     io.Discard,
-	})
-	if err != nil {
-		t.Fatalf("Run returned error: %v", err)
-	}
-	if got := strings.TrimSpace(stdout.String()); got != "[unset]" {
-		t.Errorf("expected PYTHONUNBUFFERED unset with --no-unbuffer; got %q", got)
-	}
-}
-
 type lineRec struct {
 	s string
 	b byte
@@ -322,14 +303,13 @@ func TestRunForcePtyWithNonTTYStdout(t *testing.T) {
 func TestRun_SetsFernsichtJob(t *testing.T) {
 	var stdout bytes.Buffer
 	_, err := Run(context.Background(), Options{
-		Command:    "sh",
-		Args:       []string{"-c", "env | grep '^FERNSICHT_JOB='"},
-		Env:        []string{"PATH=" + os.Getenv("PATH"), "FERNSICHT_JOB=outer"},
-		NoPty:      true,
-		NoUnbuffer: true,
-		JobID:      "7",
-		Stdout:     &stdout,
-		Stderr:     io.Discard,
+		Command: "sh",
+		Args:    []string{"-c", "env | grep '^FERNSICHT_JOB='"},
+		Env:     []string{"PATH=" + os.Getenv("PATH"), "FERNSICHT_JOB=outer"},
+		NoPty:   true,
+		JobID:   "7",
+		Stdout:  &stdout,
+		Stderr:  io.Discard,
 	})
 	if err != nil {
 		t.Fatalf("Run returned error: %v", err)

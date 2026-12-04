@@ -45,14 +45,13 @@ func replay(t *testing.T, fixture []byte) string {
 	}
 	r.Started(1)
 	p := &wrap.Pump{
-		Forward:      io.Discard,
-		Registry:     parse.NewRegistry(),
-		Confidence:   parse.NewConfidence(parse.ConfidenceConfig{}),
-		TUI:          &parse.TUI{},
-		MagicEnabled: true,
-		OnTick:       r.OnTick,
-		OnLine:       r.OnLine,
-		OnLifecycle:  r.OnLifecycle,
+		Forward:     io.Discard,
+		Registry:    parse.NewRegistry(),
+		Confidence:  parse.NewConfidence(parse.ConfidenceConfig{}),
+		TUI:         &parse.TUI{},
+		OnTick:      r.OnTick,
+		OnLine:      r.OnLine,
+		OnLifecycle: r.OnLifecycle,
 	}
 	for len(body) > 0 {
 		i := bytes.IndexAny(body, "\r\n")

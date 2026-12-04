@@ -54,20 +54,8 @@ func TestParse_MagicJSONProducesParseLine(t *testing.T) {
 	}
 }
 
-// --- Strict-magic ---
-
-func TestParse_StrictMagicExits250OnInvalid(t *testing.T) {
-	_, errOut, code := run(t, "run", "--no-pty", "--strict-magic", "--debug", "--",
-		"bash", "-c", `echo "ok"; echo "__fernsicht__ frobulate"; sleep 30`)
-	if code != 250 {
-		t.Errorf("expected exit 250; got %d (stderr=%q)", code, errOut)
-	}
-	if !strings.Contains(errOut, "strict-magic") {
-		t.Errorf("expected 'strict-magic' in stderr; got: %q", errOut)
-	}
-}
-
-func TestParse_NonStrictMagic_WarnsAndContinues(t *testing.T) {
+// An invalid magic line is never fatal: warned under --debug, job goes on.
+func TestParse_InvalidMagicWarnsAndContinues(t *testing.T) {
 	_, errOut, code := run(t, "run", "--no-pty", "--debug", "--",
 		"bash", "-c", `echo "ok"; echo "__fernsicht__ frobulate"; echo "still running"`)
 	if code != 0 {
@@ -78,16 +66,15 @@ func TestParse_NonStrictMagic_WarnsAndContinues(t *testing.T) {
 	}
 }
 
-// --- --no-magic disables interception ---
+// --- magic lines never reach the output ---
 
-func TestParse_NoMagicLeavesPrefixIntact(t *testing.T) {
-	out, _, code := run(t, "run", "--no-pty", "--no-magic", "--debug", "--",
-		"bash", "-c", `echo "__fernsicht__ progress 50/100"`)
+func TestParse_MagicLinesAlwaysStripped(t *testing.T) {
+	out, _, code := run(t, "run", "--no-pty", "--", "bash", "-c", `echo before; echo "__fernsicht__ progress 50/100"; echo after`)
 	if code != 0 {
 		t.Fatalf("expected exit 0; got %d", code)
 	}
-	if !strings.Contains(out, "__fernsicht__") {
-		t.Errorf("with --no-magic, prefix should NOT be stripped; got: %q", out)
+	if strings.Contains(out, "__fernsicht__") || !strings.Contains(out, "before") || !strings.Contains(out, "after") {
+		t.Errorf("stdout %q", out)
 	}
 }
 

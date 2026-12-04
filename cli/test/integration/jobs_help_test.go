@@ -9,7 +9,7 @@ import (
 // stdout and exits 0 (and run's does not need a `--`).
 func TestSubcommandHelp(t *testing.T) {
 	cases := map[string][]string{
-		"run":        {"Usage: fernsicht run", "-detach", "-name", "-stall-after", "-output"},
+		"run":        {"Usage: fernsicht run", "-detach", "-name", "-stall-after", "-json"},
 		"wait":       {"Usage: fernsicht wait", "-until", "-timeout", "-all", "-json"},
 		"ls":         {"Usage: fernsicht ls", "-all", "-json", "-state-dir"},
 		"status":     {"Usage: fernsicht status", "-json", "-state-dir"},

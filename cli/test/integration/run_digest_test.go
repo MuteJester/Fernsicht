@@ -97,7 +97,6 @@ func TestRunDigestConflicts(t *testing.T) {
 	dir := jobsDir(t)
 	for _, args := range [][]string{
 		{"run", "--digest", "-d", "--", "true"},
-		{"run", "--digest", "--output", "json", "--", "true"},
 	} {
 		_, errOut, code := runIn(t, dir, args...)
 		if code != 2 || !strings.Contains(errOut, "--digest") {

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"sync"
 	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/parse"
@@ -52,31 +51,10 @@ type Pump struct {
 	// boundary is '\n', '\r', or 0 (EOF flush / overflow).
 	OnLine func(text string, boundary byte)
 
-	// MagicEnabled / StrictMagic are policy flags.
-	//
-	// Tier-1 enable/disable is encoded in Registry itself: --no-detect
-	// calls Registry.Disable() which empties built-ins. Custom parsers
-	// (--pattern, .fernsicht.toml) survive Disable() and continue to
-	// fire — they're explicit user-asked-for matches, not noisy
-	// auto-detection.
-	MagicEnabled bool // false ≡ --no-magic; pass-through, no interception
-	StrictMagic  bool // true ≡ --strict-magic; invalid magic → fatal
-
 	// Debug, when true, makes the pump emit `[parse]` lines to
 	// EventLog even when OnTick is set — useful for verifying the
 	// parser pipeline end-to-end without inspecting job state.
 	Debug bool
-
-	// OnStrictViolation is invoked once on the first strict-magic
-	// violation so the wrap layer can terminate the wrapped command
-	// immediately (without it, the violation only surfaces after the
-	// command exits naturally — hours later for a long run).
-	OnStrictViolation func()
-
-	// FatalErr captures a strict-magic violation; the wrap layer
-	// reads it after Pump's reader EOFs and exits 250.
-	fatalMu  sync.Mutex
-	fatalErr error
 
 	// State machine for line-start magic-prefix lookahead.
 	state     pumpState
@@ -96,27 +74,6 @@ const (
 	stForwardLine
 	stSuppressMagic
 )
-
-// FatalErr returns the first strict-magic violation seen during the
-// Pump's lifetime, or nil. Wrap layer consults this after EOF.
-func (p *Pump) FatalErr() error {
-	p.fatalMu.Lock()
-	defer p.fatalMu.Unlock()
-	return p.fatalErr
-}
-
-// recordFatal stores the first strict-magic violation. Subsequent
-// violations are silently dropped (we already have something to
-// surface). Returns true if THIS call was the first.
-func (p *Pump) recordFatal(err error) bool {
-	p.fatalMu.Lock()
-	defer p.fatalMu.Unlock()
-	if p.fatalErr == nil {
-		p.fatalErr = err
-		return true
-	}
-	return false
-}
 
 // init lazily wires the LineBuffer.
 func (p *Pump) init() {
@@ -177,7 +134,7 @@ func (p *Pump) Flush() {
 func (p *Pump) processByte(b byte) {
 	switch p.state {
 	case stAwaitLineStart:
-		if !p.MagicEnabled || b != parse.MagicPrefix[0] {
+		if b != parse.MagicPrefix[0] {
 			p.passThrough(b)
 			if b != '\n' && b != '\r' {
 				p.state = stForwardLine
@@ -236,11 +193,9 @@ func (p *Pump) emitLine(stripped, raw []byte) {
 	line := string(stripped)
 
 	// Magic prefix takes precedence over Tier-1 parsing.
-	if p.MagicEnabled {
-		if mp, ok, err := parse.MagicParse(line); ok {
-			p.handleMagic(mp, line, err)
-			return
-		}
+	if mp, ok, err := parse.MagicParse(line); ok {
+		p.handleMagic(mp, line, err)
+		return
 	}
 
 	// Tier-1 + custom-pattern matching. Registry.Disable() (called by
@@ -268,16 +223,9 @@ func (p *Pump) emitLine(stripped, raw []byte) {
 // stripped them from Forward; our job is purely parsing semantics.
 func (p *Pump) handleMagic(mp parse.MagicLine, line string, err error) {
 	if err != nil {
-		// Always warn (regardless of strict).
+		// Warn and go on: a bad progress line never stops the job.
 		fmt.Fprintf(p.errLogOrStderr(),
 			"[fernsicht] warn: invalid magic prefix: %v (line: %q)\n", err, line)
-		if p.StrictMagic {
-			first := p.recordFatal(fmt.Errorf("strict-magic: %v", err))
-			if first && p.OnStrictViolation != nil {
-				// Fire-and-forget — wrap layer kills the process group.
-				p.OnStrictViolation()
-			}
-		}
 		return
 	}
 

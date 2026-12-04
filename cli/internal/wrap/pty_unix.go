@@ -51,4 +51,3 @@ func startPty(cmd *exec.Cmd, cols, rows uint16) (io.ReadWriteCloser, error) {
 	}
 	return master, nil
 }
-

@@ -93,18 +93,19 @@ func TestNotifyLongSuccess(t *testing.T) {
 }
 
 func TestNoNotifySilences(t *testing.T) {
-	s, hook := newNtfy(t), newNtfy(t)
+	s := newNtfy(t)
 	conf := ntfyConfig(t, s, "")
+	out := filepath.Join(t.TempDir(), "ended")
 	_, errOut, code := runIn(t, jobsDir(t), "run", "--config", conf, "--notify", "--no-notify",
-		"--webhook", hook.URL, "--", "sh", "-c", "exit 1")
+		"--on-end", "touch "+out, "--", "sh", "-c", "exit 1")
 	if code != 1 {
 		t.Fatalf("exit %d stderr %q", code, errOut)
 	}
 	if got := s.got(); len(got) != 0 {
 		t.Errorf("ntfy got %+v under --no-notify", got)
 	}
-	if got := hook.got(); len(got) != 1 {
-		t.Errorf("webhook got %d posts, want 1", len(got))
+	if _, err := os.Stat(out); err != nil {
+		t.Errorf("--on-end did not run under --no-notify: %v", err)
 	}
 }
 

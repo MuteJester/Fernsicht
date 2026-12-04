@@ -19,4 +19,3 @@ import (
 func startPty(cmd *exec.Cmd, cols, rows uint16) (io.ReadWriteCloser, error) {
 	return nil, errors.New("pty: not yet supported on Windows; use --no-pty")
 }
-

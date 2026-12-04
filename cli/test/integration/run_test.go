@@ -193,20 +193,6 @@ func TestIntegration_PythonUnbufferedEnvSet(t *testing.T) {
 	}
 }
 
-func TestIntegration_NoUnbufferEnvOmitted(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 not available")
-	}
-	out, _, code := run(t, "run", "--no-pty", "--no-unbuffer", "--",
-		"python3", "-c", "import os; print(os.environ.get('PYTHONUNBUFFERED', 'unset'))")
-	if code != 0 {
-		t.Fatalf("expected exit 0; got %d", code)
-	}
-	if got := strings.TrimSpace(out); got != "unset" {
-		t.Errorf("expected PYTHONUNBUFFERED unset; got %q", got)
-	}
-}
-
 // --- Error paths -------------------------------------------------
 
 func TestIntegration_MissingSeparatorSuggestsFix(t *testing.T) {

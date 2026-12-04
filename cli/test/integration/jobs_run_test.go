@@ -175,25 +175,44 @@ func TestRunDetachReturnsImmediately(t *testing.T) {
 	}
 }
 
+// run -d --json prints the job record, the same object status --json prints.
 func TestRunDetachJSON(t *testing.T) {
 	dir := jobsDir(t)
-	out, errOut, code := runIn(t, dir, "run", "-d", "--output", "json", "--name", "j", "--", "sleep", "30")
+	out, errOut, code := runIn(t, dir, "run", "-d", "--json", "--name", "j", "--", "sleep", "30")
 	if code != 0 {
 		t.Fatalf("exit %d stderr %q", code, errOut)
 	}
-	var ev struct {
-		Event string `json:"event"`
-		ID    int    `json:"id"`
-		Name  string `json:"name"`
-		Dir   string `json:"dir"`
+	defer runIn(t, dir, "stop", "j")
+	var rec job.Record
+	if err := json.Unmarshal([]byte(out), &rec); err != nil {
+		t.Fatalf("stdout is not one JSON object: %q (%v)", out, err)
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &ev); err != nil {
-		t.Fatalf("stdout is not one JSON line: %q (%v)", out, err)
+	if rec.ID != 1 || rec.Name != "j" || rec.State != job.StateRunning {
+		t.Errorf("record id %d name %q state %q", rec.ID, rec.Name, rec.State)
 	}
-	if ev.Event != "job_started" || ev.ID != 1 || ev.Name != "j" || ev.Dir != filepath.Join(dir, "jobs", "1") {
-		t.Errorf("event %+v", ev)
+	st, _, _ := runIn(t, dir, "status", "--json", "j")
+	var again job.Record
+	if err := json.Unmarshal([]byte(st), &again); err != nil || again.ID != rec.ID {
+		t.Errorf("status --json: %q (%v)", st, err)
 	}
-	runIn(t, dir, "stop", "1")
+}
+
+func TestRunJSONNeedsDetach(t *testing.T) {
+	_, errOut, code := runIn(t, jobsDir(t), "run", "--json", "--", "true")
+	if code != 2 || !strings.Contains(errOut, "--json needs -d") {
+		t.Errorf("exit %d stderr %q", code, errOut)
+	}
+}
+
+// Flags that did not serve long jobs are gone.
+func TestTrimmedRunFlagsRejected(t *testing.T) {
+	for _, f := range []string{"--label=x", "--unit=x", "--strict", "--strict-magic", "--no-magic",
+		"--no-unbuffer", "--webhook=http://127.0.0.1:1", "--output=json"} {
+		_, errOut, code := runIn(t, jobsDir(t), "run", f, "--", "true")
+		if code != 2 || !strings.Contains(errOut, "flag provided but not defined") {
+			t.Errorf("run %s: exit %d stderr %q", f, code, errOut)
+		}
+	}
 }
 
 func TestRunDetachEndsInStartupWindow(t *testing.T) {
@@ -285,7 +304,8 @@ func TestWebhookJobEndPayload(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, errOut, code := runIn(t, jobsDir(t), "run", "--webhook", srv.URL, "--", "true"); code != 0 {
+	conf := notifyConfig(t, `webhook = "`+srv.URL+`"`)
+	if _, errOut, code := runIn(t, jobsDir(t), "run", "--config", conf, "--notify", "--", "true"); code != 0 {
 		t.Fatalf("exit %d stderr %q", code, errOut)
 	}
 	mu.Lock()
@@ -313,42 +333,31 @@ func TestURLCommandGone(t *testing.T) {
 }
 
 // A detached job that ends inside the startup window still answers in
-// JSON when --output json is set: one job_end line, no human digest.
+// JSON when --json is set: its final record, no human digest.
 func TestRunDetachJSONEndsInStartupWindow(t *testing.T) {
 	cases := []struct {
 		cmd   []string
 		code  int
-		state string
+		state job.State
 		exit  int
 	}{
-		{[]string{"true"}, 0, "succeeded", 0},
-		{[]string{"false"}, 1, "failed", 1},
+		{[]string{"true"}, 0, job.StateSucceeded, 0},
+		{[]string{"false"}, 1, job.StateFailed, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.cmd[0], func(t *testing.T) {
 			dir := jobsDir(t)
-			args := append([]string{"run", "-d", "--output", "json", "--"}, tc.cmd...)
+			args := append([]string{"run", "-d", "--json", "--"}, tc.cmd...)
 			out, errOut, code := runIn(t, dir, args...)
 			if code != tc.code {
 				t.Fatalf("exit %d, want %d (stdout %q stderr %q)", code, tc.code, out, errOut)
 			}
-			lines := strings.Split(strings.TrimSpace(out), "\n")
-			if len(lines) != 1 {
-				t.Fatalf("want one JSON line, got %d: %q", len(lines), out)
+			var rec job.Record
+			if err := json.Unmarshal([]byte(out), &rec); err != nil {
+				t.Fatalf("stdout is not one JSON object: %q (%v)", out, err)
 			}
-			var ev struct {
-				Event    string `json:"event"`
-				ID       int    `json:"id"`
-				State    string `json:"state"`
-				ExitCode *int   `json:"exit_code"`
-				Dir      string `json:"dir"`
-			}
-			if err := json.Unmarshal([]byte(lines[0]), &ev); err != nil {
-				t.Fatalf("stdout is not JSON: %q (%v)", out, err)
-			}
-			if ev.Event != "job_end" || ev.ID != 1 || ev.State != tc.state || ev.ExitCode == nil || *ev.ExitCode != tc.exit ||
-				ev.Dir != filepath.Join(dir, "jobs", "1") {
-				t.Errorf("event %s", lines[0])
+			if rec.ID != 1 || rec.State != tc.state || rec.Exit == nil || rec.Exit.Code != tc.exit {
+				t.Errorf("record %s", out)
 			}
 		})
 	}

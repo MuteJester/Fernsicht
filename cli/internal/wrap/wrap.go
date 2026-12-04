@@ -47,17 +47,11 @@ type Options struct {
 	// NoPty forces pipe mode even when stdout is a tty.
 	NoPty bool
 
-	// NoUnbuffer disables setting PYTHONUNBUFFERED=1 etc. on the
-	// wrapped command's environment. Default is to set them.
-	NoUnbuffer bool
-
 	// Debug enables verbose internal logging to ErrLog.
 	Debug bool
 
 	// Phase-2 parser flags.
-	NoDetect    bool // disable Tier-1 auto-detection
-	NoMagic     bool // disable __fernsicht__ prefix interception
-	StrictMagic bool // exit 250 on invalid magic-prefix lines
+	NoDetect bool // disable Tier-1 auto-detection
 
 	// OnTick is called for every parsed Tick (Tier-1 or magic).
 	// The supervisor records ticks here. nil → fall back to printing
@@ -141,10 +135,6 @@ type Result struct {
 
 	// Duration is the wall-clock time the wrapped command ran.
 	Duration time.Duration
-
-	// strictMagicErr is set by the pump when --strict-magic is on and
-	// an invalid magic line was seen. Causes ExitCode override to 250.
-	strictMagicErr error
 }
 
 // Errors returned by Run. Wrap-level failures (ErrSpawnFailed) bubble
@@ -153,7 +143,6 @@ type Result struct {
 var (
 	ErrSpawnFailed = errors.New("wrap: failed to spawn wrapped command")
 	ErrPanic       = errors.New("wrap: recovered from panic")
-	ErrStrictMagic = errors.New("wrap: invalid magic-prefix line (--strict-magic)")
 )
 
 // Tunable defaults per CLI plan §9.2 / §9.3. Production code uses
@@ -174,9 +163,7 @@ func buildCmd(opts Options) *exec.Cmd {
 	if cmd.Env == nil {
 		cmd.Env = os.Environ()
 	}
-	if !opts.NoUnbuffer {
-		cmd.Env = applyUnbufferEnv(cmd.Env)
-	}
+	cmd.Env = applyUnbufferEnv(cmd.Env)
 	if opts.JobID != "" {
 		cmd.Env = setEnv(cmd.Env, JobEnv, opts.JobID)
 	}
@@ -259,14 +246,6 @@ func Run(ctx context.Context, opts Options) (result Result, err error) {
 	if result.ExitCode == int(syscall.SIGKILL)+128 {
 		result.Killed = true
 	}
-	// Strict-magic: even if the wrapped command exited 0, surface the
-	// magic-prefix violation. The wrap-level exit code overrides per
-	// CLI plan §4.4 (250).
-	if opts.StrictMagic && result.strictMagicErr != nil {
-		result.ExitCode = 250
-		result.Canceled = false
-		return result, fmt.Errorf("%w: %v", ErrStrictMagic, result.strictMagicErr)
-	}
 	return result, nil
 }
 
@@ -312,9 +291,8 @@ func runPipe(ctx context.Context, cmd *exec.Cmd, opts Options, result *Result) e
 
 	// Shared parser state across both stream pumps.
 	registry, confidence, tui := buildParserState(opts)
-	killCmd := func() { _ = signalGroup(cmd, syscall.SIGTERM) }
-	pumpOut := newPump(opts, opts.Stdout, registry, confidence, tui, killCmd)
-	pumpErr := newPump(opts, opts.Stderr, registry, confidence, tui, killCmd)
+	pumpOut := newPump(opts, opts.Stdout, registry, confidence, tui)
+	pumpErr := newPump(opts, opts.Stderr, registry, confidence, tui)
 
 	gOut, gErr := &gate{w: pumpOut}, &gate{w: pumpErr}
 	var pumpWg sync.WaitGroup
@@ -341,13 +319,6 @@ func runPipe(ctx context.Context, cmd *exec.Cmd, opts Options, result *Result) e
 	gErr.shut(pumpErr.Flush)
 	go func() { stdoutR.Close(); stderrR.Close() }()
 
-	// Strict-magic: the pump records the first violation. Surface it
-	// so Run can convert to exit 250.
-	if e := pumpOut.FatalErr(); e != nil {
-		result.strictMagicErr = e
-	} else if e := pumpErr.FatalErr(); e != nil {
-		result.strictMagicErr = e
-	}
 	return waitErr
 }
 
@@ -396,8 +367,7 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 	defer stopSig()
 
 	registry, confidence, tui := buildParserState(opts)
-	killCmd := func() { _ = signalGroup(cmd, syscall.SIGTERM) }
-	pump := newPump(opts, opts.Stdout, registry, confidence, tui, killCmd)
+	pump := newPump(opts, opts.Stdout, registry, confidence, tui)
 
 	g := &gate{w: pump}
 	drained := make(chan struct{})
@@ -430,10 +400,6 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 	// recording and return; the job ends when its command does.
 	waitOrGrace(drained, g)
 	g.shut(pump.Flush)
-
-	if e := pump.FatalErr(); e != nil {
-		result.strictMagicErr = e
-	}
 	return nil
 }
 
@@ -457,26 +423,18 @@ func buildParserState(opts Options) (*parse.Registry, *parse.Confidence, *parse.
 
 // newPump assembles a Pump with options-derived policy. Each stream
 // gets its own Pump but they share registry/confidence/tui.
-//
-// killCmd is the strict-magic escalation hook: wrap.Run wires it to
-// signalGroup(SIGTERM) so a violation kills the wrapped command
-// immediately instead of waiting for it to exit naturally.
 func newPump(opts Options, forward io.Writer,
-	r *parse.Registry, c *parse.Confidence, t *parse.TUI,
-	killCmd func()) *Pump {
+	r *parse.Registry, c *parse.Confidence, t *parse.TUI) *Pump {
 	return &Pump{
-		Forward:           forward,
-		Registry:          r,
-		Confidence:        c,
-		TUI:               t,
-		EventLog:          errLog(opts),
-		OnTick:            opts.OnTick,
-		OnLifecycle:       opts.OnLifecycle,
-		OnLine:            opts.OnLine,
-		MagicEnabled:      !opts.NoMagic,
-		StrictMagic:       opts.StrictMagic,
-		Debug:             opts.Debug,
-		OnStrictViolation: killCmd,
+		Forward:     forward,
+		Registry:    r,
+		Confidence:  c,
+		TUI:         t,
+		EventLog:    errLog(opts),
+		OnTick:      opts.OnTick,
+		OnLifecycle: opts.OnLifecycle,
+		OnLine:      opts.OnLine,
+		Debug:       opts.Debug,
 	}
 }
 
