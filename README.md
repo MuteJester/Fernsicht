@@ -125,7 +125,7 @@ Scan the QR code with the [ntfy](https://ntfy.sh) app (Android, iOS) and you are
 
 - By default you hear about failures, stalls and successes (`on = [...]`), but only for jobs that ran at least a minute (`min_duration`). At most three stall alerts per job.
 - `fernsicht run --notify` alerts for this job however short it is; `--no-notify` keeps it quiet. `--on-end 'cmd'` and `--webhook URL` fire when this one job ends.
-- An alert holds the job's name, outcome, duration, progress and host. It never holds the command's output or its command line.
+- A phone, desktop or command alert holds the job's name, outcome, duration, progress and host, never its output or command line. A webhook gets the job record, which includes the command line and working directory, but never the output.
 
 ## Use with coding agents
 

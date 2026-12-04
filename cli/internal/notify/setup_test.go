@@ -83,3 +83,39 @@ func TestTOMLString(t *testing.T) {
 		t.Error("not quoted")
 	}
 }
+
+// An edit SetConfigKeys can't make safely is refused and leaves the
+// file as it was, rather than writing a config that no longer parses
+// or that silently lacks the key.
+func TestSetConfigKeysRefusesUnsafeEdits(t *testing.T) {
+	kv := map[string]string{"ntfy_url": TOMLString("https://ntfy.sh/t1")}
+	for _, before := range []string{
+		"[notify]\n\"ntfy_url\" = \"https://old/x\"\n",
+		"[notify]\ncommand = \"\"\"\nntfy_url = 1\n\"\"\"\n",
+	} {
+		p := filepath.Join(t.TempDir(), "c.toml")
+		if err := os.WriteFile(p, []byte(before), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetConfigKeys(p, kv); err == nil {
+			t.Errorf("%q: no error", before)
+		}
+		if got, _ := os.ReadFile(p); string(got) != before {
+			t.Errorf("%q: file changed to %q", before, got)
+		}
+	}
+}
+
+func TestSetConfigKeysSpacedHeader(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "c.toml")
+	if err := os.WriteFile(p, []byte("[ notify ]\ndesktop = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetConfigKeys(p, map[string]string{"ntfy_url": TOMLString("u")}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(p)
+	if string(got) != "[ notify ]\nntfy_url = \"u\"\ndesktop = true\n" {
+		t.Errorf("got %q", got)
+	}
+}

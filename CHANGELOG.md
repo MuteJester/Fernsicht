@@ -49,9 +49,12 @@ machine except the alerts you set up. No accounts, no telemetry, no server.
   the config sets ntfy, desktop, webhook and command channels, the
   events (`on`, default failed, stalled, succeeded) and `min_duration`
   (default 1m). `run --notify`, `--no-notify` and `--on-end CMD`. The
-  webhook also posts `job_stall`. Alerts never carry output.
+  webhook also posts `job_stall`. Alerts never carry output; only the
+  webhook carries the command line (in the job record).
 - `run` returns when the command exits even if a background child keeps
-  its output open (output after a 2 s grace is not recorded).
+  its output open: once the command has exited and its output has been
+  quiet for 2 s (30 s at most), fernsicht stops reading it, so later
+  output from such a child is neither shown nor recorded.
 - **`demo`** starts a detached one-minute demo job and watches it.
 - **`doctor`** checks the state directory and detached start instead of
   the network. Error codes `E060` (state directory not writable) and

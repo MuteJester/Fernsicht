@@ -79,3 +79,46 @@ func TestNoCallbacksAfterReturn(t *testing.T) {
 		}
 	}
 }
+
+// slowWriter is a terminal that drains slowly (a slow SSH link).
+type slowWriter struct{}
+
+func (slowWriter) Write(p []byte) (int, error) {
+	time.Sleep(time.Millisecond)
+	return len(p), nil
+}
+
+// Output the command printed before exiting is never dropped because
+// the terminal is slow to take it: the grace only ends once the output
+// goes quiet.
+func TestDrainSlowTerminalKeepsTail(t *testing.T) {
+	for _, pty := range []bool{true, false} {
+		var mu sync.Mutex
+		var last string
+		_, err := Run(context.Background(), Options{
+			Command:  "sh",
+			Args:     []string{"-c", `head -c 3000 /dev/zero | tr '\0' x; echo; echo FINAL-SUMMARY`},
+			Stdout:   slowWriter{},
+			Stderr:   io.Discard,
+			Stdin:    strings.NewReader(""),
+			ForcePty: pty,
+			NoPty:    !pty,
+			OnLine: func(text string, _ byte) {
+				if text == "" { // the pty's CR-LF
+					return
+				}
+				mu.Lock()
+				last = text
+				mu.Unlock()
+			},
+		})
+		if err != nil {
+			t.Fatalf("pty=%v Run: %v", pty, err)
+		}
+		mu.Lock()
+		if !strings.Contains(last, "FINAL-SUMMARY") {
+			t.Errorf("pty=%v: last line ends %q, want FINAL-SUMMARY", pty, last[max(0, len(last)-40):])
+		}
+		mu.Unlock()
+	}
+}

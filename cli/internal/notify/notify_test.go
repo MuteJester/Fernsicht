@@ -271,3 +271,26 @@ func TestWebhookEvents(t *testing.T) {
 		t.Error("webhook leaks output")
 	}
 }
+
+// The topic is the secret: errors that end up in logs and agent
+// transcripts name the server, never the topic.
+func TestNtfyErrorsHideTopic(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	ev := Event{Kind: KindEnd, Job: job.Record{Name: "x", State: job.StateFailed}}
+	for _, u := range []string{srv.URL + "/fernsicht-secrettopic", "http://127.0.0.1:1/fernsicht-secrettopic"} {
+		err := Ntfy(u).Send(context.Background(), ev)
+		if err == nil || strings.Contains(err.Error(), "secrettopic") {
+			t.Errorf("%s: err = %v", u, err)
+		}
+	}
+}
+
+func TestWindowsCmdLine(t *testing.T) {
+	got := windowsCmdLine(`"C:\Program Files\x.exe" --flag "a b"`)
+	if want := `cmd /S /C ""C:\Program Files\x.exe" --flag "a b""`; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

@@ -144,7 +144,7 @@ Fields (snake_case, omitempty): `t` (time), `type`, `fraction`, `n`, `total`, `l
 ```
 
 - `event` is `job_end` when the job finishes, or `job_stall` when it turns stalled (only from `[notify]`, at most three per job).
-- `job` is the record at that moment, **without `tail` and `errors`**: an alert never carries the command's output.
+- `job` is the record at that moment, **without `tail` and `errors`**: an alert never carries the command's output. It does include `command` (the argv) and `cwd`.
 - One POST, no retries, 5 s timeout. Fields are only ever added.
 
 ## `wait` exit codes

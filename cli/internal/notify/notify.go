@@ -2,9 +2,10 @@
 // alert from a job record and sends it through every configured
 // channel (ntfy, desktop, webhook, command) at once.
 //
-// Alerts never carry the command's output or its command line (argv
-// can hold secrets): only the job's id, name, state, exit code,
-// duration, progress and host.
+// Alerts never carry the command's output. The ntfy, desktop and
+// command channels carry only the job's id, name, state, exit code,
+// duration, progress and host, not its command line (argv can hold
+// secrets); the webhook posts the job record, which includes it.
 package notify
 
 import (

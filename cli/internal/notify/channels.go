@@ -2,12 +2,12 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -26,7 +26,7 @@ func (c ntfyChan) Send(ctx context.Context, e Event) error {
 	title, body := Message(e)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, strings.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("ntfy: %w", err)
+		return errors.New("ntfy: ntfy_url is not a valid URL")
 	}
 	priority, tags := ntfyStyle(e)
 	req.Header.Set("Title", mime.QEncoding.Encode("utf-8", title))
@@ -35,11 +35,16 @@ func (c ntfyChan) Send(ctx context.Context, e Event) error {
 	req.Header.Set("User-Agent", "fernsicht-cli")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("ntfy: %w", err)
+		// url.Error quotes the whole URL; the topic in it is the secret.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return fmt.Errorf("ntfy: %s: %w", req.URL.Host, err)
 	}
 	resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return fmt.Errorf("ntfy: %s returned HTTP %d", c.url, resp.StatusCode)
+		return fmt.Errorf("ntfy: %s returned HTTP %d", req.URL.Host, resp.StatusCode)
 	}
 	return nil
 }
@@ -82,12 +87,7 @@ type commandChan struct{ cmd string }
 func (commandChan) Name() string { return "command" }
 
 func (c commandChan) Send(ctx context.Context, e Event) error {
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = exec.CommandContext(ctx, "cmd", "/C", c.cmd)
-	} else {
-		cmd = exec.CommandContext(ctx, "sh", "-c", c.cmd)
-	}
+	cmd := shellCommand(ctx, c.cmd)
 	cmd.Env = append(os.Environ(), commandEnv(e)...)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("command: %w", err)
@@ -116,3 +116,10 @@ func commandEnv(e Event) []string {
 		"FERNSICHT_JOB_PROGRESS=" + progress,
 	}
 }
+
+// windowsCmdLine is the command line that runs s under cmd.exe as the
+// user typed it. /S with outer quotes makes cmd strip exactly those
+// quotes and keep the rest, so quoted paths like "C:\Program Files\..."
+// survive (Go's own argument quoting uses backslashes, which cmd.exe
+// does not understand).
+func windowsCmdLine(s string) string { return `cmd /S /C "` + s + `"` }

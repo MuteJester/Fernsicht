@@ -27,7 +27,8 @@ const noChannelsHint = "no alert channels configured; run: fernsicht notify setu
 // (a project's .fernsicht.toml, else the user config) is used if it
 // sets any [notify] key, and the user config's [notify] if not: alerts
 // are set up once per user, and a project config that says nothing
-// about them must not switch them off.
+// about them must not switch them off. A user config that can't be read
+// there means no alerts and a warning, never a failed command.
 func notifySection(explicit string, found *cfg.File) (*cfg.NotifySection, error) {
 	if found != nil && (explicit != "" || !found.Notify.IsZero()) {
 		return &found.Notify, nil
@@ -44,7 +45,10 @@ func notifySection(explicit string, found *cfg.File) (*cfg.NotifySection, error)
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		// This file is only consulted for alerts; a fault in it must not
+		// stop jobs that run under another config.
+		fmt.Fprintf(os.Stderr, "[fernsicht] warn: no alerts: %v\n", err)
+		return nil, nil
 	}
 	return &uf.Notify, nil
 }

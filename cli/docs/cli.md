@@ -369,7 +369,7 @@ All three take `--config PATH`.
 
 `[notify]` is read from the first config found, as for every other table; if that is a project's `.fernsicht.toml` without any `[notify]` key, the user config's `[notify]` applies. With `--config`, only that file counts.
 
-A job alerts through these channels on its stall (at most three per job) and its end. `run --notify` alerts on end however short the job was; `--no-notify` turns them off for the run. `--webhook URL` and `--on-end CMD` are per run and always fire when the job ends. All channels send at once and each gets 5 seconds; a failure prints `[fernsicht] warn: notify <channel>: ...` and never changes the job's exit code. An alert holds the job's id, name, state, exit code, duration, progress and host, never its output or command line.
+A job alerts through these channels on its stall (at most three per job) and its end. `run --notify` alerts on end however short the job was; `--no-notify` turns them off for the run. `--webhook URL` and `--on-end CMD` are per run and always fire when the job ends. All channels send at once and each gets 5 seconds; a failure prints `[fernsicht] warn: notify <channel>: ...` and never changes the job's exit code. An ntfy, desktop or command alert holds the job's id, name, state, exit code, duration, progress and host, never its output or command line. A webhook posts the job record, which includes `command` (the argv) and `cwd`, never the output; point it only at a service you would show your command lines to.
 
 ## `fernsicht demo`
 

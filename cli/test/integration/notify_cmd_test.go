@@ -106,3 +106,38 @@ func TestNotifyUserConfigUnderProjectConfig(t *testing.T) {
 		t.Fatalf("published %+v, want the user config's alert", got)
 	}
 }
+
+// A broken user config must not stop jobs in a project with its own
+// config; alerts are skipped with a warning.
+func TestBrokenUserConfigDoesNotBreakRun(t *testing.T) {
+	xdg := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(xdg, "fernsicht"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(xdg, "fernsicht", "config.toml"), []byte("[notify\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	proj := t.TempDir()
+	if err := os.WriteFile(filepath.Join(proj, ".fernsicht.toml"), []byte("[jobs]\nstall_after = \"15m\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(fernsicht(t), "run", "--", "true")
+	cmd.Dir = proj
+	cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+xdg, "HOME="+proj, "FERNSICHT_STATE_DIR="+jobsDir(t))
+	var se strings.Builder
+	cmd.Stderr = &se
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("run: %v, stderr %q", err, se.String())
+	}
+	if !strings.Contains(se.String(), "warn") || !strings.Contains(se.String(), "alerts") {
+		t.Errorf("stderr = %q, want a warning about alerts", se.String())
+	}
+}
+
+// Tests never read the developer's own config: a real ntfy topic there
+// would get pushes from every test job.
+func TestIntegrationIsolatesUserConfig(t *testing.T) {
+	if x := os.Getenv("XDG_CONFIG_HOME"); x == "" || !strings.HasPrefix(x, binTmpDir) {
+		t.Fatalf("XDG_CONFIG_HOME = %q, want a dir under %s", x, binTmpDir)
+	}
+}

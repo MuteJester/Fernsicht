@@ -336,7 +336,7 @@ func runPipe(ctx context.Context, cmd *exec.Cmd, opts Options, result *Result) e
 	// A background child may hold the pipes open; stop recording after
 	// the grace (see drainGrace). Closing a read end a goroutine is
 	// still reading from can block, so close them in the background.
-	waitOrGrace(pumpsDone)
+	waitOrGrace(pumpsDone, gOut, gErr)
 	gOut.shut(pumpOut.Flush)
 	gErr.shut(pumpErr.Flush)
 	go func() { stdoutR.Close(); stderrR.Close() }()
@@ -428,7 +428,7 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 	// gone. A background child that keeps the slave open holds the
 	// master's reads for as long as it lives, so after drainGrace stop
 	// recording and return; the job ends when its command does.
-	waitOrGrace(drained)
+	waitOrGrace(drained, g)
 	g.shut(pump.Flush)
 
 	if e := pump.FatalErr(); e != nil {

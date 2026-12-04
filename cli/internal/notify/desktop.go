@@ -26,7 +26,7 @@ func (desktopChan) Send(ctx context.Context, e Event) error {
 	if _, err := exec.LookPath(argv[0]); err != nil {
 		return fmt.Errorf("desktop: %s not found", argv[0])
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd := desktopCommand(ctx, argv)
 	cmd.Env = append(os.Environ(), env...)
 	if runtime.GOOS == "windows" {
 		// The balloon lives as long as its PowerShell process; let it
