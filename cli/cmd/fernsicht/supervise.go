@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/job"
+	"github.com/MuteJester/fernsicht/cli/internal/notify"
 	"github.com/MuteJester/fernsicht/cli/internal/supervisor"
 )
 
@@ -58,6 +61,7 @@ func superviseCommand(args []string) int {
 		w.ForcePty, w.PtyCols, w.PtyRows = true, 200, 50
 	}
 
+	s.alerts.Wake = codexWake(s.flags.noWake)
 	_, res, err := supervisor.Run(context.Background(), s.supervisorOptions(st, rec, w))
 	if errors.Is(err, supervisor.ErrRecorder) {
 		// Detached, nobody would see an unrecorded run, and readers
@@ -73,4 +77,20 @@ func superviseCommand(args []string) int {
 		return 255
 	}
 	return mirrorExit(res, err)
+}
+
+// codexWake is the wake channel for a job started from a Codex session:
+// Codex sets CODEX_THREAD_ID in the commands it runs, and `run -d`
+// hands its environment to the supervisor. Nil outside Codex, with
+// --no-wake, or when no codex binary is on PATH.
+func codexWake(off bool) notify.Channel {
+	thread := strings.TrimSpace(os.Getenv("CODEX_THREAD_ID"))
+	if off || thread == "" {
+		return nil
+	}
+	exe, err := exec.LookPath("codex")
+	if err != nil {
+		return nil
+	}
+	return notify.CodexWake(exe, thread)
 }

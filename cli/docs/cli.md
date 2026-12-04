@@ -96,6 +96,7 @@ id=$(fernsicht run -d --json -- ./long_test.sh | jq .id)
 | `--on-end CMD` | (none) | Run a shell command when the job ends, with the job in `FERNSICHT_*` variables; see [`notify`](#notify). |
 | `--notify` | off | Alert through the configured channels when this job ends, however short it was. |
 | `--no-notify` | off | No configured alerts for this job. `--on-end` still fires. |
+| `--no-wake` | off | With `-d` inside Codex: don't message the Codex session when the job ends or stalls (see [Codex wake](#codex-wake)). |
 
 ### Detection flags
 
@@ -367,6 +368,21 @@ All three take `--config PATH`.
 | `min_duration` | `"1m"` | End alerts skip jobs shorter than this. Stall alerts don't. |
 
 `[notify]` is read from the first config found, as for every other table; if that is a project's `.fernsicht.toml` without any `[notify]` key, the user config's `[notify]` applies. With `--config`, only that file counts.
+
+### Codex wake
+
+Codex (experimental): when `run -d` is started from a Codex session
+(`CODEX_THREAD_ID` is set) and `codex` is on PATH, the job's supervisor
+runs `codex queue --thread <session> --message <one line>` when the job
+ends and on its first stall, so the agent learns the outcome without
+polling. An open session reads the message right away; a closed one
+when it is resumed. The message holds the job's id, name, state, exit
+code and duration and the command to look closer, never its output or
+command line. It does not depend on `[notify]`, `--notify`,
+`--no-notify` or `min_duration`; `--no-wake` turns it off for one job.
+If `codex` fails or does not answer within 20 seconds, the supervisor
+log gets `[fernsicht] warn: notify codex: ...` and the job's result is
+unchanged.
 
 A job alerts through these channels on its stall (at most three per job) and its end. `run --notify` alerts on end however short the job was; `--no-notify` turns them off for the run. `--on-end CMD` is per run and always fires when the job ends. All channels send at once and each gets 5 seconds; a failure prints `[fernsicht] warn: notify <channel>: ...` and never changes the job's exit code. An ntfy, desktop or command alert holds the job's id, name, state, exit code, duration, progress and host, never its output or command line. A webhook posts the job record, which includes `command` (the argv) and `cwd`, never the output; point it only at a service you would show your command lines to.
 

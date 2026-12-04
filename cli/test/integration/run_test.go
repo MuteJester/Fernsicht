@@ -41,6 +41,9 @@ func TestMain(m *testing.M) {
 	// Never read the developer's own config: a real ntfy topic there
 	// would get a push from every test job.
 	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "xdg-config"))
+	// Run inside Codex, every detached test job would message the
+	// developer's session.
+	_ = os.Unsetenv("CODEX_THREAD_ID")
 
 	code := m.Run()
 

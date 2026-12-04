@@ -59,6 +59,7 @@ type runFlags struct {
 	notify   bool
 	noNotify bool
 	onEnd    string
+	noWake   bool
 
 	detach        bool
 	name          string
@@ -90,6 +91,7 @@ func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
 	fs.BoolVar(&f.notify, "notify", false, "Alert through the configured channels when this job ends, however short it was.")
 	fs.BoolVar(&f.noNotify, "no-notify", false, "No configured alerts for this job (--on-end still fires).")
 	fs.StringVar(&f.onEnd, "on-end", "", "Run this shell command when the job ends (job details in FERNSICHT_* variables).")
+	fs.BoolVar(&f.noWake, "no-wake", false, "With -d inside Codex: don't message the Codex session when the job ends or stalls.")
 
 	fs.BoolVar(&f.detach, "d", false, "Run detached; print the job ID and return.")
 	fs.BoolVar(&f.detach, "detach", false, "Run detached; print the job ID and return.")

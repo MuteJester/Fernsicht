@@ -1,0 +1,77 @@
+package notify
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/MuteJester/fernsicht/cli/internal/job"
+)
+
+// WakeTimeout bounds one message to the agent session: a hung `codex`
+// delays the detached supervisor's exit by at most about this long.
+const WakeTimeout = 20 * time.Second
+
+// CodexWake messages the Codex session thread through the codex binary
+// at exe (`codex queue --thread ID --message TEXT`). It never resumes
+// the session: an open one reads the message now, a closed one when it
+// is resumed.
+func CodexWake(exe, thread string) Channel { return codexWake{exe, thread} }
+
+type codexWake struct{ exe, thread string }
+
+func (codexWake) Name() string { return "codex" }
+
+func (c codexWake) Send(ctx context.Context, e Event) error {
+	cmd := desktopCommand(ctx, []string{c.exe, "queue", "--thread", c.thread, "--message", WakeText(e)})
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	// A child of codex that keeps the pipe open must not hold Wait.
+	cmd.WaitDelay = 2 * time.Second
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("no answer within %s", WakeTimeout)
+		}
+		if msg := firstLine(out.String()); msg != "" {
+			return fmt.Errorf("%v: %s", err, msg)
+		}
+		return err
+	}
+	return nil
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	return clean(s)
+}
+
+// WakeText is the one-line message an agent session gets: what
+// happened and the command to look closer. It never holds the job's
+// output or command line.
+func WakeText(e Event) string {
+	r := e.Job
+	head := fmt.Sprintf("fernsicht: job %d %q", r.ID, clean(r.DisplayName()))
+	if e.Kind == KindStall {
+		return fmt.Sprintf("%s looks stalled: no progress for %s. Check: fernsicht status %d; stop it with: fernsicht stop %d",
+			head, job.FormatDuration(stalledFor(e)), r.ID, r.ID)
+	}
+	what := string(r.State)
+	if r.State == job.StateFailed && r.Exit != nil {
+		if r.Exit.Signal != nil {
+			what += fmt.Sprintf(" (signal %d)", *r.Exit.Signal)
+		} else {
+			what += fmt.Sprintf(" (exit %d)", r.Exit.Code)
+		}
+	}
+	took := job.FormatDuration(time.Duration(r.ElapsedSec * float64(time.Second)))
+	s := fmt.Sprintf("%s %s after %s. Details: fernsicht status %d", head, what, took, r.ID)
+	if r.State == job.StateFailed {
+		s += fmt.Sprintf("; error lines: fernsicht logs %d --errors", r.ID)
+	}
+	return s
+}

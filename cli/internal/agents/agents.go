@@ -19,7 +19,7 @@ const (
 const body = `## Long-running commands (fernsicht)
 
 - If your tool runs background commands and the job can end within this session, run ` + "`fernsicht run --digest --name <name> -- <cmd>`" + ` as one: you get a short digest instead of the full output when it ends.
-- Otherwise run any command expected to take more than ~2 minutes as a job: ` + "`fernsicht run -d --name <name> -- <cmd>`" + `. It keeps running if this session ends.
+- Otherwise run any command expected to take more than ~2 minutes as a job: ` + "`fernsicht run -d --name <name> -- <cmd>`" + `. It keeps running if this session ends; in Codex it also messages this session when it ends or stalls.
 - Then wait with ` + "`fernsicht wait <name>`" + `, run as a background command if your tool can; in the foreground pass a ` + "`--timeout`" + ` shorter than your shell tool's limit (for example ` + "`--timeout 100s`" + `). Never poll with ` + "`sleep`" + ` or re-read logs in a loop.
 - ` + "`wait`" + ` prints a short digest and exits 0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout (call it again).
 - For details use ` + "`fernsicht status <name>`" + ` or ` + "`fernsicht logs <name> --errors`" + ` (or ` + "`--tail 50`" + `); never print the whole log.

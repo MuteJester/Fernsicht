@@ -37,27 +37,47 @@ type Plan struct {
 	MinDuration time.Duration
 	Force       bool // --notify: alert on end whatever the duration
 	Silence     bool // --no-notify: no configured alerts for this run
-	ErrLog      io.Writer
+	// Wake messages the agent session that started the job, on its
+	// end and its first stall, whatever [notify] says; nil for none.
+	Wake   Channel
+	ErrLog io.Writer
 
 	mu     sync.Mutex
 	stalls int
+	woke   bool
 	ended  bool
 }
 
 // Stall alerts that rec stopped advancing, through the configured
 // channels, at most maxStallAlerts times and never after End.
+// It also wakes the agent session on the first stall.
 func (p *Plan) Stall(rec job.Record) {
-	if p == nil || p.Silence || !p.On["stalled"] || len(p.Configured) == 0 {
+	if p == nil {
 		return
 	}
+	e := Event{Kind: KindStall, Job: rec, At: time.Now()}
+	alert := !p.Silence && p.On["stalled"] && len(p.Configured) > 0
 	p.mu.Lock()
-	if p.ended || p.stalls >= maxStallAlerts {
+	if p.ended {
 		p.mu.Unlock()
 		return
 	}
-	p.stalls++
+	wake := p.Wake != nil && !p.woke
+	p.woke = p.woke || wake
+	alert = alert && p.stalls < maxStallAlerts
+	if alert {
+		p.stalls++
+	}
 	p.mu.Unlock()
-	p.send(p.Configured, Event{Kind: KindStall, Job: rec, At: time.Now()})
+	var wg sync.WaitGroup
+	if wake {
+		wg.Add(1)
+		go func() { defer wg.Done(); p.wake(e) }()
+	}
+	if alert {
+		p.send(p.Configured, e)
+	}
+	wg.Wait()
 }
 
 // End alerts that rec finished. It returns when every channel answered
@@ -74,17 +94,37 @@ func (p *Plan) End(rec job.Record) {
 	if !p.Silence && p.On[string(rec.State)] && long {
 		chans = append(chans, p.Configured...)
 	}
-	p.send(chans, Event{Kind: KindEnd, Job: rec, At: time.Now()})
+	e := Event{Kind: KindEnd, Job: rec, At: time.Now()}
+	var wg sync.WaitGroup
+	if p.Wake != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); p.wake(e) }()
+	}
+	p.send(chans, e)
+	wg.Wait()
+}
+
+// wake sends e to the agent session, within WakeTimeout.
+func (p *Plan) wake(e Event) {
+	ctx, cancel := context.WithTimeout(context.Background(), WakeTimeout)
+	defer cancel()
+	if err := p.Wake.Send(ctx, e); err != nil {
+		fmt.Fprintf(p.errLog(), "[fernsicht] warn: notify %s: %s\n", p.Wake.Name(), err)
+	}
+}
+
+func (p *Plan) errLog() io.Writer {
+	if p.ErrLog == nil {
+		return os.Stderr
+	}
+	return p.ErrLog
 }
 
 func (p *Plan) send(chans []Channel, e Event) {
 	if len(chans) == 0 {
 		return
 	}
-	log := p.ErrLog
-	if log == nil {
-		log = os.Stderr
-	}
+	log := p.errLog()
 	for i, err := range Dispatch(context.Background(), chans, e, ChannelTimeout) {
 		if err != nil {
 			msg := strings.TrimPrefix(err.Error(), chans[i].Name()+": ")
