@@ -18,7 +18,7 @@ func TestMCPArgv(t *testing.T) {
 		{"run", `{"command":["ls"],"cwd":"/tmp"}`, []string{"run", "-d", "--", "ls"}, "/tmp"},
 		{"wait", `{"jobs":["a","3"],"until":"progress:0.5"}`,
 			[]string{"wait", "a", "3", "--until", "progress:0.5", "--timeout", "50s"}, ""},
-		{"wait", `{"jobs":["a"],"timeout_sec":9999}`, []string{"wait", "a", "--timeout", "540s"}, ""},
+		{"wait", `{"jobs":["a"],"timeout_sec":9999}`, []string{"wait", "a", "--timeout", "55s"}, ""},
 		{"logs", `{"job":"a"}`, []string{"logs", "a", "--tail", "50"}, ""},
 		{"logs", `{"job":"a","tail":5,"errors":true,"grep":"E\\d"}`,
 			[]string{"logs", "a", "--tail", "5", "--errors", "--grep", `E\d`}, ""},
@@ -87,7 +87,7 @@ func TestWaitNote(t *testing.T) {
 }
 
 func TestToolsListSmall(t *testing.T) {
-	tools := mcpTools("x")
+	tools := mcpTools("x", "")
 	var names []string
 	for _, tl := range tools {
 		names = append(names, tl.Name)
@@ -110,5 +110,32 @@ func TestToolsListSmall(t *testing.T) {
 	b, _ := json.Marshal(map[string]any{"tools": list})
 	if len(b) > 3000 {
 		t.Errorf("tools/list is %d bytes, budget 3000", len(b))
+	}
+}
+
+// Every command the server runs uses the one store the server resolved
+// at startup, so a job run from a project with its own state_dir is
+// still found by status, wait and the rest.
+func TestWithStateDir(t *testing.T) {
+	got := withStateDir([]string{"run", "-d", "--", "ls"}, "/s")
+	if want := []string{"run", "--state-dir", "/s", "-d", "--", "ls"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q", got)
+	}
+	if got := withStateDir([]string{"ls"}, ""); !reflect.DeepEqual(got, []string{"ls"}) {
+		t.Errorf("empty dir: %q", got)
+	}
+}
+
+// A GUI client often starts the server in the filesystem root; a run
+// without cwd then goes to the home directory instead.
+func TestDefaultRunDir(t *testing.T) {
+	for _, c := range []struct{ cwd, want string }{
+		{"/", "/home/u"},
+		{"", "/home/u"},
+		{"/work/proj", "/work/proj"},
+	} {
+		if got := defaultRunDir(c.cwd, "/home/u"); got != c.want {
+			t.Errorf("defaultRunDir(%q) = %q, want %q", c.cwd, got, c.want)
+		}
 	}
 }

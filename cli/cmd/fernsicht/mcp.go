@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MuteJester/fernsicht/cli/internal/job"
 	"github.com/MuteJester/fernsicht/cli/internal/mcp"
 )
 
@@ -25,9 +26,11 @@ const mcpInstructions = "Run long commands as background jobs that outlive this 
 
 const (
 	waitDefaultSec = 50
-	waitMaxSec     = 540
-	logsDefault    = 50
-	logsMax        = 2000
+	// waitMaxSec stays under the 60 s request timeout common MCP clients
+	// use; a longer wait is a client error instead of an answer.
+	waitMaxSec  = 55
+	logsDefault = 50
+	logsMax     = 2000
 )
 
 // jobRefRe is what a job reference (ID, name or last) may look like.
@@ -49,8 +52,20 @@ func mcpCommand(args []string) int {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
 		return 1
 	}
+	// One store for every tool: run executes in its job's cwd, where a
+	// project config could otherwise name a store the others never see.
+	var confDir string
+	if c, err := loadConfig(""); err == nil && c != nil {
+		confDir = c.Jobs.StateDir
+	}
+	stateDir, _ := job.ResolveStateDir("", confDir)
+	if stateDir != "" {
+		if abs, err := filepath.Abs(stateDir); err == nil {
+			stateDir = abs
+		}
+	}
 	s := &mcp.Server{Name: "fernsicht", Version: version, Instructions: mcpInstructions,
-		Tools: mcpTools(exe), Log: os.Stderr}
+		Tools: mcpTools(exe, stateDir), Log: os.Stderr}
 	if err := s.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: mcp: %v\n", err)
 		return 1
@@ -71,8 +86,9 @@ func schema(props, required string) json.RawMessage {
 	return json.RawMessage(s + `}`)
 }
 
-// mcpTools are the six tools; exe is the fernsicht binary they run.
-func mcpTools(exe string) []mcp.Tool {
+// mcpTools are the six tools; exe is the fernsicht binary they run and
+// stateDir the job store they all use ("" = each command resolves it).
+func mcpTools(exe, stateDir string) []mcp.Tool {
 	defs := []struct {
 		name, desc string
 		in         json.RawMessage
@@ -80,7 +96,7 @@ func mcpTools(exe string) []mcp.Tool {
 		{"run", "Start a command as a detached job that outlives this conversation; returns at once.",
 			schema(`"command":{"type":"array","items":{"type":"string"},"minItems":1,"description":"argv, e.g. [\"python\",\"train.py\"]; use [\"sh\",\"-c\",\"...\"] for pipes."},`+
 				`"name":{"type":"string","description":"Short name to refer to it."},`+
-				`"cwd":{"type":"string","description":"Absolute directory to run in."},`+
+				`"cwd":{"type":"string","description":"Absolute directory to run in; pass the project's."},`+
 				`"notify":{"type":"boolean","description":"Alert the user when it ends."}`, `"command"`)},
 		{"list", "List jobs with state, progress and ETA.",
 			schema(`"all":{"type":"boolean","description":"Include every job, not just recent ones."}`, "")},
@@ -88,7 +104,7 @@ func mcpTools(exe string) []mcp.Tool {
 			schema(jobProp, `"job"`)},
 		{"wait", "Block until jobs end, stall or match, or the timeout passes; on exit 4 call again.",
 			schema(jobsProp+`,"until":{"type":"string","description":"done, stalled, progress:F or match:REGEX."},`+
-				`"timeout_sec":{"type":"integer","minimum":1,"maximum":540,"description":"Default 50."}`, `"jobs"`)},
+				`"timeout_sec":{"type":"integer","minimum":1,"maximum":55,"description":"Default 50."}`, `"jobs"`)},
 		{"logs", "Show part of a job's output.",
 			schema(jobProp+`,"tail":{"type":"integer","minimum":1,"maximum":2000,"description":"Last N lines (default 50)."},`+
 				`"errors":{"type":"boolean","description":"Only spotted error lines."},`+
@@ -100,7 +116,7 @@ func mcpTools(exe string) []mcp.Tool {
 		name := d.name
 		tools = append(tools, mcp.Tool{Name: name, Description: d.desc, InputSchema: d.in,
 			Call: func(ctx context.Context, args json.RawMessage) mcp.Result {
-				return callTool(ctx, exe, name, args)
+				return callTool(ctx, exe, stateDir, name, args)
 			}})
 	}
 	return tools
@@ -225,10 +241,16 @@ func toolArgv(tool string, raw json.RawMessage) ([]string, string, error) {
 }
 
 // callTool runs one tool as `exe <argv>` and turns its output into a result.
-func callTool(ctx context.Context, exe, tool string, args json.RawMessage) mcp.Result {
+func callTool(ctx context.Context, exe, stateDir, tool string, args json.RawMessage) mcp.Result {
 	argv, dir, err := toolArgv(tool, args)
 	if err != nil {
 		return mcp.Result{Text: err.Error(), IsError: true}
+	}
+	argv = withStateDir(argv, stateDir)
+	if tool == "run" && dir == "" {
+		cwd, _ := os.Getwd()
+		home, _ := os.UserHomeDir()
+		dir = defaultRunDir(cwd, home)
 	}
 	if tool == "run" {
 		// Starting a job takes seconds and must not stop halfway (a
@@ -297,4 +319,25 @@ func capOutput(s string, limit int) string {
 		keep = keep[i+1:]
 	}
 	return noteFor(len(s)-len(keep)) + keep
+}
+
+// withStateDir adds --state-dir dir right after the subcommand.
+func withStateDir(argv []string, dir string) []string {
+	if dir == "" {
+		return argv
+	}
+	out := append([]string{argv[0], "--state-dir", dir}, argv[1:]...)
+	return out
+}
+
+// defaultRunDir is where a run without cwd goes: the server's own
+// directory, unless that is the filesystem root (as when a GUI client
+// starts the server), where the home directory is the safer guess.
+func defaultRunDir(cwd, home string) string {
+	if cwd == "" || filepath.Dir(cwd) == cwd {
+		if home != "" {
+			return home
+		}
+	}
+	return cwd
 }

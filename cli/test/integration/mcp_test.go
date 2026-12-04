@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,8 +25,16 @@ type mcpClient struct {
 
 func newMCPClient(t *testing.T, state string) *mcpClient {
 	t.Helper()
+	return newMCPClientEnv(t, "", append(os.Environ(), "FERNSICHT_STATE_DIR="+state))
+}
+
+// newMCPClientEnv starts the server in dir ("" = this directory) with
+// exactly env.
+func newMCPClientEnv(t *testing.T, dir string, env []string) *mcpClient {
+	t.Helper()
 	cmd := exec.Command(fernsicht(t), "mcp")
-	cmd.Env = append(os.Environ(), "FERNSICHT_STATE_DIR="+state)
+	cmd.Dir = dir
+	cmd.Env = env
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -224,5 +233,34 @@ func TestMCPRunCompletesWhenClientLeaves(t *testing.T) {
 	}
 	if out, _, _ := runIn(t, state, "logs", "leaver"); !strings.Contains(out, "left-marker") {
 		t.Errorf("logs: %q", out)
+	}
+}
+
+// With no FERNSICHT_STATE_DIR, a project config's state_dir must not
+// split jobs between two stores: a job started there through run is
+// found by status.
+func TestMCPProjectStateDirSeesItsJobs(t *testing.T) {
+	fernsicht(t)
+	home, proj, other := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(proj, ".fernsicht.toml"),
+		[]byte("[jobs]\nstate_dir = \""+other+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "FERNSICHT_STATE_DIR=") && !strings.HasPrefix(kv, "HOME=") && !strings.HasPrefix(kv, "XDG_STATE_HOME=") {
+			env = append(env, kv)
+		}
+	}
+	env = append(env, "HOME="+home, "XDG_STATE_HOME="+filepath.Join(home, "state"))
+	c := newMCPClientEnv(t, home, env)
+	if text, isErr := c.tool("run", fmt.Sprintf(`{"command":["sh","-c","sleep 1"],"name":"p","cwd":%q}`, proj)); isErr {
+		t.Fatalf("run: %s", text)
+	}
+	if text, isErr := c.tool("status", `{"job":"p"}`); isErr {
+		t.Errorf("status after run: %s", text)
+	}
+	if text, isErr := c.tool("wait", `{"jobs":["p"],"timeout_sec":20}`); isErr || !strings.Contains(text, "exit 0: succeeded") {
+		t.Errorf("wait: %s", text)
 	}
 }

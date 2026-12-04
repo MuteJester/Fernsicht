@@ -156,7 +156,7 @@ fernsicht agents install                   # adds a short instructions block to 
 {"mcpServers": {"fernsicht": {"command": "fernsicht", "args": ["mcp"]}}}
 ```
 
-Claude Code can add it with `claude mcp add fernsicht -- fernsicht mcp`, but rarely needs to: it has a shell, and the plugin's skill and the CLI cost fewer tokens than six tool schemas. Jobs started through MCP are ordinary jobs, so `fernsicht ls` shows them and they keep running when the client quits.
+Desktop apps often start with a short `PATH`; if the client cannot find `fernsicht`, put the full path from `which fernsicht` (Windows: `where fernsicht`) in `"command"`. Claude Code can add it with `claude mcp add fernsicht -- fernsicht mcp`, but rarely needs to: it has a shell, and the plugin's skill and the CLI cost fewer tokens than six tool schemas. Jobs started through MCP are ordinary jobs, so `fernsicht ls` shows them and they keep running when the client quits.
 
 **Anything else:** paste the output of `fernsicht agents snippet` into the agent's instructions.
 

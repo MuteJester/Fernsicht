@@ -355,10 +355,10 @@ Each tool runs the matching CLI command, so its text and exit codes are the CLI'
 
 | Tool | Arguments | Runs |
 |---|---|---|
-| `run` | `command` (argv array, required), `name`, `cwd` (absolute), `notify` | `fernsicht run -d [--name] [--notify] -- command...` in `cwd` (default: the server's directory) |
+| `run` | `command` (argv array, required), `name`, `cwd` (absolute), `notify` | `fernsicht run -d [--name] [--notify] -- command...` in `cwd` (default: the server's directory, or your home directory when that is the filesystem root, as under most GUI clients) |
 | `list` | `all` | `fernsicht ls [--all]` |
 | `status` | `job` (required) | `fernsicht status <job>` |
-| `wait` | `jobs` (required), `until`, `timeout_sec` (default 50, at most 540) | `fernsicht wait <jobs> [--until] --timeout <N>s` |
+| `wait` | `jobs` (required), `until`, `timeout_sec` (default 50, at most 55: common clients give up on a request after 60 s) | `fernsicht wait <jobs> [--until] --timeout <N>s` |
 | `logs` | `job` (required), `tail` (default 50, at most 2000), `errors`, `grep` | `fernsicht logs <job> --tail N [--errors] [--grep]` |
 | `stop` | `job` (required) | `fernsicht stop <job>` |
 
@@ -366,7 +366,7 @@ Each tool runs the matching CLI command, so its text and exit codes are the CLI'
 - `wait` ends its text with `exit N: <meaning>` (0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout, 5 condition matched). On exit 4, call `wait` again. A job that failed is a normal result, not a tool error; usage errors and unknown jobs are tool errors.
 - A job reference is an ID, a name or `last`; anything else is refused.
 - Results keep the last 16 KiB of output, after a note saying how much was cut.
-- The server inherits its environment, so `FERNSICHT_STATE_DIR` and the config apply as for the CLI. Calls run concurrently, and a cancelled call stops its command.
+- The server picks one job store when it starts (`FERNSICHT_STATE_DIR`, else `state_dir` from the config found from its own directory, else the default) and every tool uses it, so a job started in a project with its own `state_dir` is still found. Other settings of the job's project config, such as `stall_after` or `[notify]`, apply to `run` as for the CLI. Calls run concurrently, and a cancelled call stops its command.
 - `run` runs any command it is given. Your client's tool approval is the gate; keep it on for `run` if you would not let the model type into a shell.
 
 ## `fernsicht notify`
