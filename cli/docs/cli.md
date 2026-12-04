@@ -172,14 +172,14 @@ fernsicht ls [--all] [--json] [--brief [--mark-seen] [--cwd DIR]] [--state-dir D
 Lists jobs: `ID`, `NAME`, `STATE`, `PROGRESS`, `ETA` and `AGE`. `AGE` is
 the time since the job started. By default it shows running jobs, plus
 jobs that ended in the last 24 hours or that no reader has looked at
-yet (marked `(new)`). `--all` shows every job still in the store;
+yet (marked `(unseen)`). `--all` shows every job still in the store;
 `--json` prints the records as a JSON array. A `HOST` column appears
 when the store holds jobs from other machines (shared home).
 
 ```
-ID  NAME   STATE            PROGRESS  ETA   AGE
-3   train  running          63%       38m   1h02m
-4   eval   succeeded (new)  100%      -     12m
+ID  NAME   STATE               PROGRESS  ETA   AGE
+3   train  running             63%       38m   1h02m
+4   eval   succeeded (unseen)  100%      -     12m
 ```
 
 A job that reports a bare count with no total shows the count
@@ -200,7 +200,7 @@ does not consume another project's news; an empty `DIR` lists all.
 
 ```
 job 9 "train" running 12m · 82%
-job 7 "align" FAILED 40m ago · 95% (not yet seen)
+job 7 "align" FAILED 40m ago · 95% (unseen)
 ```
 
 Exit code: 0.
@@ -329,11 +329,14 @@ instead of whole logs, and check `fernsicht ls` at session start.
 `install` adds that block to `./AGENTS.md`, which Codex, Cursor, Copilot
 and other agents read. Use `--file GEMINI.md` or `--file CLAUDE.md` for
 agents that read those files instead. The block sits between
-`<!-- fernsicht:start -->` and `<!-- fernsicht:end -->`; running
-`install` again replaces only that block and leaves the rest of the
-file, including its line endings, untouched. It prints `updated FILE`
-or `FILE already up to date`. A file with a lone or repeated marker is
-left alone with an error (exit 1).
+`<!-- fernsicht:start -->` and `<!-- fernsicht:end -->`, each alone on
+its line (a marker quoted inside other text does not count). Running
+`install` again replaces only that block, so edits inside it are not
+kept, and leaves the rest of the file untouched; new lines use the
+file's first line ending. It prints `added the fernsicht block to FILE`,
+`replaced the fernsicht block in FILE (edits inside the markers are not
+kept)` or `FILE already up to date`. A file with a lone or repeated
+marker is left alone with an error (exit 1).
 
 ## `fernsicht demo`
 

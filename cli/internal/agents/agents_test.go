@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"runtime"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,7 +34,8 @@ func TestSnippetContent(t *testing.T) {
 
 func TestInstallCreatesFile(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "AGENTS.md")
-	changed, err := Install(p)
+	res, err := Install(p)
+	changed := res != Unchanged
 	if err != nil || !changed {
 		t.Fatalf("changed=%v err=%v", changed, err)
 	}
@@ -60,7 +62,8 @@ func TestInstallReplacesOldBlockKeepsTheRest(t *testing.T) {
 	after := "\n## Testing\n\nRun go test.\n"
 	old := StartMarker + "\nold instructions\n" + EndMarker + "\n"
 	os.WriteFile(p, []byte(before+old+after), 0o644)
-	changed, err := Install(p)
+	res, err := Install(p)
+	changed := res != Unchanged
 	if err != nil || !changed {
 		t.Fatalf("changed=%v err=%v", changed, err)
 	}
@@ -76,7 +79,8 @@ func TestInstallTwiceIsUpToDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := read(t, p)
-	changed, err := Install(p)
+	res, err := Install(p)
+	changed := res != Unchanged
 	if err != nil || changed {
 		t.Fatalf("second install: changed=%v err=%v", changed, err)
 	}
@@ -96,7 +100,7 @@ func TestInstallKeepsCRLF(t *testing.T) {
 	if got != want {
 		t.Errorf("got %q", got)
 	}
-	if changed, _ := Install(p); changed {
+	if res, _ := Install(p); res != Unchanged {
 		t.Errorf("CRLF file not recognised as up to date")
 	}
 }
@@ -156,5 +160,59 @@ func TestSnippetMentionsDigest(t *testing.T) {
 	}
 	if n := strings.Count(s, "\n") - 2; n > 8 {
 		t.Errorf("snippet body is %d lines, budget 8", n)
+	}
+}
+
+func TestInstallMixedLineEndingsUsesFirst(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "AGENTS.md")
+	os.WriteFile(p, []byte("a\nb\r\nc\n"), 0o644)
+	if _, err := Install(p); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := read(t, p), "a\nb\r\nc\n\n"+Snippet(); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+func TestInstallIgnoresInlineMarker(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "AGENTS.md")
+	doc := "see `" + StartMarker + "` here\n"
+	os.WriteFile(p, []byte(doc), 0o644)
+	res, err := Install(p)
+	if err != nil || res != Added {
+		t.Fatalf("res=%v err=%v", res, err)
+	}
+	if got := read(t, p); got != doc+"\n"+Snippet() {
+		t.Errorf("got %q", got)
+	}
+	if res, _ := Install(p); res != Unchanged {
+		t.Errorf("second install = %v, want Unchanged", res)
+	}
+}
+
+func TestInstallResults(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "AGENTS.md")
+	if res, _ := Install(p); res != Added {
+		t.Errorf("first = %v, want Added", res)
+	}
+	os.WriteFile(p, []byte(strings.Replace(Snippet(), "fernsicht ls", "my edit", 1)), 0o644)
+	if res, _ := Install(p); res != Replaced {
+		t.Errorf("edited = %v, want Replaced", res)
+	}
+	if res, _ := Install(p); res != Unchanged {
+		t.Errorf("again = %v, want Unchanged", res)
+	}
+}
+
+func TestInstallReadOnlyDirMessage(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX permissions and a non-root user")
+	}
+	dir := t.TempDir()
+	os.Chmod(dir, 0o500)
+	defer os.Chmod(dir, 0o700)
+	_, err := Install(filepath.Join(dir, "AGENTS.md"))
+	if err == nil || !strings.Contains(err.Error(), dir) || !strings.Contains(err.Error(), "not writable") {
+		t.Fatalf("err = %v", err)
 	}
 }

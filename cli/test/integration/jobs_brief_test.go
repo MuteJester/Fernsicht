@@ -67,7 +67,7 @@ func TestLsBriefLines(t *testing.T) {
 	if !regexp.MustCompile(`^job 2 "r" running \S+$`).MatchString(lines[0]) {
 		t.Errorf("line 1 = %q", lines[0])
 	}
-	if !regexp.MustCompile(`^job 1 "f" FAILED \S+ ago \(not yet seen\)$`).MatchString(lines[1]) {
+	if !regexp.MustCompile(`^job 1 "f" FAILED \S+ ago \(unseen\)$`).MatchString(lines[1]) {
 		t.Errorf("line 2 = %q", lines[1])
 	}
 }
@@ -183,5 +183,17 @@ func TestLsBriefCwdScope(t *testing.T) {
 	out, _ = runFrom(t, dir, projA, "ls", "--brief", "--cwd", "")
 	if len(briefLines(out)) != 1 {
 		t.Fatalf("empty --cwd should not filter:\n%s", out)
+	}
+}
+
+func TestLsBriefNoStateDirCreated(t *testing.T) {
+	fernsicht(t)
+	missing := filepath.Join(t.TempDir(), "none")
+	out, _, code := run(t, "ls", "--brief", "--state-dir", missing)
+	if code != 0 || out != "" {
+		t.Fatalf("exit %d out %q", code, out)
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Errorf("ls --brief created %s (stat err %v)", missing, err)
 	}
 }

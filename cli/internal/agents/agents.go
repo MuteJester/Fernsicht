@@ -31,54 +31,77 @@ func Snippet() string {
 	return StartMarker + "\n" + body + EndMarker + "\n"
 }
 
+// InstallResult says what Install did to the file.
+type InstallResult int
+
+const (
+	Unchanged InstallResult = iota // the file already held the current block
+	Added                          // the block was added (or the file created)
+	Replaced                       // an existing block was replaced
+)
+
 // Install puts the snippet into the file at path: it creates the file,
 // appends the block after one blank line, or replaces an existing block.
-// Everything outside the block is kept byte for byte, including CRLF line
-// endings. changed is false when the file already holds the current block.
-// A file with a broken block (a lone or repeated marker) is not written.
-func Install(path string) (changed bool, err error) {
+// Everything outside the block is kept byte for byte; new lines use the
+// file's first line ending. Markers count only alone on a line, so a
+// marker quoted in the text is left alone. A file with a broken block
+// (a lone or repeated marker) is not written.
+func Install(path string) (InstallResult, error) {
 	path = resolveLink(path)
 	old, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return false, err
+		return Unchanged, err
 	}
 	s := string(old)
 	nl := "\n"
-	if strings.Contains(s, "\r\n") {
+	if k := strings.IndexByte(s, '\n'); k > 0 && s[k-1] == '\r' {
 		nl = "\r\n"
 	}
 	blk := strings.ReplaceAll(Snippet(), "\n", nl)
 
-	starts, ends := strings.Count(s, StartMarker), strings.Count(s, EndMarker)
-	i, j := strings.Index(s, StartMarker), strings.Index(s, EndMarker)
+	starts, ends := markerLines(s, StartMarker), markerLines(s, EndMarker)
 	var next string
+	res := Added
 	switch {
-	case starts == 0 && ends == 0:
+	case len(starts) == 0 && len(ends) == 0:
 		next = s
 		if next != "" {
-			if !strings.HasSuffix(next, nl) {
+			if !strings.HasSuffix(next, "\n") {
 				next += nl
 			}
-			if !strings.HasSuffix(next, nl+nl) {
+			if !strings.HasSuffix(strings.TrimSuffix(strings.TrimSuffix(next, "\n"), "\r"), "\n") {
 				next += nl
 			}
 		}
 		next += blk
-	case starts == 1 && ends == 1 && i < j:
-		end := j + len(EndMarker)
-		if strings.HasPrefix(s[end:], "\r\n") {
-			end += 2
-		} else if strings.HasPrefix(s[end:], "\n") {
-			end++
-		}
-		next = s[:i] + blk + s[end:]
+	case len(starts) == 1 && len(ends) == 1 && starts[0][0] < ends[0][0]:
+		next = s[:starts[0][0]] + blk + s[ends[0][1]:]
+		res = Replaced
 	default:
-		return false, fmt.Errorf("%s has a broken fernsicht block (%d start and %d end markers); fix or remove it, then run this again", path, starts, ends)
+		return Unchanged, fmt.Errorf("%s has a broken fernsicht block (%d start and %d end markers); fix or remove it, then run this again", path, len(starts), len(ends))
 	}
 	if next == s {
-		return false, nil
+		return Unchanged, nil
 	}
-	return true, writeAtomic(path, []byte(next))
+	return res, writeAtomic(path, []byte(next))
+}
+
+// markerLines returns [start, end) of every line of s that holds only
+// marker (surrounding whitespace aside); end includes the line ending.
+func markerLines(s, marker string) [][2]int {
+	var out [][2]int
+	for pos := 0; pos < len(s); {
+		end := strings.IndexByte(s[pos:], '\n')
+		next := len(s)
+		if end >= 0 {
+			next = pos + end + 1
+		}
+		if strings.TrimSpace(s[pos:next]) == marker {
+			out = append(out, [2]int{pos, next})
+		}
+		pos = next
+	}
+	return out
 }
 
 // resolveLink returns the file a symlink points to, so that installing
@@ -108,9 +131,10 @@ func writeAtomic(path string, data []byte) error {
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".fernsicht-agents-*")
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".fernsicht-agents-*")
 	if err != nil {
-		return err
+		return fmt.Errorf("cannot write %s: %s is not writable: %w", path, dir, err)
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(data); err != nil {

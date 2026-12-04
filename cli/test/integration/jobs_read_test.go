@@ -24,20 +24,20 @@ func TestLsShowsRunningAndNew(t *testing.T) {
 			t.Errorf("ls output missing %q:\n%s", col, out)
 		}
 	}
-	if strings.Count(out, "(new)") != 1 || !strings.Contains(out, "failed (new)") {
-		t.Errorf("want exactly the failed job marked new:\n%s", out)
+	if strings.Count(out, "(unseen)") != 1 || !strings.Contains(out, "failed (unseen)") {
+		t.Errorf("want exactly the failed job marked unseen:\n%s", out)
 	}
 	// ls must not mark seen.
 	out, _, _ = runIn(t, dir, "ls")
-	if !strings.Contains(out, "(new)") {
+	if !strings.Contains(out, "(unseen)") {
 		t.Errorf("ls marked job seen:\n%s", out)
 	}
 	if _, _, code := runIn(t, dir, "status", "2"); code != 0 {
 		t.Fatalf("status exit %d", code)
 	}
 	out, _, _ = runIn(t, dir, "ls")
-	if strings.Contains(out, "(new)") {
-		t.Errorf("(new) still shown after status:\n%s", out)
+	if strings.Contains(out, "(unseen)") {
+		t.Errorf("(unseen) still shown after status:\n%s", out)
 	}
 	if !strings.Contains(out, "failed") {
 		t.Errorf("seen job should still be listed (ended <24h):\n%s", out)

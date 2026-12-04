@@ -48,6 +48,19 @@ func Open(dir string) (*Store, error) {
 	return &Store{Dir: dir}, nil
 }
 
+// OpenExisting returns the store at dir without creating anything; it
+// fails when dir holds no jobs directory.
+func OpenExisting(dir string) (*Store, error) {
+	fi, err := os.Stat(filepath.Join(dir, "jobs"))
+	if err != nil {
+		return nil, fmt.Errorf("job: open store: %w", err)
+	}
+	if !fi.IsDir() {
+		return nil, fmt.Errorf("job: open store: %s is not a directory", filepath.Join(dir, "jobs"))
+	}
+	return &Store{Dir: dir}, nil
+}
+
 func (s *Store) jobsDir() string { return filepath.Join(s.Dir, "jobs") }
 
 // JobDir returns the directory of job id.

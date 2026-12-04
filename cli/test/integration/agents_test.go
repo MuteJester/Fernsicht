@@ -19,7 +19,7 @@ func TestAgentsInstall(t *testing.T) {
 	dir := jobsDir(t)
 	p := filepath.Join(dir, "AGENTS.md")
 	out, _, code := runIn(t, dir, "agents", "install", "--file", p)
-	if code != 0 || !strings.Contains(out, "updated "+p) {
+	if code != 0 || !strings.Contains(out, "added the fernsicht block to "+p) {
 		t.Fatalf("exit %d out %q", code, out)
 	}
 	snip, _, _ := runIn(t, dir, "agents", "snippet")
@@ -30,6 +30,11 @@ func TestAgentsInstall(t *testing.T) {
 	out, _, code = runIn(t, dir, "agents", "install", "--file", p)
 	if code != 0 || !strings.Contains(out, p+" already up to date") {
 		t.Fatalf("second run: exit %d out %q", code, out)
+	}
+	os.WriteFile(p, []byte(strings.Replace(snip, "fernsicht ls", "my edit", 1)), 0o644)
+	out, _, code = runIn(t, dir, "agents", "install", "--file", p)
+	if code != 0 || !strings.Contains(out, "replaced the fernsicht block in "+p+" (edits inside the markers are not kept)") {
+		t.Fatalf("edited block: exit %d out %q", code, out)
 	}
 }
 

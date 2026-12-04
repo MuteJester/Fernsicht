@@ -41,6 +41,23 @@ func openStore(flagDir string, c *cfg.File) (*job.Store, error) {
 	return job.Open(dir)
 }
 
+// openExistingStore is openStore for readers that must not create the
+// state directory; it fails when there is none.
+func openExistingStore(flagDir string, c *cfg.File) (*job.Store, error) {
+	var confDir string
+	if c != nil {
+		confDir = c.Jobs.StateDir
+	}
+	dir, err := job.ResolveStateDir(flagDir, confDir)
+	if err != nil {
+		return nil, err
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	return job.OpenExisting(dir)
+}
+
 // retention is how long finished jobs are kept.
 func retention(c *cfg.File) time.Duration {
 	days := defaultRetentionDays

@@ -153,7 +153,7 @@ func lsCommand(args []string) int {
 			state = "stalled"
 		}
 		if r.new {
-			state += " (new)"
+			state += " (unseen)"
 		}
 		progress, eta := "-", "-"
 		if p := rec.Progress; p != nil {
@@ -296,7 +296,8 @@ func lsBrief(stateDir, config, scope string, markSeen bool, w io.Writer) {
 	if err != nil {
 		return
 	}
-	st, err := openStore(stateDir, c)
+	// A session-start hook runs this everywhere: never create a store.
+	st, err := openExistingStore(stateDir, c)
 	if err != nil {
 		return
 	}
@@ -380,7 +381,7 @@ func dirMatcher(dir string) func(string) bool {
 }
 
 // briefLine renders one `ls --brief` line, e.g.
-// `job 7 "align" FAILED 40m ago (not yet seen)` or
+// `job 7 "align" FAILED 40m ago (unseen)` or
 // `job 9 "train" running 12m · 82%`.
 func briefLine(rec job.Record, now time.Time) string {
 	name := rec.DisplayName()
@@ -401,8 +402,12 @@ func briefLine(rec job.Record, now time.Time) string {
 	line := fmt.Sprintf("job %d %q %s ", rec.ID, name, word)
 	if rec.State.Terminal() {
 		end := rec.StartedAt
-		if rec.EndedAt != nil {
+		switch {
+		case rec.EndedAt != nil:
 			end = *rec.EndedAt
+		case rec.State == job.StateLost:
+			// No end was recorded: the supervisor was last heard then.
+			end = rec.HeartbeatAt
 		}
 		line += job.FormatDuration(now.Sub(end)) + " ago"
 	} else {
@@ -412,7 +417,7 @@ func briefLine(rec job.Record, now time.Time) string {
 		line += " · " + job.ProgressText(p, rec.State)
 	}
 	if rec.State.Terminal() {
-		line += " (not yet seen)"
+		line += " (unseen)"
 	}
 	return line
 }

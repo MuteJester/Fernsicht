@@ -30,7 +30,7 @@ Then, in Claude Code:
   ```
   fernsicht jobs (running, or finished and not yet reported; `fernsicht status <id>` for details):
   job 9 "train" running 12m · 82%
-  job 7 "align" FAILED 40m ago · 95% (not yet seen)
+  job 7 "align" FAILED 40m ago · 95% (unseen)
   ```
 
   A finished job is reported once. When there is nothing to report, or `fernsicht` is not installed, the hook prints nothing.

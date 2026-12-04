@@ -38,14 +38,17 @@ func agentsCommand(args []string) int {
 		if len(pos) > 0 {
 			return usageError("agents", errors.New("unexpected argument "+pos[0]))
 		}
-		changed, err := agents.Install(*file)
+		res, err := agents.Install(*file)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "[fernsicht] error: agents install: %v\n", err)
 			return 1
 		}
-		if changed {
-			fmt.Printf("updated %s\n", *file)
-		} else {
+		switch res {
+		case agents.Added:
+			fmt.Printf("added the fernsicht block to %s\n", *file)
+		case agents.Replaced:
+			fmt.Printf("replaced the fernsicht block in %s (edits inside the markers are not kept)\n", *file)
+		default:
 			fmt.Printf("%s already up to date\n", *file)
 		}
 		return 0
