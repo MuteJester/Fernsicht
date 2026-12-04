@@ -18,6 +18,7 @@ var removedSurface = []string{
 	"fernsicht magic", "fernsicht url", "server_url", "max_viewers", "ghcr.io",
 	"telemetry", "viewer", "signaling", "bridge", "--unbuffer", "[run]", "default_unit",
 	"confidence_threshold", "confidence_window", "can unset `FERNSICHT_JOB` for",
+	"ko-fi", "buy us a coffee",
 }
 
 // userDocs lists the documentation a user or an agent reads.
@@ -90,5 +91,19 @@ func TestCLIDocsListEveryRunFlag(t *testing.T) {
 		if !strings.Contains(string(doc), want) {
 			t.Errorf("cli.md does not document run flag %s", want[1:])
 		}
+	}
+}
+
+// The project takes no donations: no sponsor button, no donation link.
+func TestNoDonationLinks(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(repoRoot, ".github", "FUNDING.yml")); err == nil {
+		t.Error(".github/FUNDING.yml exists (it shows a Sponsor button)")
+	}
+	b, err := os.ReadFile(filepath.Join(repoRoot, ".github", "ISSUE_TEMPLATE", "config.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(string(b)), "ko-fi") {
+		t.Error("issue template config links to Ko-fi")
 	}
 }

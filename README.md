@@ -12,8 +12,6 @@
   <a href="https://fernsicht.space">Website</a>
   ·
   <a href="https://github.com/MuteJester/Fernsicht/issues">Report an Issue</a>
-  ·
-  <a href="https://ko-fi.com/fernsicht">Support on Ko-fi</a>
 </p>
 
 <p align="center">
@@ -180,7 +178,6 @@ docs/            Job format spec
 
 - Bugs, feature requests, recipes — [github.com/MuteJester/Fernsicht/issues](https://github.com/MuteJester/Fernsicht/issues)
 - Security disclosures — see [`SECURITY.md`](SECURITY.md)
-- Enjoying Fernsicht? **[Buy us a coffee on Ko-fi](https://ko-fi.com/fernsicht)** — every tip helps us keep building.
 
 ## License
 
