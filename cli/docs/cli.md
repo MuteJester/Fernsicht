@@ -18,6 +18,7 @@ walkthrough start at [examples.md](examples.md).
 | [`logs`](#fernsicht-logs) | Show a job's output. |
 | [`stop`](#fernsicht-stop) | Stop a running job. |
 | [`agents`](#fernsicht-agents) | Teach coding agents to use fernsicht (AGENTS.md). |
+| [`mcp`](#fernsicht-mcp) | Serve the job commands over MCP (stdio) for clients without a shell. |
 | [`notify`](#fernsicht-notify) | Set up and test alerts: phone (ntfy), desktop, webhook, command. |
 | [`demo`](#fernsicht-demo) | Run a one-minute demo job and watch it. |
 | [`doctor`](#fernsicht-doctor) | Check that fernsicht works on this machine. |
@@ -341,6 +342,32 @@ file's first line ending. It prints `added the fernsicht block to FILE`,
 `replaced the fernsicht block in FILE (edits inside the markers are not
 kept)` or `FILE already up to date`. A file with a lone or repeated
 marker is left alone with an error (exit 1).
+
+## `fernsicht mcp`
+
+```
+fernsicht mcp
+```
+
+A Model Context Protocol server on stdin/stdout, for clients that have no shell: Claude Desktop, chat apps, IDE agents that prefer MCP. Register it in the client as the command `fernsicht` with the argument `mcp`; the client starts it. Agents with a shell (Claude Code, Codex, Cursor's agent) do better with the CLI itself: no tool schemas to load, same answers.
+
+Each tool runs the matching CLI command, so its text and exit codes are the CLI's:
+
+| Tool | Arguments | Runs |
+|---|---|---|
+| `run` | `command` (argv array, required), `name`, `cwd` (absolute), `notify` | `fernsicht run -d [--name] [--notify] -- command...` in `cwd` (default: the server's directory) |
+| `list` | `all` | `fernsicht ls [--all]` |
+| `status` | `job` (required) | `fernsicht status <job>` |
+| `wait` | `jobs` (required), `until`, `timeout_sec` (default 50, at most 540) | `fernsicht wait <jobs> [--until] --timeout <N>s` |
+| `logs` | `job` (required), `tail` (default 50, at most 2000), `errors`, `grep` | `fernsicht logs <job> --tail N [--errors] [--grep]` |
+| `stop` | `job` (required) | `fernsicht stop <job>` |
+
+- `run` jobs are detached: they keep running when the client quits, and `fernsicht ls` shows them. A `run` in progress finishes even if the call is cancelled.
+- `wait` ends its text with `exit N: <meaning>` (0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout, 5 condition matched). On exit 4, call `wait` again. A job that failed is a normal result, not a tool error; usage errors and unknown jobs are tool errors.
+- A job reference is an ID, a name or `last`; anything else is refused.
+- Results keep the last 16 KiB of output, after a note saying how much was cut.
+- The server inherits its environment, so `FERNSICHT_STATE_DIR` and the config apply as for the CLI. Calls run concurrently, and a cancelled call stops its command.
+- `run` runs any command it is given. Your client's tool approval is the gate; keep it on for `run` if you would not let the model type into a shell.
 
 ## `fernsicht notify`
 

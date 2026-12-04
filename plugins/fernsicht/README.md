@@ -17,6 +17,8 @@ Then, in Claude Code:
 /plugin install fernsicht@fernsicht
 ```
 
+The plugin uses the CLI only and ships no MCP server: Claude Code has a shell, and six MCP tool schemas would cost tokens in every session for answers the CLI already gives. To use `fernsicht mcp` anyway: `claude mcp add fernsicht -- fernsicht mcp`.
+
 ## What it adds
 
 - **The `long-jobs` skill**, which covers:

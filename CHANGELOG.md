@@ -44,6 +44,10 @@ machine except the alerts you set up. No accounts, no telemetry, no server.
   `error_patterns`). Finished jobs are pruned after 30 days; logs are
   capped at 50 MB.
 - `run --error-pattern`.
+- **`fernsicht mcp`**, a stdio MCP server for clients without a shell
+  (Claude Desktop, chat apps): tools `run`, `list`, `status`, `wait`,
+  `logs` and `stop`, each running the matching CLI command. Results are
+  capped at 16 KiB; `wait` defaults to 50 s.
 - **Alerts.** `fernsicht notify setup` creates a private ntfy topic and
   shows its QR code; `notify test` and `notify` (status). `[notify]` in
   the config sets ntfy, desktop, webhook and command channels, the
