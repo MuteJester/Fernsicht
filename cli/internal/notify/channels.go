@@ -51,8 +51,11 @@ func (c ntfyChan) Send(ctx context.Context, e Event) error {
 
 // ntfyStyle is the priority and tag (an emoji in the ntfy app) for e.
 func ntfyStyle(e Event) (priority, tags string) {
-	if e.Kind == KindStall {
+	switch e.Kind {
+	case KindStall:
 		return "default", "warning"
+	case KindMilestone:
+		return "default", "bell"
 	}
 	switch e.Job.State {
 	case job.StateFailed:
@@ -73,8 +76,11 @@ func (webhookChan) Name() string { return "webhook" }
 
 func (c webhookChan) Send(ctx context.Context, e Event) error {
 	ev := "job_end"
-	if e.Kind == KindStall {
+	switch e.Kind {
+	case KindStall:
 		ev = "job_stall"
+	case KindMilestone:
+		ev = "job_milestone"
 	}
 	return webhook.New().Send(ctx, c.url, webhook.Payload{Event: ev, Job: e.Job})
 }
@@ -114,7 +120,17 @@ func commandEnv(e Event) []string {
 		"FERNSICHT_JOB_EXIT=" + exit,
 		"FERNSICHT_JOB_DURATION_SEC=" + strconv.Itoa(int(r.ElapsedSec)),
 		"FERNSICHT_JOB_PROGRESS=" + progress,
+		"FERNSICHT_MESSAGE=" + message(e),
 	}
+}
+
+// message is e's one-line text for an agent or a script: a follower's
+// message, or the wake text.
+func message(e Event) string {
+	if e.Text != "" {
+		return e.Text
+	}
+	return WakeText(e)
 }
 
 // windowsCmdLine is the command line that runs s under cmd.exe as the

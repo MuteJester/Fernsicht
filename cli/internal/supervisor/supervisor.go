@@ -139,6 +139,12 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 		return *o.Record, wrap.Result{}, fmt.Errorf("%w: %v", ErrRecorder, err)
 	}
 
+	var configured []notify.Channel
+	if o.Alerts != nil {
+		configured = o.Alerts.Configured
+	}
+	eng := newEngine(o.Store.JobDir(o.Record.ID), rec.Snapshot, followerSend(configured), o.ErrLog)
+
 	w := o.Wrap
 	w.JobID = strconv.Itoa(o.Record.ID)
 	userTick, userLife, userLine, userStart := w.OnTick, w.OnLifecycle, w.OnLine, w.OnStart
@@ -156,6 +162,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 	}
 	w.OnLine = func(text string, boundary byte) {
 		rec.OnLine(text, boundary)
+		eng.Line(text)
 		if userLine != nil {
 			userLine(text, boundary)
 		}
@@ -213,6 +220,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 				return
 			case <-t.C:
 				rec.Flush(false)
+				eng.Tick(rec.Snapshot())
 			}
 		}
 	}()
@@ -229,7 +237,12 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 
 	final := o.Store.WithMarkers(rec.Finish(outcome(res, runErr)))
 
+	// Followers and alerts are told at once; neither waits on the other.
+	var told sync.WaitGroup
+	told.Add(1)
+	go func() { defer told.Done(); eng.End(final) }()
 	o.Alerts.End(final)
+	told.Wait()
 	return final, res, runErr
 }
 

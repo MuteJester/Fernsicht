@@ -11,20 +11,22 @@ import (
 // usageLines is the one-line synopsis of each job subcommand, shown by
 // --help and after a usage error.
 var usageLines = map[string]string{
-	"run":    "Usage: fernsicht run [flags] -- <command> [args...]",
-	"ls":     "Usage: fernsicht ls [--all] [--json] [--brief [--mark-seen] [--cwd DIR]] [--state-dir DIR]",
-	"status": "Usage: fernsicht status <job> [--json] [--state-dir DIR]",
-	"logs":   "Usage: fernsicht logs <job> [--tail N] [--errors] [--grep RE] [--all] [--state-dir DIR]",
-	"stop":   "Usage: fernsicht stop <job> [--reason TEXT] [--state-dir DIR]",
-	"card":   "Usage: fernsicht card <job> [--json] [--notes] [--goal T] [--expect T] [--when-done T] [--state-dir DIR]",
-	"note":   "Usage: fernsicht note <job> <text> [--state-dir DIR]",
-	"wait":   "Usage: fernsicht wait <job...> [--until done|stalled|progress:F|match:RE] [--timeout 9m] [--any|--all] [--json]",
-	"watch":  "Usage: fernsicht watch <job> [--every 10] [--state-dir DIR]",
-	"doctor": "Usage: fernsicht doctor [--state-dir DIR] [--config PATH]",
-	"update": "Usage: fernsicht update [--check]",
-	"agents": "Usage: fernsicht agents snippet | fernsicht agents install [--file AGENTS.md]",
-	"mcp":    "Usage: fernsicht mcp   (stdio MCP server; configure it in your MCP client)",
-	"notify": "Usage: fernsicht notify [status] | fernsicht notify setup [--server URL] [--desktop] [--force] | fernsicht notify test   (all take --config PATH)",
+	"run":      "Usage: fernsicht run [flags] -- <command> [args...]",
+	"ls":       "Usage: fernsicht ls [--all] [--json] [--brief [--mark-seen] [--cwd DIR]] [--state-dir DIR]",
+	"status":   "Usage: fernsicht status <job> [--json] [--state-dir DIR]",
+	"logs":     "Usage: fernsicht logs <job> [--tail N] [--errors] [--grep RE] [--all] [--state-dir DIR]",
+	"stop":     "Usage: fernsicht stop <job> [--reason TEXT] [--state-dir DIR]",
+	"card":     "Usage: fernsicht card <job> [--json] [--notes] [--goal T] [--expect T] [--when-done T] [--state-dir DIR]",
+	"note":     "Usage: fernsicht note <job> <text> [--state-dir DIR]",
+	"follow":   "Usage: fernsicht follow <job> [--until done|stalled|progress:F|match:RE] [--codex|--notify|--command CMD] [--timeout 9m]",
+	"unfollow": "Usage: fernsicht unfollow <job> [--state-dir DIR]",
+	"wait":     "Usage: fernsicht wait <job...> [--until done|stalled|progress:F|match:RE] [--timeout 9m] [--any|--all] [--json]",
+	"watch":    "Usage: fernsicht watch <job> [--every 10] [--state-dir DIR]",
+	"doctor":   "Usage: fernsicht doctor [--state-dir DIR] [--config PATH]",
+	"update":   "Usage: fernsicht update [--check]",
+	"agents":   "Usage: fernsicht agents snippet | fernsicht agents install [--file AGENTS.md]",
+	"mcp":      "Usage: fernsicht mcp   (stdio MCP server; configure it in your MCP client)",
+	"notify":   "Usage: fernsicht notify [status] | fernsicht notify setup [--server URL] [--desktop] [--force] | fernsicht notify test   (all take --config PATH)",
 }
 
 // usageError prints a usage error for cmd to stderr and returns 64.

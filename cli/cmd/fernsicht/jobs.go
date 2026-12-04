@@ -219,6 +219,20 @@ func statusCommand(args []string) int {
 	return 0
 }
 
+// printWaitDigest is the digest with the card's when-done line on its
+// first line: the next step, for whoever waited.
+func printWaitDigest(w io.Writer, st *job.Store, rec job.Record) {
+	d := job.Digest(rec, localHost(), time.Now())
+	if c, err := card.Read(st.JobDir(rec.ID)); err == nil && c.WhenDone != "" {
+		first, rest, _ := strings.Cut(d, "\n")
+		d = first + " · when done: " + c.WhenDone
+		if rest != "" {
+			d += "\n" + rest
+		}
+	}
+	fmt.Fprintln(w, d)
+}
+
 // printDigestWithGoal is the digest with the card's goal as its second
 // line, when the job has one.
 func printDigestWithGoal(w io.Writer, st *job.Store, rec job.Record) {

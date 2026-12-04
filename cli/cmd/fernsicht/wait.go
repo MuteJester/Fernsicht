@@ -111,7 +111,7 @@ func waitCommand(args []string) int {
 			}
 			continue
 		}
-		printDigest(os.Stdout, r)
+		printWaitDigest(os.Stdout, st, r)
 		if r.Stalled {
 			stalled = append(stalled, strconv.Itoa(r.ID))
 		}

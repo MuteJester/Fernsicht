@@ -80,6 +80,8 @@ var completionCmds = []completionCmd{
 	{"stop", "Stop a running job", []string{"--reason", "--state-dir", "--config"}},
 	{"card", "Show or edit a job's card", []string{"--json", "--notes", "--goal", "--expect", "--when-done", "--state-dir", "--config"}},
 	{"note", "Leave a note on a job's card", []string{"--state-dir", "--config"}},
+	{"follow", "Get one message when a job ends or reaches a point", []string{"--until", "--codex", "--notify", "--command", "--timeout", "--state-dir", "--config"}},
+	{"unfollow", "Stop following a job", []string{"--state-dir", "--config"}},
 	{"agents", "Teach coding agents to use fernsicht (AGENTS.md)", []string{"--file"}},
 	{"mcp", "Serve the job commands over MCP (stdio)", nil},
 	{"notify", "Set up and test alerts (setup, test)", []string{"--server", "--desktop", "--force", "--config"}},

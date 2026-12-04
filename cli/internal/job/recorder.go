@@ -196,6 +196,14 @@ func (r *Recorder) refresh(now time.Time) {
 	r.rec.StallWindowSec = r.tr.StallWindow(r.o.StallAfter).Seconds()
 }
 
+// Snapshot is a copy of the record as of the last flush, without its
+// output lines.
+func (r *Recorder) Snapshot() Record {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return alertCopy(r.rec)
+}
+
 // Usage records the job's processes' CPU use (percent of one core) and
 // resident memory at t, and keeps the memory peak.
 func (r *Recorder) Usage(t time.Time, cpuPercent float64, rss int64) {

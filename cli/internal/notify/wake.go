@@ -26,7 +26,11 @@ type codexWake struct{ exe, thread string }
 func (codexWake) Name() string { return "codex" }
 
 func (c codexWake) Send(ctx context.Context, e Event) error {
-	cmd := desktopCommand(ctx, []string{c.exe, "queue", "--thread", c.thread, "--message", WakeText(e)})
+	msg := WakeText(e)
+	if e.Text != "" {
+		msg = e.Text // built with Inert by its writer
+	}
+	cmd := desktopCommand(ctx, []string{c.exe, "queue", "--thread", c.thread, "--message", msg})
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	// A child of codex that keeps the pipe open must not hold Wait.
@@ -60,6 +64,10 @@ func inert(s string) string {
 	}, s)
 	return strings.TrimSpace(s)
 }
+
+// Inert is inert for text that goes into a wake message: a job name,
+// a card's when-done line, a pattern.
+func Inert(s string) string { return inert(s) }
 
 func firstLine(s string) string {
 	s = strings.TrimSpace(s)

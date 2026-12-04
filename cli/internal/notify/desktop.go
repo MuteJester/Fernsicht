@@ -19,6 +19,9 @@ func (desktopChan) Name() string { return "desktop" }
 
 func (desktopChan) Send(ctx context.Context, e Event) error {
 	title, body := Message(e)
+	if e.Text != "" {
+		body = e.Text
+	}
 	argv, env, err := desktopArgv(runtime.GOOS, title, body)
 	if err != nil {
 		return err

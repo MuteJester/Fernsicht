@@ -24,6 +24,9 @@ type Kind string
 const (
 	KindEnd   Kind = "end"   // the job finished: succeeded, failed or canceled
 	KindStall Kind = "stall" // the job is running but has stopped advancing
+	// KindMilestone: a follower's condition (progress fraction or an
+	// output line) was met while the job runs.
+	KindMilestone Kind = "milestone"
 )
 
 // Event is one alert to send.
@@ -31,6 +34,11 @@ type Event struct {
 	Kind Kind
 	Job  job.Record
 	At   time.Time // when it happened; zero means now
+	// Text is a follower's one-line message. The Codex, command and
+	// desktop channels send it instead of their own text; ntfy and
+	// webhooks ignore it (it can hold card text, which stays on this
+	// machine).
+	Text string
 }
 
 // Channel sends alerts one way.

@@ -154,3 +154,14 @@ func TestStatusShowsGoal(t *testing.T) {
 		t.Fatalf("status:\n%s", out)
 	}
 }
+
+func TestWaitShowsWhenDone(t *testing.T) {
+	dir := jobsDir(t)
+	if _, errOut, code := runIn(t, dir, "run", "-d", "--when-done", "open the report", "--", "true"); code != 0 {
+		t.Fatalf("run: %d %s", code, errOut)
+	}
+	out, _, _ := runIn(t, dir, "wait", "1", "--timeout", "20s")
+	if first := strings.SplitN(out, "\n", 2)[0]; !strings.HasSuffix(first, " · when done: open the report") {
+		t.Errorf("wait:\n%s", out)
+	}
+}

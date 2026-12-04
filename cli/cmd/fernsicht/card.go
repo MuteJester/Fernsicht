@@ -65,7 +65,7 @@ func cardCommand(args []string) int {
 	}
 
 	notes, _ := card.Notes(dir)
-	fol, _ := card.Followers(dir)
+	fol := pendingFollowers(dir)
 	if *asJSON {
 		if notes == nil {
 			notes = []card.Note{}
@@ -85,6 +85,19 @@ func cardCommand(args []string) int {
 	home, _ := os.UserHomeDir()
 	fmt.Println(card.Render(rec, c, notes, fol, cardLimits(loadConfigQuiet(*config)), *allNotes, home, time.Now()))
 	return 0
+}
+
+// pendingFollowers are the followers still waiting for their message.
+func pendingFollowers(dir string) []card.Follower {
+	all, _ := card.Followers(dir)
+	sent, _ := card.Delivered(dir)
+	var out []card.Follower
+	for _, f := range all {
+		if !sent[f.Key()] {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // editCard changes the intent fields in edits, for the job's starter
