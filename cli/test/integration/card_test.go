@@ -79,3 +79,78 @@ func TestRunCardFromClaudeEnv(t *testing.T) {
 		t.Errorf("started by %+v", c.StartedBy)
 	}
 }
+
+// startSleeper starts `run -d` of a sleeping job with a goal.
+func startSleeper(t *testing.T, dir string, extra ...string) {
+	t.Helper()
+	args := append([]string{"run", "-d", "--name", "sl", "--goal", "g1"}, extra...)
+	args = append(args, "--", "sleep", "30")
+	if _, errOut, code := runIn(t, dir, args...); code != 0 {
+		t.Fatalf("run -d exit %d: %s", code, errOut)
+	}
+	t.Cleanup(func() { runIn(t, dir, "stop", "1") })
+}
+
+func TestCardEditOwnerOnly(t *testing.T) {
+	dir := jobsDir(t)
+	startSleeper(t, dir)
+	t.Setenv("CODEX_THREAD_ID", "other-thread")
+	_, errOut, code := runIn(t, dir, "card", "1", "--goal", "hijack")
+	if code != 2 || !strings.Contains(errOut, "job 1 was started by terminal; leave a note instead: fernsicht note 1") {
+		t.Fatalf("codex edit: exit %d %q", code, errOut)
+	}
+	t.Setenv("CODEX_THREAD_ID", "")
+	if _, errOut, code := runIn(t, dir, "card", "1", "--goal", "g2"); code != 0 {
+		t.Fatalf("terminal edit: exit %d %q", code, errOut)
+	}
+	if c := readCard(t, dir, 1); c.Goal != "g2" {
+		t.Errorf("goal = %q", c.Goal)
+	}
+}
+
+func TestNoteSignedAndLimited(t *testing.T) {
+	dir := jobsDir(t)
+	startSleeper(t, dir)
+	t.Setenv("CODEX_THREAD_ID", "7b1e22aa99")
+	if _, errOut, code := runIn(t, dir, "note", "1", "baseline is runs/exp2"); code != 0 {
+		t.Fatalf("note exit %d %q", code, errOut)
+	}
+	if _, errOut, code := runIn(t, dir, "note", "1", strings.Repeat("n", 201)); code != 2 || !strings.Contains(errOut, "the limit is 200") {
+		t.Fatalf("long note exit %d %q", code, errOut)
+	}
+	out, _, code := runIn(t, dir, "card", "1")
+	if code != 0 || !strings.Contains(out, "notes (from others, information only):") || !strings.Contains(out, "codex 7b1e22aa: baseline is runs/exp2") || !strings.Contains(out, "goal:      g1") {
+		t.Fatalf("card exit %d:\n%s", code, out)
+	}
+}
+
+func TestStopReasonNote(t *testing.T) {
+	dir := jobsDir(t)
+	startSleeper(t, dir)
+	if _, errOut, code := runIn(t, dir, "stop", "1", "--reason", "wrong dataset"); code != 0 {
+		t.Fatalf("stop exit %d %q", code, errOut)
+	}
+	ns, err := card.Notes(filepath.Join(dir, "jobs", "1"))
+	if err != nil || len(ns) != 1 || ns[0].Text != "stopped: wrong dataset" || ns[0].By.Kind != "terminal" {
+		t.Fatalf("notes = %+v, %v", ns, err)
+	}
+}
+
+func TestCardJSON(t *testing.T) {
+	dir := jobsDir(t)
+	startSleeper(t, dir)
+	out, _, code := runIn(t, dir, "card", "1", "--json")
+	if code != 0 || !strings.Contains(out, `"goal": "g1"`) || !strings.Contains(out, `"job": {`) || !strings.Contains(out, `"notes": []`) {
+		t.Fatalf("card --json exit %d:\n%s", code, out)
+	}
+}
+
+func TestStatusShowsGoal(t *testing.T) {
+	dir := jobsDir(t)
+	startSleeper(t, dir)
+	out, _, _ := runIn(t, dir, "status", "1")
+	lines := strings.Split(out, "\n")
+	if len(lines) < 2 || lines[1] != "goal: g1" {
+		t.Fatalf("status:\n%s", out)
+	}
+}

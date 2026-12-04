@@ -8,6 +8,7 @@
 //	wait        — block until a job ends, stalls or matches (wait.go)
 //	watch       — follow a job live (watch.go)
 //	stop        — stop a running job (stop.go)
+//	card, note  — a job's card and notes (card.go)
 //	agents      — teach coding agents to use fernsicht (agents.go)
 //	notify      — set up and test alerts (notify.go)
 //	mcp         — serve the job commands over MCP (mcp.go)
@@ -55,6 +56,10 @@ func main() {
 		os.Exit(watchCommand(os.Args[2:]))
 	case "stop":
 		os.Exit(stopCommand(os.Args[2:]))
+	case "card":
+		os.Exit(cardCommand(os.Args[2:]))
+	case "note":
+		os.Exit(noteCommand(os.Args[2:]))
 	case "ls":
 		os.Exit(lsCommand(os.Args[2:]))
 	case "status":
@@ -94,7 +99,7 @@ func main() {
 // input. Tiny Levenshtein-style scorer — no external deps.
 func suggestCommand(typed string) string {
 	candidates := []string{
-		"run", "stop", "wait", "watch", "ls", "status", "logs", "agents", "notify", "mcp",
+		"run", "stop", "wait", "watch", "ls", "status", "logs", "card", "note", "agents", "notify", "mcp",
 		"demo", "doctor", "completion", "update", "version", "help",
 	}
 	best := ""
@@ -149,7 +154,9 @@ COMMANDS
     wait        Block until a job ends, stalls or matches; print one digest.
     watch       Follow a job live: one line per milestone.
     logs        Show a job's output.
-    stop        Stop a running job.
+    stop        Stop a running job (--reason: say why, on its card).
+    card        Show a job's card: who started it, why, what is expected, notes.
+    note        Leave a short signed note on a job's card.
     agents      Teach coding agents to use fernsicht (writes AGENTS.md).
     notify      Set up and test alerts: phone (ntfy), desktop, webhook, command.
     mcp         Serve the job commands over MCP (stdio) for clients without a shell.

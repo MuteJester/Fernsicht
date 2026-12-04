@@ -24,6 +24,13 @@ func loadConfig(explicit string) (*cfg.File, error) {
 	return f, err
 }
 
+// loadConfigQuiet is loadConfig for settings with defaults: a config
+// that fails to load (already reported by openForRead) gives nil.
+func loadConfigQuiet(explicit string) *cfg.File {
+	f, _ := loadConfig(explicit)
+	return f
+}
+
 // openStore resolves the state directory (flag > FERNSICHT_STATE_DIR >
 // [jobs] state_dir > XDG default) and opens the job store there.
 func openStore(flagDir string, c *cfg.File) (*job.Store, error) {

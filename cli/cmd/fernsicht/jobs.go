@@ -14,6 +14,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/MuteJester/fernsicht/cli/internal/card"
 	"github.com/MuteJester/fernsicht/cli/internal/job"
 )
 
@@ -210,12 +211,26 @@ func statusCommand(args []string) int {
 		b, _ := json.MarshalIndent(rec, "", "  ")
 		fmt.Println(string(b))
 	} else {
-		printDigest(os.Stdout, rec)
+		printDigestWithGoal(os.Stdout, h.Store, rec)
 	}
 	if rec.State.Terminal() {
 		_ = h.MarkSeen(rec.ID)
 	}
 	return 0
+}
+
+// printDigestWithGoal is the digest with the card's goal as its second
+// line, when the job has one.
+func printDigestWithGoal(w io.Writer, st *job.Store, rec job.Record) {
+	d := job.Digest(rec, localHost(), time.Now())
+	if c, err := card.Read(st.JobDir(rec.ID)); err == nil && c.Goal != "" {
+		first, rest, _ := strings.Cut(d, "\n")
+		d = first + "\ngoal: " + c.Goal
+		if rest != "" {
+			d += "\n" + rest
+		}
+	}
+	fmt.Fprintln(w, d)
 }
 
 // logsCommand handles `fernsicht logs <job> [--tail N] [--errors] [--grep RE] [--all]`.

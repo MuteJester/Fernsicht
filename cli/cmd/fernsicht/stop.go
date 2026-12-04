@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"time"
+
+	"github.com/MuteJester/fernsicht/cli/internal/card"
 )
 
 const (
@@ -22,6 +24,7 @@ func stopCommand(args []string) int {
 	fs.SetOutput(io.Discard)
 	stateDir := fs.String("state-dir", "", "Job state directory.")
 	config := fs.String("config", "", "Explicit .fernsicht.toml path.")
+	reason := fs.String("reason", "", "Why: written as a note on the job's card.")
 
 	// Flags may come before or after the job reference.
 	var refs []string
@@ -62,6 +65,19 @@ func stopCommand(args []string) int {
 		return 0
 	}
 
+	// A bad reason refuses the stop; a full notes file does not.
+	note := "stopped"
+	if *reason != "" {
+		note += ": " + *reason
+	}
+	l := cardLimits(c)
+	if err := card.Validate("reason", note, l.Note); err != nil {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
+		return 2
+	}
+	if err := card.AddNote(st.JobDir(rec.ID), card.Note{At: time.Now(), By: card.WhoFromEnv(os.Getenv), Text: note}, l); err != nil {
+		fmt.Fprintf(os.Stderr, "[fernsicht] warn: stop note not written: %v\n", err)
+	}
 	if err := st.RequestStop(rec.ID); err != nil {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: request stop: %v\n", err)
 		return 1
