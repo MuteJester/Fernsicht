@@ -1,5 +1,10 @@
 package parse
 
+import (
+	"bytes"
+	"unicode/utf8"
+)
+
 // LineBuffer accumulates bytes from a stream and emits "logical lines"
 // to a callback. A logical line is everything between two boundaries;
 // boundary bytes are `\n` and `\r` (both treated as end-of-line so
@@ -91,6 +96,7 @@ func (lb *LineBuffer) Flush() {
 func (lb *LineBuffer) flush() {
 	stripped := lb.scratch[:0]
 	stripped, events := lb.stripper.Strip(stripped, lb.raw)
+	stripped = applyBackspace(stripped)
 
 	if lb.EventSink != nil {
 		for _, ev := range events {
@@ -106,4 +112,24 @@ func (lb *LineBuffer) flush() {
 	lb.raw = lb.raw[:0]
 	lb.scratch = stripped[:0]
 	lb.overflow = false
+}
+
+// applyBackspace removes each backspace and the character before it,
+// in place, as a terminal shows the line.
+func applyBackspace(b []byte) []byte {
+	if bytes.IndexByte(b, '\b') < 0 {
+		return b
+	}
+	out := b[:0]
+	for _, c := range b {
+		if c != '\b' {
+			out = append(out, c)
+			continue
+		}
+		if len(out) > 0 {
+			_, size := utf8.DecodeLastRune(out)
+			out = out[:len(out)-size]
+		}
+	}
+	return out
 }

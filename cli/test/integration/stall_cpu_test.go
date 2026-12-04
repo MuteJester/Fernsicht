@@ -15,8 +15,9 @@ func TestBusySilentJobIsNotStalled(t *testing.T) {
 	s := newNtfy(t)
 	conf := ntfyConfig(t, s, `min_duration = "1h"`)
 	dir := jobsDir(t)
-	busy := `echo x; t=$(($(date +%s)+4)); while [ $(date +%s) -lt $t ]; do :; done`
-	_, errOut, code := runIn(t, dir, "run", "--config", conf, "--stall-after", "1s", "--name", "busy", "--", "sh", "-c", busy)
+	// One busy process, no children: macOS cannot see reaped children.
+	busy := `$| = 1; print "x\n"; my $t = time + 4; 1 while time < $t;`
+	_, errOut, code := runIn(t, dir, "run", "--config", conf, "--stall-after", "1s", "--name", "busy", "--", "perl", "-e", busy)
 	if code != 0 {
 		t.Fatalf("exit %d stderr %q", code, errOut)
 	}

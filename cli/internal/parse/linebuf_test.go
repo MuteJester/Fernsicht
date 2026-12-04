@@ -122,3 +122,15 @@ func TestLineBufferBoundary(t *testing.T) {
 		t.Fatalf("got %v want %v", out, want)
 	}
 }
+
+// Backspace moves back over what it erases, as a terminal shows it:
+// macOS echoes the ^D a pty gets at end of input as "^D\b\b".
+func TestLineBuffer_AppliesBackspace(t *testing.T) {
+	var lines []string
+	lb := LineBuffer{Emit: func(stripped, _ []byte) { lines = append(lines, string(stripped)) }}
+	_, _ = lb.Write([]byte("^D\b\b50 200\nabc\bX\n\b\bok\nné\bz\n"))
+	want := []string{"50 200", "abX", "ok", "nz"}
+	if strings.Join(lines, "|") != strings.Join(want, "|") {
+		t.Errorf("got %q, want %q", lines, want)
+	}
+}
