@@ -3,6 +3,7 @@
 package cpu
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -13,6 +14,9 @@ import (
 type Proc struct {
 	PID, PPID, PGID int
 	CPU             time.Duration // user + system time used so far
+	// Start is when the process was created, where known (Windows);
+	// zero elsewhere.
+	Start time.Time
 }
 
 // TreeTime returns the CPU time used so far by root and its live
@@ -31,9 +35,17 @@ func treeTime(procs []Proc, root int) time.Duration {
 	byPID := map[int]Proc{}
 	for _, p := range procs {
 		byPID[p.PID] = p
-		if p.PID != p.PPID {
-			children[p.PPID] = append(children[p.PPID], p.PID)
+	}
+	for _, p := range procs {
+		if p.PID == p.PPID {
+			continue
 		}
+		// A "child" older than its parent got that PPID from an earlier
+		// process whose PID was reused.
+		if parent, ok := byPID[p.PPID]; ok && !p.Start.IsZero() && !parent.Start.IsZero() && p.Start.Before(parent.Start) {
+			continue
+		}
+		children[p.PPID] = append(children[p.PPID], p.PID)
 	}
 	in := map[int]bool{}
 	var walk func(int)
@@ -60,6 +72,52 @@ func treeTime(procs []Proc, root int) time.Duration {
 		sum += byPID[pid].CPU
 	}
 	return sum
+}
+
+// psReader reads the process table with ps. It asks for reaped
+// children's time (-S) and, if this ps rejects that, reads without it
+// from then on.
+type psReader struct{ noS bool }
+
+var psFields = []string{"-o", "pid=,ppid=,pgid=,time="}
+
+// table runs ps through run (which gets ps's arguments) and parses it.
+func (r *psReader) table(run func(args []string) ([]byte, error)) ([]Proc, error) {
+	var out []byte
+	err := errors.New("cpu: ps not run")
+	if !r.noS {
+		out, err = run(append([]string{"-A", "-S"}, psFields...))
+		if err != nil {
+			r.noS = true
+		}
+	}
+	if r.noS {
+		out, err = run(append([]string{"-A"}, psFields...))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parsePS(string(out)), nil
+}
+
+// parsePS reads "pid ppid pgid time" lines, skipping any it cannot parse.
+func parsePS(out string) []Proc {
+	var procs []Proc
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) != 4 {
+			continue
+		}
+		pid, e1 := strconv.Atoi(f[0])
+		ppid, e2 := strconv.Atoi(f[1])
+		pgid, e3 := strconv.Atoi(f[2])
+		t, e4 := parsePSTime(f[3])
+		if e1 != nil || e2 != nil || e3 != nil || e4 != nil {
+			continue
+		}
+		procs = append(procs, Proc{PID: pid, PPID: ppid, PGID: pgid, CPU: t})
+	}
+	return procs
 }
 
 // parsePSTime parses ps's cumulative time, [[dd-]hh:]mm:ss[.cc].

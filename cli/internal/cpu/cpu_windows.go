@@ -22,7 +22,8 @@ func table() ([]Proc, error) {
 	}
 	var procs []Proc
 	for {
-		procs = append(procs, Proc{PID: int(e.ProcessID), PPID: int(e.ParentProcessID), CPU: procTime(e.ProcessID)})
+		cpu, start := procTimes(e.ProcessID)
+		procs = append(procs, Proc{PID: int(e.ProcessID), PPID: int(e.ParentProcessID), CPU: cpu, Start: start})
 		if err := windows.Process32Next(snap, &e); err != nil {
 			break
 		}
@@ -30,18 +31,19 @@ func table() ([]Proc, error) {
 	return procs, nil
 }
 
-// procTime is a process's kernel plus user time, or 0 if it cannot be
-// opened (another user's process, or exited meanwhile).
-func procTime(pid uint32) time.Duration {
+// procTimes is a process's kernel plus user time and its creation
+// time, or zeros if it cannot be opened (another user's process, or
+// exited meanwhile).
+func procTimes(pid uint32) (time.Duration, time.Time) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
-		return 0
+		return 0, time.Time{}
 	}
 	defer windows.CloseHandle(h)
 	var c, x, k, u windows.Filetime
 	if err := windows.GetProcessTimes(h, &c, &x, &k, &u); err != nil {
-		return 0
+		return 0, time.Time{}
 	}
 	ticks := func(f windows.Filetime) int64 { return int64(f.HighDateTime)<<32 | int64(f.LowDateTime) }
-	return time.Duration(ticks(k)+ticks(u)) * 100 // 100 ns units
+	return time.Duration(ticks(k)+ticks(u)) * 100, time.Unix(0, c.Nanoseconds()) // 100 ns units
 }

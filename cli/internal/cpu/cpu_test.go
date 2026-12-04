@@ -95,3 +95,57 @@ func TestTreeTimeIdleChild(t *testing.T) {
 		t.Errorf("idle child used %v in 1s, want < 50ms", d)
 	}
 }
+
+// A child created before its "parent" got that PPID from a process
+// whose PID was later reused (Windows has no reparenting).
+func TestTreeTimeSkipsReusedParentPID(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	procs := []Proc{
+		{PID: 10, PPID: 1, CPU: time.Second, Start: t0},
+		{PID: 11, PPID: 10, CPU: 2 * time.Second, Start: t0.Add(time.Second)},  // real child
+		{PID: 12, PPID: 10, CPU: 4 * time.Second, Start: t0.Add(-time.Hour)},   // older: stale PPID
+		{PID: 13, PPID: 12, CPU: 8 * time.Second, Start: t0.Add(-time.Minute)}, // its child
+		{PID: 14, PPID: 11, CPU: 16 * time.Second},                             // no start known: kept
+	}
+	if got := treeTime(procs, 10); got != 19*time.Second {
+		t.Errorf("treeTime = %v, want 19s", got)
+	}
+}
+
+// ps without -S support: the table is read again without it, and later
+// calls skip -S.
+func TestPSTableFallsBackWithoutS(t *testing.T) {
+	var calls [][]string
+	run := func(args []string) ([]byte, error) {
+		calls = append(calls, args)
+		for _, a := range args {
+			if a == "-S" {
+				return nil, errFake
+			}
+		}
+		return []byte("  10     1    10   0:01.00\n  11    10    10   0:02.00\n"), nil
+	}
+	var ps psReader
+	for i := 0; i < 2; i++ {
+		procs, err := ps.table(run)
+		if err != nil || len(procs) != 2 || procs[1].CPU != 2*time.Second {
+			t.Fatalf("call %d: %+v, %v", i, procs, err)
+		}
+	}
+	if len(calls) != 3 {
+		t.Errorf("ps ran %d times, want 3 (with -S, without, without): %q", len(calls), calls)
+	}
+}
+
+func TestPSTableReportsFailure(t *testing.T) {
+	var ps psReader
+	if _, err := ps.table(func([]string) ([]byte, error) { return nil, errFake }); err == nil {
+		t.Error("no error when ps fails both ways")
+	}
+}
+
+var errFake = fakeErr("ps: failed")
+
+type fakeErr string
+
+func (e fakeErr) Error() string { return string(e) }
