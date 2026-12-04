@@ -256,9 +256,9 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 	}
 	s.retention = retention(s.config)
 
-	var nc *cfg.NotifySection
-	if s.config != nil {
-		nc = &s.config.Notify
+	nc, err := notifySection(s.flags.config, s.config)
+	if err != nil {
+		return fail("config load: %v", err)
 	}
 	chans, on, minDur, err := notify.PlanFromConfig(nc)
 	if err != nil {

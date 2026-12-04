@@ -1,0 +1,140 @@
+package notify
+
+import (
+	"crypto/rand"
+	"encoding/base32"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// NewTopic returns a fresh ntfy topic name: "fernsicht-" plus 26
+// base32 characters (130 random bits). Anyone who knows a topic can
+// read it, so it must not be guessable.
+func NewTopic() string {
+	b := make([]byte, 17)
+	if _, err := rand.Read(b); err != nil {
+		panic("notify: crypto/rand: " + err.Error())
+	}
+	s := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
+	return "fernsicht-" + s[:26]
+}
+
+// TOMLString renders s as a TOML basic string.
+func TOMLString(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+}
+
+var tableHeader = regexp.MustCompile(`^\s*\[`)
+
+// SetConfigKeys sets keys of the [notify] table in the TOML file at
+// path, keeping every other byte. A key already in the table has its
+// line replaced; a missing key goes right after the [notify] header;
+// a missing table is appended. Values are TOML literals (see
+// TOMLString). The file and its directory are created when missing,
+// and the write is atomic.
+func SetConfigKeys(path string, kv map[string]string) error {
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	text := string(data)
+	eol := "\n"
+	if i := strings.IndexByte(text, '\n'); i > 0 && text[i-1] == '\r' {
+		eol = "\r\n"
+	}
+	keys := make([]string, 0, len(kv))
+	for k := range kv {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	lines := strings.SplitAfter(text, "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	header, end := -1, len(lines)
+	for i, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if header < 0 {
+			if t == "[notify]" || strings.HasPrefix(t, "[notify]") && strings.HasPrefix(strings.TrimSpace(t[len("[notify]"):]), "#") {
+				header = i
+			}
+			continue
+		}
+		if tableHeader.MatchString(ln) {
+			end = i
+			break
+		}
+	}
+
+	if header < 0 {
+		var b strings.Builder
+		b.WriteString(text)
+		if text != "" {
+			if !strings.HasSuffix(text, "\n") {
+				b.WriteString(eol)
+			}
+			b.WriteString(eol)
+		}
+		b.WriteString("[notify]" + eol)
+		for _, k := range keys {
+			b.WriteString(k + " = " + kv[k] + eol)
+		}
+		return writeAtomic(path, b.String())
+	}
+
+	var missing []string
+	for _, k := range keys {
+		re := regexp.MustCompile(`^\s*` + regexp.QuoteMeta(k) + `\s*=`)
+		found := false
+		for i := header + 1; i < end; i++ {
+			if re.MatchString(lines[i]) {
+				lines[i] = k + " = " + kv[k] + eol
+				found = true
+				break
+			}
+		}
+		if !found {
+			missing = append(missing, k+" = "+kv[k]+eol)
+		}
+	}
+	if !strings.HasSuffix(lines[header], "\n") {
+		lines[header] += eol
+	}
+	out := append(append(append([]string{}, lines[:header+1]...), missing...), lines[header+1:]...)
+	return writeAtomic(path, strings.Join(out, ""))
+}
+
+func writeAtomic(path, content string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".config-*.toml")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if info, err := os.Stat(path); err == nil {
+		_ = os.Chmod(tmp, info.Mode().Perm())
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}

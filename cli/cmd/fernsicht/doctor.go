@@ -61,11 +61,15 @@ func doctorCommand(args []string) int {
 	})
 
 	var confDir string
-	if c, err := loadConfig(*config); err == nil && c != nil {
+	c, err := loadConfig(*config)
+	if err == nil && c != nil {
 		confDir = c.Jobs.StateDir
 	}
 	dir, _ := job.ResolveStateDir(*stateDir, confDir)
 	cfg := doctor.Config{StateDir: dir}
+	if err == nil {
+		cfg.Notify, _ = notifySection(*config, c)
+	}
 	checks := doctor.DefaultChecks(cfg)
 
 	useColor := !*noColor && termui.TerminalLikelySupportsOSC8()

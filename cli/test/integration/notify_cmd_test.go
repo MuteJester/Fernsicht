@@ -1,0 +1,108 @@
+package integration
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func notifyCmd(t *testing.T, env []string, args ...string) (string, string, int) {
+	t.Helper()
+	cmd := exec.Command(fernsicht(t), append([]string{"notify"}, args...)...)
+	cmd.Env = append(os.Environ(), env...)
+	var so, se strings.Builder
+	cmd.Stdout, cmd.Stderr = &so, &se
+	err := cmd.Run()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return so.String(), se.String(), code
+}
+
+func TestNotifyCmdSetupTestStatus(t *testing.T) {
+	s := newNtfy(t)
+	conf := filepath.Join(t.TempDir(), "fernsicht", "config.toml")
+	out, errOut, code := notifyCmd(t, nil, "setup", "--config", conf, "--server", s.URL+"/")
+	if code != 0 {
+		t.Fatalf("setup exit %d stderr %q", code, errOut)
+	}
+	url := regexp.MustCompile(regexp.QuoteMeta(s.URL) + `/fernsicht-[a-z2-7]{26}`).FindString(out)
+	if url == "" {
+		t.Fatalf("setup output lacks the topic URL: %q", out)
+	}
+	if strings.Contains(out, "█") || strings.Contains(out, "▀") {
+		t.Errorf("QR printed off a terminal: %q", out)
+	}
+	data, _ := os.ReadFile(conf)
+	if !strings.Contains(string(data), `ntfy_url = "`+url+`"`) {
+		t.Fatalf("config = %q", data)
+	}
+
+	if _, errOut, code := notifyCmd(t, nil, "setup", "--config", conf); code != 1 || !strings.Contains(errOut, "--force") {
+		t.Errorf("second setup exit %d stderr %q", code, errOut)
+	}
+
+	out, errOut, code = notifyCmd(t, nil, "test", "--config", conf)
+	if code != 0 || !strings.Contains(out, "ok  ntfy") {
+		t.Fatalf("test exit %d stdout %q stderr %q", code, out, errOut)
+	}
+	if got := s.got(); len(got) != 1 || got[0].title != "fernsicht: test succeeded" {
+		t.Fatalf("published %+v", got)
+	}
+
+	out, _, code = notifyCmd(t, nil, "--config", conf)
+	if code != 0 || !strings.Contains(out, "ntfy  "+url) || !strings.Contains(out, "on: failed, stalled, succeeded") {
+		t.Errorf("status exit %d stdout %q", code, out)
+	}
+}
+
+func TestNotifyCmdTestFailureExit1(t *testing.T) {
+	conf := notifyConfig(t, `ntfy_url = "http://127.0.0.1:1/t"`)
+	out, _, code := notifyCmd(t, nil, "test", "--config", conf)
+	if code != 1 || !strings.Contains(out, "FAIL ntfy:") {
+		t.Errorf("exit %d stdout %q", code, out)
+	}
+}
+
+func TestNotifyCmdNothingConfigured(t *testing.T) {
+	env := []string{"XDG_CONFIG_HOME=" + t.TempDir(), "HOME=" + t.TempDir()}
+	_, errOut, code := notifyCmd(t, env, "test")
+	if code != 2 || !strings.Contains(errOut, "no alert channels configured; run: fernsicht notify setup") {
+		t.Errorf("test exit %d stderr %q", code, errOut)
+	}
+	out, _, code := notifyCmd(t, env)
+	if code != 0 || !strings.Contains(out, "fernsicht notify setup") {
+		t.Errorf("status exit %d stdout %q", code, out)
+	}
+}
+
+// [notify] lives in the user config; a project's .fernsicht.toml
+// without a [notify] table must not switch alerts off.
+func TestNotifyUserConfigUnderProjectConfig(t *testing.T) {
+	s := newNtfy(t)
+	xdg := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(xdg, "fernsicht"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(xdg, "fernsicht", "config.toml"),
+		[]byte("[notify]\nntfy_url = \""+s.URL+"/t\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	proj := t.TempDir()
+	if err := os.WriteFile(filepath.Join(proj, ".fernsicht.toml"), []byte("[jobs]\nstall_after = \"5m\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(fernsicht(t), "run", "--notify", "--", "sh", "-c", "exit 1")
+	cmd.Dir = proj
+	cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+xdg, "HOME="+proj, "FERNSICHT_STATE_DIR="+jobsDir(t))
+	_ = cmd.Run()
+	if got := s.got(); len(got) != 1 {
+		t.Fatalf("published %+v, want the user config's alert", got)
+	}
+}

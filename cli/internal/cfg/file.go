@@ -143,6 +143,17 @@ func SearchAndLoad(explicit string) (*File, string, error) {
 	return nil, "", nil
 }
 
+// UserConfigPath is the per-user config file,
+// $XDG_CONFIG_HOME/fernsicht/config.toml (default ~/.config/...), or ""
+// when there is no home directory.
+func UserConfigPath() string { return xdgConfigPath() }
+
+// IsZero reports whether no [notify] key is set.
+func (n NotifySection) IsZero() bool {
+	return n.NtfyURL == "" && !n.Desktop && n.Webhook == "" && n.Command == "" &&
+		n.On == nil && n.MinDuration == ""
+}
+
 func xdgConfigPath() string {
 	dir := os.Getenv("XDG_CONFIG_HOME")
 	if dir == "" {

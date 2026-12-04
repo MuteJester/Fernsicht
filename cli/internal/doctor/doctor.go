@@ -23,7 +23,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MuteJester/fernsicht/cli/internal/cfg"
 	"github.com/MuteJester/fernsicht/cli/internal/job"
+	"github.com/MuteJester/fernsicht/cli/internal/notify"
 	"github.com/creack/pty"
 )
 
@@ -68,6 +70,7 @@ type Check struct {
 type Config struct {
 	StateDir string // resolved job state directory
 	Exe      string // fernsicht binary used for the detached-start check (default: this one)
+	Notify   *cfg.NotifySection
 }
 
 func (c Config) defaults() Config {
@@ -88,6 +91,7 @@ func DefaultChecks(cfg Config) []Check {
 		{Name: "detached start", Run: c.checkDetachedStart},
 		{Name: "pty allocation", Run: c.checkPty},
 		{Name: "magic-prefix parser", Run: c.checkMagicPrefix},
+		{Name: "alerts", Run: c.checkNotify},
 		{Name: "telemetry-free", Run: c.checkTelemetry},
 	}
 }
@@ -247,8 +251,31 @@ func (c Config) checkTelemetry(_ context.Context) Result {
 	// Conceptual check: we declare the property here for users who
 	// want a one-line confirmation.
 	return Result{StatusPass,
-		"no telemetry, no server - the only network call is your own --webhook",
+		"no telemetry, no server - network calls only for the alerts you set up and `fernsicht update`",
 		""}
+}
+
+// checkNotify reports the alert channels. It sends nothing; that is
+// `fernsicht notify test`.
+func (c Config) checkNotify(_ context.Context) Result {
+	chans, _, _, err := notify.PlanFromConfig(c.Notify)
+	if err != nil {
+		return Result{StatusFail, err.Error(), "fix the [notify] table in your config"}
+	}
+	if len(chans) == 0 {
+		return Result{StatusPass, "none set up (optional): fernsicht notify setup", ""}
+	}
+	var names []string
+	for _, ch := range chans {
+		names = append(names, ch.Name())
+	}
+	if c.Notify.Desktop && runtime.GOOS == "linux" {
+		if _, err := exec.LookPath("notify-send"); err != nil {
+			return Result{StatusWarn, strings.Join(names, ", "),
+				"desktop = true but notify-send is not on PATH (install libnotify-bin)"}
+		}
+	}
+	return Result{StatusPass, strings.Join(names, ", "), ""}
 }
 
 // --- Runner --------------------------------------------------------

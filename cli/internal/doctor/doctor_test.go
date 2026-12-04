@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/MuteJester/fernsicht/cli/internal/cfg"
 )
 
 func TestPlatformSupport_RecognizesCurrentPlatform(t *testing.T) {
@@ -125,5 +127,27 @@ func TestRunner_SkipNeverRaisesWorst(t *testing.T) {
 	}
 	if w := r.Run(context.Background(), []Check{pass, skip, fail}); w != StatusFail {
 		t.Errorf("Pass+Skip+Fail: want FAIL, got %v", w)
+	}
+}
+
+func TestCheckNotify(t *testing.T) {
+	r := Config{}.checkNotify(context.Background())
+	if r.Status != StatusPass || !strings.Contains(r.Detail, "fernsicht notify setup") {
+		t.Errorf("none: %+v", r)
+	}
+	r = Config{Notify: &cfg.NotifySection{NtfyURL: "https://ntfy.sh/x", Command: "true"}}.checkNotify(context.Background())
+	if r.Status != StatusPass || r.Detail != "ntfy, command" {
+		t.Errorf("configured: %+v", r)
+	}
+	r = Config{Notify: &cfg.NotifySection{MinDuration: "soon"}}.checkNotify(context.Background())
+	if r.Status != StatusFail || !strings.Contains(r.Detail, "min_duration") {
+		t.Errorf("invalid: %+v", r)
+	}
+}
+
+func TestTelemetryNamesNetworkCalls(t *testing.T) {
+	r := Config{}.checkTelemetry(context.Background())
+	if strings.Contains(r.Detail, "only network call is your own --webhook") || !strings.Contains(r.Detail, "alerts") {
+		t.Errorf("detail = %q", r.Detail)
 	}
 }
