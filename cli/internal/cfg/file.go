@@ -16,6 +16,19 @@ type File struct {
 	Run       RunSection       `toml:"run"`
 	Detection DetectionSection `toml:"detection"`
 	Jobs      JobsSection      `toml:"jobs"`
+	Notify    NotifySection    `toml:"notify"`
+}
+
+// NotifySection configures alerts (`fernsicht notify`). A job alerts
+// only through the channels set here, or the per-run --webhook and
+// --on-end.
+type NotifySection struct {
+	NtfyURL     string   `toml:"ntfy_url"`     // ntfy topic URL, e.g. https://ntfy.sh/fernsicht-...
+	Desktop     bool     `toml:"desktop"`      // desktop notifications
+	Webhook     string   `toml:"webhook"`      // POST the job record as JSON
+	Command     string   `toml:"command"`      // shell command, alert in FERNSICHT_* env
+	On          []string `toml:"on"`           // failed, stalled, succeeded, canceled
+	MinDuration string   `toml:"min_duration"` // skip end alerts for shorter jobs, e.g. "1m"
 }
 
 // JobsSection configures the local job store used by `run`.
