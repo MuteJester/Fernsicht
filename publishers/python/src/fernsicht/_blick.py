@@ -129,9 +129,12 @@ class FernsichtBar(Generic[T]):
         self._closed = True
         if self._disable:
             return
-        if not self._started and self._n == 0:
-            # Nothing ran (an empty iterable, or a bar never updated):
-            # report no job at all rather than a 0-item one.
+        if not self._started and self._n == 0 and not (
+            self._iterable is None and self._total
+        ):
+            # Nothing ran (an empty iterable, or a manual bar with no
+            # total that was never updated): report no job at all
+            # rather than a 0-item one.
             return
         self._ensure_started()
         if self._reported_n != self._n:
@@ -149,6 +152,9 @@ class FernsichtBar(Generic[T]):
             raise TypeError("manual() bars are not iterable; call update()")
         try:
             for item in self._iterable:
+                # Start before the body runs, so a crash on the first
+                # item is still reported (as 0/total, then end).
+                self._ensure_started()
                 yield item
                 self.update(1)
         finally:
@@ -157,18 +163,19 @@ class FernsichtBar(Generic[T]):
     def __enter__(self) -> FernsichtBar[T]:
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(self, exc_type: object, *exc: object) -> None:
+        if exc_type is not None and not self._closed:
+            self._ensure_started()
         self.close()
 
     # -- output ----------------------------------------------------------------
 
     def _label(self) -> str:
-        if self._desc is None or not self._desc.strip():
-            return "fernsicht"
-        return self._desc
+        desc = "" if self._desc is None else str(self._desc)
+        return desc if desc.strip() else "fernsicht"
 
     def _ensure_started(self) -> None:
-        if self._started:
+        if self._started or self._disable:
             return
         self._started = True
         if self._supervised:

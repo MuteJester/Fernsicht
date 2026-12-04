@@ -239,3 +239,35 @@ def test_empty_description_uses_default_label(supervised, capsys, desc):
 def test_empty_iterable_emits_nothing(supervised, capsys):
     assert list(blick([])) == []
     assert capsys.readouterr().out == ""
+
+
+def test_crash_on_first_item_still_reports(supervised, capsys):
+    with pytest.raises(RuntimeError):
+        for _ in blick(range(5), desc="Train"):
+            raise RuntimeError("oom")
+    events = magic(capsys.readouterr().out)
+    assert events[0] == {"event": "start", "label": "Train"}
+    assert {"n": 0, "total": 5, "unit": "it"} in events
+    assert events[-1] == {"event": "end"}
+
+
+def test_manual_exception_before_update_reports(supervised, capsys):
+    with pytest.raises(RuntimeError):
+        with manual(desc="Upload"):
+            raise RuntimeError("boom")
+    events = magic(capsys.readouterr().out)
+    assert events[0] == {"event": "start", "label": "Upload"}
+    assert events[-1] == {"event": "end"}
+
+
+def test_manual_with_total_closed_without_updates_reports(supervised, capsys):
+    manual(total=100, desc="Upload").close()
+    events = magic(capsys.readouterr().out)
+    assert events[0] == {"event": "start", "label": "Upload"}
+    assert {"n": 0, "total": 100, "unit": "it"} in events
+
+
+def test_non_string_desc_never_raises(supervised, capsys, tmp_path):
+    assert list(blick(range(2), desc=tmp_path)) == [0, 1]
+    events = magic(capsys.readouterr().out)
+    assert events[0] == {"event": "start", "label": str(tmp_path)}
