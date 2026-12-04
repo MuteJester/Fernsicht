@@ -72,15 +72,18 @@ func updateCommand(args []string) int {
 
 	fmt.Printf("→ Newer version available: %s (you have %s)\n\n", latestNorm, current)
 	if *check {
-		fmt.Printf("To upgrade, re-run the install one-liner:\n")
+		fmt.Printf("To upgrade:\n")
 	} else {
 		fmt.Printf("Auto-install isn't supported in this version. To upgrade:\n")
 	}
 	fmt.Println()
-	fmt.Printf("  curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v%s/install.sh | VERSION=cli/v%s sh\n", latestNorm, latestNorm)
-	fmt.Println()
-	fmt.Println("  # or for Windows:")
-	fmt.Printf("  $env:VERSION = \"cli/v%s\"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v%s/install.ps1 | iex\n", latestNorm, latestNorm)
+	for _, ln := range upgradeLines(currentInstallMethod(), latestNorm) {
+		if ln == "" {
+			fmt.Println()
+			continue
+		}
+		fmt.Printf("  %s\n", ln)
+	}
 	return 0
 }
 
