@@ -16,7 +16,7 @@ body:
       options:
         - CLI (`fernsicht` binary)
         - Python SDK (`pip install fernsicht`)
-        - Website (app.fernsicht.space)
+        - Website (fernsicht.space)
         - Install script (install.sh / install.ps1)
         - Docs
         - Other / not sure

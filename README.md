@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://app.fernsicht.space">Website</a>
+  <a href="https://fernsicht.space">Website</a>
   ·
   <a href="https://github.com/MuteJester/Fernsicht/issues">Report an Issue</a>
   ·
@@ -144,7 +144,7 @@ publishers/
   python/        Python SDK (pip install fernsicht)
 plugins/         Claude Code plugin (skill + session-start report)
 .claude-plugin/  Plugin marketplace manifest
-site/            Static website → app.fernsicht.space
+site/            Static website → fernsicht.space
 docs/            Job format spec
 ```
 

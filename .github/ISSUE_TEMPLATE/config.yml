@@ -4,7 +4,7 @@ contact_links:
     url: https://github.com/MuteJester/Fernsicht/blob/main/SECURITY.md
     about: Please do NOT open a public issue for security problems — see the disclosure policy instead.
   - name: Website
-    url: https://app.fernsicht.space
+    url: https://fernsicht.space
     about: Install instructions and a short overview.
   - name: Support on Ko-fi
     url: https://ko-fi.com/fernsicht

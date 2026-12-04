@@ -42,7 +42,7 @@ In scope:
 - The CLI (`cli/`) — `fernsicht run` and friends, including the job
   state directory it writes and the `--webhook` payload it sends.
 - The Python SDK (`publishers/python/`).
-- The website (`site/`, served at `app.fernsicht.space`).
+- The website (`site/`, served at `fernsicht.space`).
 - Distribution paths: `install.sh`, GitHub releases, package-manager
   artifacts.
 
