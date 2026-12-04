@@ -1,14 +1,19 @@
 // Command fernsicht wraps any shell command and records it as a local
 // job whose progress, output and outcome can be checked later.
 //
-// Subcommand surface (one file per command in this package):
+// Subcommand surface (one file per command in this package, mostly):
 //
 //	run         — run a command as a recorded job, -d to detach (run.go)
+//	ls, status, logs — read jobs (jobs.go)
+//	wait        — block until a job ends, stalls or matches (wait.go)
+//	watch       — follow a job live (watch.go)
 //	stop        — stop a running job (stop.go)
+//	agents      — teach coding agents to use fernsicht (agents.go)
+//	notify      — set up and test alerts (notify.go)
+//	mcp         — serve the job commands over MCP (mcp.go)
 //	__supervise — hidden: the detached supervisor of `run -d` (supervise.go)
 //	demo        — one-minute demo job, watched in-process (demo.go)
-//	doctor      — diagnose this installation (doctor.go)
-//	magic       — magic-prefix protocol reference (magic.go)
+//	doctor      — check that fernsicht works here (doctor.go)
 //	completion  — generate shell completion scripts (completion.go)
 //	update      — check for / install a newer version (update.go)
 //	version     — print version + build info (this file)
@@ -70,8 +75,6 @@ func main() {
 		runDemoWorker()
 	case "doctor":
 		os.Exit(doctorCommand(os.Args[2:]))
-	case "magic":
-		os.Exit(magicCommand(os.Args[2:]))
 	case "completion":
 		os.Exit(completionCommand(os.Args[2:]))
 	case "update":
@@ -92,7 +95,7 @@ func main() {
 func suggestCommand(typed string) string {
 	candidates := []string{
 		"run", "stop", "wait", "watch", "ls", "status", "logs", "agents", "notify", "mcp",
-		"demo", "doctor", "magic", "completion", "update", "version", "help",
+		"demo", "doctor", "completion", "update", "version", "help",
 	}
 	best := ""
 	bestScore := -1
@@ -152,7 +155,6 @@ COMMANDS
     mcp         Serve the job commands over MCP (stdio) for clients without a shell.
     demo        Run a one-minute demo job and watch it.
     doctor      Check that fernsicht works on this machine.
-    magic       Show the magic-prefix protocol reference.
     completion  Generate shell completion scripts.
     update      Check for or install a newer version.
     version     Print version + build info.
@@ -183,6 +185,6 @@ LEARN MORE
     fernsicht <command> --help   per-command reference
     https://github.com/MuteJester/Fernsicht
 
-    No accounts, no telemetry, no server: job state is local files under the state directory.
+    Job state is local files; nothing leaves your machine except the alerts you set up.
 `)
 }

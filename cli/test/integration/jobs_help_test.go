@@ -16,7 +16,7 @@ func TestSubcommandHelp(t *testing.T) {
 		"logs":       {"Usage: fernsicht logs", "-tail", "-errors", "-grep", "-all"},
 		"stop":       {"Usage: fernsicht stop", "-state-dir"},
 		"watch":      {"Usage: fernsicht watch", "-every", "-state-dir"},
-		"doctor":     {"Usage: fernsicht doctor", "-explain", "-no-color"},
+		"doctor":     {"Usage: fernsicht doctor", "-state-dir"},
 		"update":     {"Usage: fernsicht update", "-check"},
 		"completion": {"Usage: fernsicht completion"},
 		"demo":       {"Usage: fernsicht demo"},

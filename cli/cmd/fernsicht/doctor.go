@@ -10,26 +10,18 @@ import (
 	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/doctor"
-	"github.com/MuteJester/fernsicht/cli/internal/errcatalog"
 	"github.com/MuteJester/fernsicht/cli/internal/job"
-	"github.com/MuteJester/fernsicht/cli/internal/termui"
+	"golang.org/x/term"
 )
 
-// doctorCommand handles `fernsicht doctor [--explain Exxx]
-// [--state-dir DIR] [--no-color]`.
-//
-// Without --explain: runs the diagnostic suite and prints a per-
-// check colored line. Exits 0 on PASS/WARN, 1 on FAIL.
-//
-// With --explain Exxx: looks up the error catalog entry and prints
-// the four-line block (summary / cause / hint / docs).
+// doctorCommand handles `fernsicht doctor [--state-dir DIR] [--config PATH]`:
+// it runs the checks and prints one PASS/WARN/FAIL line each, in colour
+// on a terminal unless NO_COLOR is set. Exits 0 on PASS/WARN, 1 on FAIL.
 func doctorCommand(args []string) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	explain := fs.String("explain", "", "Look up an error code (e.g., E001) instead of running checks.")
 	stateDir := fs.String("state-dir", "", "Job state directory to check.")
 	config := fs.String("config", "", "Explicit .fernsicht.toml path.")
-	noColor := fs.Bool("no-color", false, "Don't colorize PASS/FAIL output.")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			printUsage(os.Stdout, "doctor", fs)
@@ -37,19 +29,6 @@ func doctorCommand(args []string) int {
 		}
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
 		return 2
-	}
-
-	if *explain != "" {
-		entry, ok := errcatalog.Lookup(*explain)
-		if !ok {
-			fmt.Fprintf(os.Stderr,
-				"[fernsicht] error: no error code %q in catalog\n", *explain)
-			fmt.Fprintln(os.Stderr,
-				"  hint: run `fernsicht doctor --explain LIST` for the full catalog")
-			return 1
-		}
-		fmt.Println(errcatalog.Format(entry))
-		return 0
 	}
 
 	var confDir string
@@ -64,7 +43,7 @@ func doctorCommand(args []string) int {
 	}
 	checks := doctor.DefaultChecks(cfg)
 
-	useColor := !*noColor && termui.TerminalLikelySupportsOSC8()
+	useColor := os.Getenv("NO_COLOR") == "" && term.IsTerminal(int(os.Stdout.Fd()))
 	r := &doctor.Runner{Out: os.Stdout, NoColor: !useColor}
 
 	fmt.Println("Fernsicht doctor — running diagnostics...")
@@ -85,7 +64,6 @@ func doctorCommand(args []string) int {
 		return 0
 	default:
 		fmt.Println("One or more checks failed. Address the FAIL items + hints above.")
-		fmt.Println("For a specific error code's docs: fernsicht doctor --explain Exxx")
 		return 1
 	}
 }

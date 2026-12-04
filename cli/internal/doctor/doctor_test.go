@@ -4,21 +4,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/MuteJester/fernsicht/cli/internal/cfg"
 )
-
-func TestPlatformSupport_RecognizesCurrentPlatform(t *testing.T) {
-	cfg := Config{}.defaults()
-	res := cfg.checkPlatformSupport(context.Background())
-	if res.Status != StatusPass {
-		t.Errorf("expected PASS for current platform; got %v (%s)",
-			res.Status, res.Detail)
-	}
-}
 
 func TestStateDir_OKAndMode(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state")
@@ -47,8 +39,8 @@ func TestStateDir_UnwritableFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := Config{StateDir: ro}.checkStateDir(context.Background())
-	if res.Status != StatusFail || !strings.Contains(res.Hint, "E060") {
-		t.Errorf("want FAIL with E060; got %v: %s / %s", res.Status, res.Detail, res.Hint)
+	if res.Status != StatusFail || !strings.Contains(res.Hint, "FERNSICHT_STATE_DIR") {
+		t.Errorf("want FAIL with a FERNSICHT_STATE_DIR hint; got %v: %s / %s", res.Status, res.Detail, res.Hint)
 	}
 }
 
@@ -59,21 +51,26 @@ func TestDetachedStart_BadExeFails(t *testing.T) {
 	}
 }
 
-func TestDefaultChecks_NoNetworkChecks(t *testing.T) {
+// doctor checks only what a user can act on.
+func TestDefaultChecksAreTheFour(t *testing.T) {
 	var names []string
 	for _, c := range DefaultChecks(Config{StateDir: t.TempDir()}) {
 		names = append(names, c.Name)
 	}
-	all := strings.Join(names, ",")
-	for _, want := range []string{"state directory", "detached start"} {
-		if !strings.Contains(all, want) {
-			t.Errorf("missing check %q in %s", want, all)
-		}
+	want := "state directory,detached start,pty allocation,alerts"
+	if got := strings.Join(names, ","); got != want {
+		t.Errorf("checks = %s, want %s", got, want)
 	}
-	for _, bad := range []string{"DNS", "tcp", "tls", "signaling", "proxy"} {
-		if strings.Contains(all, bad) {
-			t.Errorf("unexpected check %q in %s", bad, all)
-		}
+}
+
+// Hints are plain advice, not catalog codes.
+func TestHintsHaveNoErrorCodes(t *testing.T) {
+	src, err := os.ReadFile("doctor.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := regexp.MustCompile(`\bE0\d\d\b`).Find(src); m != nil {
+		t.Errorf("doctor.go still cites %s", m)
 	}
 }
 
@@ -142,12 +139,5 @@ func TestCheckNotify(t *testing.T) {
 	r = Config{Notify: &cfg.NotifySection{MinDuration: "soon"}}.checkNotify(context.Background())
 	if r.Status != StatusFail || !strings.Contains(r.Detail, "min_duration") {
 		t.Errorf("invalid: %+v", r)
-	}
-}
-
-func TestTelemetryNamesNetworkCalls(t *testing.T) {
-	r := Config{}.checkTelemetry(context.Background())
-	if strings.Contains(r.Detail, "only network call is your own --webhook") || !strings.Contains(r.Detail, "alerts") {
-		t.Errorf("detail = %q", r.Detail)
 	}
 }

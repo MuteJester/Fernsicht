@@ -18,7 +18,7 @@ var usageLines = map[string]string{
 	"stop":   "Usage: fernsicht stop <job> [--state-dir DIR]",
 	"wait":   "Usage: fernsicht wait <job...> [--until done|stalled|progress:F|match:RE] [--timeout 9m] [--any|--all] [--json]",
 	"watch":  "Usage: fernsicht watch <job> [--every 10] [--state-dir DIR]",
-	"doctor": "Usage: fernsicht doctor [--state-dir DIR] [--no-color] | fernsicht doctor --explain Exxx",
+	"doctor": "Usage: fernsicht doctor [--state-dir DIR] [--config PATH]",
 	"update": "Usage: fernsicht update [--check]",
 	"agents": "Usage: fernsicht agents snippet | fernsicht agents install [--file AGENTS.md]",
 	"mcp":    "Usage: fernsicht mcp   (stdio MCP server; configure it in your MCP client)",

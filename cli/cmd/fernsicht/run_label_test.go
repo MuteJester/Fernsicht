@@ -8,9 +8,9 @@ import (
 
 func TestDefaultLabel(t *testing.T) {
 	cases := []struct {
-		name     string
-		args     []string
-		want     string
+		name string
+		args []string
+		want string
 	}{
 		{"joined", []string{"python", "train.py"}, "python train.py"},
 		{"multi-line python -c collapses", []string{"python3", "-c", "import time,sys\nfor i in range(30):\n    print(i)\n\tsys.exit(1)"},
@@ -21,9 +21,9 @@ func TestDefaultLabel(t *testing.T) {
 			"echo éééééééééééééééééééééééééééééééééééééééééééééééééééé..."},
 	}
 	cases = append(cases, []struct {
-		name     string
-		args     []string
-		want     string
+		name string
+		args []string
+		want string
 	}{
 		{"script path shortened", []string{"python3", "/tmp/x/y/train.py", "--epochs", "5"}, "python3 train.py --epochs 5"},
 		{"relative script", []string{"./run.sh"}, "run.sh"},

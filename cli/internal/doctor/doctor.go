@@ -84,78 +84,29 @@ func (c Config) defaults() Config {
 func DefaultChecks(cfg Config) []Check {
 	c := cfg.defaults()
 	return []Check{
-		{Name: "binary integrity", Run: c.checkBinaryIntegrity},
-		{Name: "platform support", Run: c.checkPlatformSupport},
-		{Name: "libc compatibility", Run: c.checkLibc},
 		{Name: "state directory", Run: c.checkStateDir},
 		{Name: "detached start", Run: c.checkDetachedStart},
 		{Name: "pty allocation", Run: c.checkPty},
-		{Name: "magic-prefix parser", Run: c.checkMagicPrefix},
 		{Name: "alerts", Run: c.checkNotify},
-		{Name: "telemetry-free", Run: c.checkTelemetry},
 	}
 }
 
 // --- Individual checks -----------------------------------------------
 
-func (c Config) checkBinaryIntegrity(_ context.Context) Result {
-	exe, err := os.Executable()
-	if err != nil {
-		return Result{StatusWarn, "could not resolve executable path",
-			"this is unusual; rerun from a normal shell"}
-	}
-	info, err := os.Stat(exe)
-	if err != nil {
-		return Result{StatusWarn, fmt.Sprintf("could not stat %s", exe), ""}
-	}
-	if info.Size() < 1_000_000 {
-		return Result{StatusWarn, fmt.Sprintf("binary smaller than expected (%d bytes)", info.Size()),
-			"the binary may be incomplete; reinstall via the official one-liner"}
-	}
-	return Result{StatusPass, fmt.Sprintf("%s (%d MB)", exe, info.Size()/(1024*1024)), ""}
-}
-
-func (c Config) checkPlatformSupport(_ context.Context) Result {
-	supported := map[string]map[string]bool{
-		"linux":   {"amd64": true, "arm64": true},
-		"darwin":  {"amd64": true, "arm64": true},
-		"windows": {"amd64": true},
-	}
-	plat := fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH)
-	if archMap, ok := supported[runtime.GOOS]; ok {
-		if archMap[runtime.GOARCH] {
-			return Result{StatusPass, plat, ""}
-		}
-	}
-	return Result{StatusFail, plat,
-		"unsupported platform; see https://github.com/MuteJester/Fernsicht/issues to request"}
-}
-
-func (c Config) checkLibc(_ context.Context) Result {
-	if runtime.GOOS != "linux" {
-		return Result{StatusSkip, "not on Linux", ""}
-	}
-	if _, err := os.Stat("/etc/alpine-release"); err == nil {
-		return Result{StatusPass, "musl (Alpine) — CGO-free binary works",
-			"if a wrapped command needs glibc, run from a non-Alpine container"}
-	}
-	return Result{StatusPass, "glibc (assumed)", ""}
-}
-
 func (c Config) checkStateDir(_ context.Context) Result {
 	dir := c.StateDir
 	if dir == "" {
 		return Result{StatusFail, "state directory could not be resolved",
-			"E060 - set FERNSICHT_STATE_DIR or pass --state-dir"}
+			"set FERNSICHT_STATE_DIR or pass --state-dir"}
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Result{StatusFail, fmt.Sprintf("%s: %v", dir, err),
-			"E060 - state directory not writable; set FERNSICHT_STATE_DIR to a writable path"}
+			"the state directory is not writable; set FERNSICHT_STATE_DIR to a writable path"}
 	}
 	f, err := os.CreateTemp(dir, ".doctor-*")
 	if err != nil {
 		return Result{StatusFail, fmt.Sprintf("%s: %v", dir, err),
-			"E060 - state directory not writable; set FERNSICHT_STATE_DIR to a writable path"}
+			"the state directory is not writable; set FERNSICHT_STATE_DIR to a writable path"}
 	}
 	name := f.Name()
 	_ = f.Close()
@@ -182,7 +133,7 @@ func (c Config) checkDetachedStart(ctx context.Context) Result {
 	}
 	tmp, err := os.MkdirTemp("", "fernsicht-doctor-")
 	if err != nil {
-		return Result{StatusFail, err.Error(), "E060 - no writable temporary directory"}
+		return Result{StatusFail, err.Error(), "no writable temporary directory; set TMPDIR to one"}
 	}
 	defer os.RemoveAll(tmp)
 	state := filepath.Join(tmp, "state")
@@ -228,31 +179,11 @@ func (c Config) checkPty(_ context.Context) Result {
 	master, err := pty.Start(cmd)
 	if err != nil {
 		return Result{StatusWarn, err.Error(),
-			"E022 — your shell can't allocate ptys (sandbox? noexec /tmp?). Use --no-pty as a workaround."}
+			"this environment cannot allocate ptys (sandbox?); run jobs with --no-pty"}
 	}
 	_ = master.Close()
 	_ = cmd.Wait()
 	return Result{StatusPass, "/dev/pts allocation succeeded", ""}
-}
-
-func (c Config) checkMagicPrefix(_ context.Context) Result {
-	// We don't import the parse package here to keep this package
-	// self-contained; instead we do a literal-string smoke. The parse
-	// package's own tests cover the real semantics.
-	prefix := "__fernsicht__ "
-	line := prefix + `{"value":0.5}`
-	if !strings.HasPrefix(line, prefix) {
-		return Result{StatusFail, "string compare broken (impossible)", ""}
-	}
-	return Result{StatusPass, "prefix detection works on this stdout encoding", ""}
-}
-
-func (c Config) checkTelemetry(_ context.Context) Result {
-	// Conceptual check: we declare the property here for users who
-	// want a one-line confirmation.
-	return Result{StatusPass,
-		"no telemetry, no server - network calls only for the alerts you set up and `fernsicht update`",
-		""}
 }
 
 // checkNotify reports the alert channels. It sends nothing; that is

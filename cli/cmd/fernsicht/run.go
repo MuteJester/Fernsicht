@@ -84,7 +84,7 @@ func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
 	fs.BoolVar(&f.noDetect, "no-detect", false, "Disable Tier-1 auto-detection.")
 	fs.BoolVar(&f.quiet, "quiet", false, "Suppress fernsicht's own output.")
 	fs.BoolVar(&f.digest, "digest", false, "Send the command's output only to the job log and print the job digest when it ends.")
-	fs.Var(&f.patterns, "pattern", "Custom progress regex (repeatable); see: fernsicht magic.")
+	fs.Var(&f.patterns, "pattern", "Custom progress regex (repeatable); see cli/docs/config.md in the repository.")
 	fs.BoolVar(&f.json, "json", false, "With -d: print the job record as JSON, as status --json does.")
 	fs.StringVar(&f.config, "config", "", "Explicit .fernsicht.toml path.")
 	fs.BoolVar(&f.notify, "notify", false, "Alert through the configured channels when this job ends, however short it was.")

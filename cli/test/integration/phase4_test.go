@@ -94,4 +94,3 @@ func TestPhase4_ConfigFileMissingIsSilent(t *testing.T) {
 		t.Errorf("expected config-load error; got: %q", errOut)
 	}
 }
-

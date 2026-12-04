@@ -1,5 +1,4 @@
-// Phase 6 integration tests: doctor, url, magic, completion,
-// update, --explain, suggestion-on-typo.
+// Integration tests: doctor, demo, completion, typo suggestions, help.
 package integration
 
 import (
@@ -10,60 +9,32 @@ import (
 	"testing"
 )
 
-// --- magic -----------------------------------------------------------
-
-func TestPhase6_MagicPrintsReference(t *testing.T) {
-	out, _, code := run(t, "magic")
-	if code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-	for _, want := range []string{
-		"__fernsicht__",
-		"JSON FORM",
-		"COMPACT FORM",
-		"EXAMPLES",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("magic output missing %q; got first 200 chars: %q",
-				want, out[:min(200, len(out))])
-		}
-	}
-}
-
 // --- doctor ----------------------------------------------------------
 
-func TestPhase6_DoctorRunsAllChecks(t *testing.T) {
-	out, _, code := run(t, "doctor", "--no-color")
+func TestPhase6_DoctorRunsTheFourChecks(t *testing.T) {
+	out, _, code := run(t, "doctor")
 	if code != 0 {
 		t.Errorf("doctor exit %d; output:\n%s", code, out)
 	}
-	for _, want := range []string{
-		"binary integrity",
-		"platform support",
-		"state directory",
-		"detached start",
-		"pty allocation",
-		"telemetry-free",
-	} {
+	for _, want := range []string{"state directory", "detached start", "pty allocation", "alerts"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor output missing check %q", want)
 		}
 	}
-	for _, bad := range []string{"signaling", "DNS", "tcp", "tls", "proxy"} {
+	for _, bad := range []string{"binary integrity", "platform", "libc", "magic", "telemetry", "--explain", "\x1b["} {
 		if strings.Contains(out, bad) {
-			t.Errorf("doctor output still mentions %q:\n%s", bad, out)
+			t.Errorf("doctor output still has %q:\n%s", bad, out)
 		}
 	}
 }
 
-func TestPhase6_DoctorExplainDeprecated(t *testing.T) {
-	out, _, code := run(t, "doctor", "--explain", "E001")
-	if code != 0 || !strings.Contains(out, "deprecated") {
-		t.Errorf("E001 explain: exit %d, want 'deprecated' in %q", code, out)
-	}
-	out, _, code = run(t, "doctor", "--explain", "E061")
-	if code != 0 || !strings.Contains(out, "No such job") {
-		t.Errorf("E061 explain: exit %d, out %q", code, out)
+// Commands and flags that did not serve long jobs are gone.
+func TestPhase6_RemovedCommandsAndFlags(t *testing.T) {
+	for _, args := range [][]string{{"magic"}, {"doctor", "--explain", "E001"}, {"doctor", "--no-color"}} {
+		_, errOut, code := run(t, args...)
+		if code != 2 || !(strings.Contains(errOut, "unknown command") || strings.Contains(errOut, "flag provided but not defined")) {
+			t.Errorf("%v: exit %d stderr %q", args, code, errOut)
+		}
 	}
 }
 
@@ -84,18 +55,6 @@ func TestDemoFast(t *testing.T) {
 	}
 }
 
-func TestPhase6_DoctorExplainE001(t *testing.T) {
-	out, _, code := run(t, "doctor", "--explain", "E001")
-	if code != 0 {
-		t.Fatalf("exit %d", code)
-	}
-	for _, want := range []string{"E001", "cause:", "hint:", "docs:"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("--explain output missing %q; got: %q", want, out)
-		}
-	}
-}
-
 func TestPhase6_CompletionIncludesJobCommands(t *testing.T) {
 	for _, shell := range []string{"bash", "zsh", "fish", "powershell"} {
 		out, _, _ := run(t, "completion", shell)
@@ -109,16 +68,6 @@ func TestPhase6_CompletionIncludesJobCommands(t *testing.T) {
 				t.Errorf("%s completion still has %q", shell, bad)
 			}
 		}
-	}
-}
-
-func TestPhase6_DoctorExplainUnknownExitsOne(t *testing.T) {
-	_, errOut, code := run(t, "doctor", "--explain", "E999")
-	if code != 1 {
-		t.Errorf("expected exit 1 for unknown code; got %d", code)
-	}
-	if !strings.Contains(errOut, "no error code") {
-		t.Errorf("expected 'no error code' message; got: %q", errOut)
 	}
 }
 
@@ -201,17 +150,17 @@ func TestPhase6_TopLevelHelpListsAllSubcommands(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	for _, sub := range []string{"run", "ls", "status", "wait", "watch", "logs", "stop",
-		"demo", "doctor", "magic", "completion", "update", "version"} {
+		"agents", "notify", "mcp", "demo", "doctor", "completion", "update", "version"} {
 		if !strings.Contains(out, "    "+sub+" ") {
 			t.Errorf("--help missing command %q", sub)
 		}
 	}
-	for _, bad := range []string{"signaling", "viewer", "QR", "server-url", "url "} {
+	for _, bad := range []string{"signaling", "viewer", "QR", "server-url", "url ", "magic", "telemetry"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("--help still mentions %q:\n%s", bad, out)
 		}
 	}
-	if !strings.Contains(out, "No accounts, no telemetry, no server: job state is local files under the state directory.") {
+	if !strings.Contains(out, "Job state is local files; nothing leaves your machine except the alerts you set up.") {
 		t.Errorf("--help missing privacy line:\n%s", out)
 	}
 }
