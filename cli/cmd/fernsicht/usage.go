@@ -21,6 +21,7 @@ var usageLines = map[string]string{
 	"doctor": "Usage: fernsicht doctor [--state-dir DIR] [--no-color] | fernsicht doctor --explain Exxx",
 	"update": "Usage: fernsicht update [--check]",
 	"agents": "Usage: fernsicht agents snippet | fernsicht agents install [--file AGENTS.md]",
+	"mcp":    "Usage: fernsicht mcp   (stdio MCP server; configure it in your MCP client)",
 	"notify": "Usage: fernsicht notify [status] | fernsicht notify setup [--server URL] [--desktop] [--force] | fernsicht notify test   (all take --config PATH)",
 }
 

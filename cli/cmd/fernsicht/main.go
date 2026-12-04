@@ -61,6 +61,8 @@ func main() {
 		os.Exit(agentsCommand(os.Args[2:]))
 	case "notify":
 		os.Exit(notifyCommand(os.Args[2:]))
+	case "mcp":
+		os.Exit(mcpCommand(os.Args[2:]))
 	case "__supervise":
 		os.Exit(superviseCommand(os.Args[2:]))
 	case "demo":
@@ -151,6 +153,7 @@ COMMANDS
     stop        Stop a running job.
     agents      Teach coding agents to use fernsicht (writes AGENTS.md).
     notify      Set up and test alerts: phone (ntfy), desktop, webhook, command.
+    mcp         Serve the job commands over MCP (stdio) for clients without a shell.
     demo        Run a one-minute demo job and watch it.
     doctor      Check that fernsicht works on this machine.
     magic       Show the magic-prefix protocol reference.
