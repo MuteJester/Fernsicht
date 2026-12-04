@@ -16,6 +16,7 @@ type File struct {
 	Detection DetectionSection `toml:"detection"`
 	Jobs      JobsSection      `toml:"jobs"`
 	Notify    NotifySection    `toml:"notify"`
+	Cards     CardsSection     `toml:"cards"`
 }
 
 // NotifySection configures alerts (`fernsicht notify`). A job alerts
@@ -27,6 +28,16 @@ type NotifySection struct {
 	Command     string   `toml:"command"`      // shell command, alert in FERNSICHT_* env
 	On          []string `toml:"on"`           // failed, stalled, succeeded, canceled
 	MinDuration string   `toml:"min_duration"` // skip end alerts for shorter jobs, e.g. "1m"
+}
+
+// CardsSection limits the text agents write on job cards (0 = default).
+type CardsSection struct {
+	Goal       int `toml:"goal"`        // characters
+	Expect     int `toml:"expect"`      // characters
+	WhenDone   int `toml:"when_done"`   // characters
+	Note       int `toml:"note"`        // characters per note
+	NotesShown int `toml:"notes_shown"` // notes on the text card
+	MaxNotes   int `toml:"max_notes"`   // notes per job
 }
 
 // JobsSection configures the local job store used by `run`.
