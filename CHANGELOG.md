@@ -22,7 +22,7 @@ Fernsicht is now a local, serverless job supervisor. You start a command
 as a job, then you, a script or a coding agent can check on it later.
 There is no signaling server, no viewer page and no QR code: job state
 is plain files under the state directory, and nothing leaves your
-machine unless you pass `--webhook`. No accounts, no telemetry, no server.
+machine except the alerts you set up. No accounts, no telemetry, no server.
 
 ### Added
 
@@ -44,6 +44,14 @@ machine unless you pass `--webhook`. No accounts, no telemetry, no server.
   `error_patterns`). Finished jobs are pruned after 30 days; logs are
   capped at 50 MB.
 - `run --error-pattern`.
+- **Alerts.** `fernsicht notify setup` creates a private ntfy topic and
+  shows its QR code; `notify test` and `notify` (status). `[notify]` in
+  the config sets ntfy, desktop, webhook and command channels, the
+  events (`on`, default failed, stalled, succeeded) and `min_duration`
+  (default 1m). `run --notify`, `--no-notify` and `--on-end CMD`. The
+  webhook also posts `job_stall`. Alerts never carry output.
+- `run` returns when the command exits even if a background child keeps
+  its output open (output after a 2 s grace is not recorded).
 - **`demo`** starts a detached one-minute demo job and watches it.
 - **`doctor`** checks the state directory and detached start instead of
   the network. Error codes `E060` (state directory not writable) and

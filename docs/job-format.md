@@ -135,6 +135,18 @@ Fields (snake_case, omitempty): `t` (time), `type`, `fraction`, `n`, `total`, `l
 | `resume` | Transition stalled to not-stalled. |
 | `end` | Job finished (`state`, `exit_code`). |
 
+## Webhook
+
+`run --webhook URL` and `webhook` in `[notify]` POST JSON:
+
+```json
+{"event": "job_end", "job": { ...the job.json fields... }}
+```
+
+- `event` is `job_end` when the job finishes, or `job_stall` when it turns stalled (only from `[notify]`, at most three per job).
+- `job` is the record at that moment, **without `tail` and `errors`**: an alert never carries the command's output.
+- One POST, no retries, 5 s timeout. Fields are only ever added.
+
 ## `wait` exit codes
 
 | Code | Meaning |

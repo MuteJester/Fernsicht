@@ -18,6 +18,7 @@ walkthrough start at [examples.md](examples.md).
 | [`logs`](#fernsicht-logs) | Show a job's output. |
 | [`stop`](#fernsicht-stop) | Stop a running job. |
 | [`agents`](#fernsicht-agents) | Teach coding agents to use fernsicht (AGENTS.md). |
+| [`notify`](#fernsicht-notify) | Set up and test alerts: phone (ntfy), desktop, webhook, command. |
 | [`demo`](#fernsicht-demo) | Run a one-minute demo job and watch it. |
 | [`doctor`](#fernsicht-doctor) | Check that fernsicht works on this machine. |
 | [`magic`](#fernsicht-magic) | Show the magic-prefix protocol reference. |
@@ -340,6 +341,35 @@ file's first line ending. It prints `added the fernsicht block to FILE`,
 `replaced the fernsicht block in FILE (edits inside the markers are not
 kept)` or `FILE already up to date`. A file with a lone or repeated
 marker is left alone with an error (exit 1).
+
+## `fernsicht notify`
+
+```
+fernsicht notify [status]
+fernsicht notify setup [--server URL] [--desktop] [--force]
+fernsicht notify test
+```
+
+All three take `--config PATH`.
+
+- **`setup`** writes a new ntfy topic URL (`fernsicht-` plus 26 random characters) to `[notify]` in the user config (`$XDG_CONFIG_HOME/fernsicht/config.toml`, else `~/.config/...`), or in `--config PATH`. On a terminal it prints the topic's QR code for the ntfy app. The default server is `https://ntfy.sh`; `--server` takes a self-hosted one. `--desktop` also sets `desktop = true`. With an `ntfy_url` already set it stops (exit 1) unless `--force`. Anyone who knows the topic can read its alerts, so keep the URL private.
+- **`test`** sends one alert (a succeeded job named `test`) through every configured channel and prints `ok  <channel>` or `FAIL <channel>: <error>`. Exit 0 when all succeed, 1 when any fails, 2 when none is configured.
+- **`notify`** (or `status`) lists the configured channels and rules.
+
+### The `[notify]` table
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ntfy_url` | (none) | Publish to this ntfy topic URL. |
+| `desktop` | `false` | Desktop notification: `notify-send` (Linux), `osascript` (macOS), a tray balloon (Windows). |
+| `webhook` | (none) | POST the job as JSON: `job_end`, or `job_stall` (see [job-format.md](../../docs/job-format.md#webhook)). |
+| `command` | (none) | Run a shell command with the alert in `FERNSICHT_EVENT` (`end`, `stall`), `FERNSICHT_JOB_ID`, `_NAME`, `_STATE`, `_EXIT` (empty on a stall), `_DURATION_SEC` and `_PROGRESS`. |
+| `on` | `["failed", "stalled", "succeeded"]` | Events that alert; `canceled` is the fourth. |
+| `min_duration` | `"1m"` | End alerts skip jobs shorter than this. Stall alerts don't. |
+
+`[notify]` is read from the first config found, as for every other table; if that is a project's `.fernsicht.toml` without any `[notify]` key, the user config's `[notify]` applies. With `--config`, only that file counts.
+
+A job alerts through these channels on its stall (at most three per job) and its end. `run --notify` alerts on end however short the job was; `--no-notify` turns them off for the run. `--webhook URL` and `--on-end CMD` are per run and always fire when the job ends. All channels send at once and each gets 5 seconds; a failure prints `[fernsicht] warn: notify <channel>: ...` and never changes the job's exit code. An alert holds the job's id, name, state, exit code, duration, progress and host, never its output or command line.
 
 ## `fernsicht demo`
 

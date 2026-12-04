@@ -35,7 +35,8 @@ Fernsicht runs the command you already run as a local job and records its progre
 - **Built for agents and humans.** `fernsicht run -d` starts a job in the background and returns; `fernsicht wait` blocks until it ends or stalls and exits with a stable code (0 succeeded, 1 failed, 3 stalled, ...); `fernsicht ls` lists every job.
 - **Stall detection.** A job whose progress stops advancing, or whose output goes quiet, is reported as stalled instead of silently eating your night.
 - **No code changes.** `fernsicht run -- your-command` auto-detects tqdm bars and `[n/N]`, `N/M`, `N of M`, `Epoch n/N` and percent progress lines.
-- **No server, no signup, no telemetry.** Job state is plain files on your machine; nothing leaves it unless you pass `--webhook`.
+- **Tells you.** A phone push (ntfy), a desktop notification, a webhook or your own command when a job fails, stalls or finishes. Set it up once; every job is covered, including the ones your agent starts.
+- **No server, no signup, no telemetry.** Job state is plain files on your machine; nothing leaves it except the alerts you set up.
 
 ## Quick Start
 
@@ -110,6 +111,21 @@ fernsicht status train   # running · 42% (42/100 it) · ETA ...
 </details>
 
 The Python SDK is optional: it reports exact progress to `fernsicht` when your script runs under it (`fernsicht run` sets `FERNSICHT_JOB`), and is a plain progress bar otherwise. Any language can do the same by printing `__fernsicht__` lines; see [`cli/docs/magic-prefix.md`](cli/docs/magic-prefix.md).
+
+## Alerts
+
+Get told when a job fails, stalls or finishes, on your phone or desktop:
+
+```bash
+fernsicht notify setup          # creates a private ntfy topic and shows its QR code
+fernsicht notify test           # sends one test alert
+```
+
+Scan the QR code with the [ntfy](https://ntfy.sh) app (Android, iOS) and you are done. `--server URL` uses a self-hosted ntfy; `--desktop` adds desktop notifications. `[notify]` in `~/.config/fernsicht/config.toml` can also set a `webhook` or a `command`.
+
+- By default you hear about failures, stalls and successes (`on = [...]`), but only for jobs that ran at least a minute (`min_duration`). At most three stall alerts per job.
+- `fernsicht run --notify` alerts for this job however short it is; `--no-notify` keeps it quiet. `--on-end 'cmd'` and `--webhook URL` fire when this one job ends.
+- An alert holds the job's name, outcome, duration, progress and host. It never holds the command's output or its command line.
 
 ## Use with coding agents
 

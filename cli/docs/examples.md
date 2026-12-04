@@ -2,7 +2,7 @@
 
 Worked examples for the most common workflows. Each links to a
 runnable example in [`../examples/`](../examples/) when applicable.
-Every recipe records a local job; nothing leaves your machine.
+Every recipe records a local job; nothing leaves your machine unless a recipe sends an alert.
 
 ## Quick reference
 
@@ -193,8 +193,8 @@ an alert never carries the command's output):
 
 (Shortened here.) Slack incoming-webhooks expect a `text` field, not
 arbitrary JSON; pipe through a small adapter (`jq`, a serverless
-function, etc.) if you're posting to Slack directly. The webhook is the
-only network call fernsicht ever makes, and only when you pass it.
+function, etc.) if you're posting to Slack directly. For a phone or
+desktop alert instead, see `fernsicht notify setup`.
 
 ## Pinning a label / unit
 

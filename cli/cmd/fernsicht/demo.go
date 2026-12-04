@@ -36,7 +36,7 @@ func demoCommand(args []string) int {
 		fmt.Fprintf(os.Stderr, "fernsicht: could not start demo: %v\n", err)
 		return 1
 	}
-	s, code, ok := prepareRun("run", []string{"-d", "--name", "demo", "--no-pty", "--", executable, "__demo-worker"})
+	s, code, ok := prepareRun("run", demoRunArgs(executable))
 	if !ok {
 		return code
 	}
@@ -89,4 +89,10 @@ func envInt(name string, def int) int {
 		return n
 	}
 	return def
+}
+
+// demoRunArgs are the run flags of the demo job. It never alerts, so
+// the demo sends nothing anywhere even when alerts are set up.
+func demoRunArgs(executable string) []string {
+	return []string{"-d", "--name", "demo", "--no-pty", "--no-notify", "--", executable, "__demo-worker"}
 }

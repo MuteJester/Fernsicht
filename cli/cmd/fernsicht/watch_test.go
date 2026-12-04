@@ -152,3 +152,21 @@ func TestDefaultWatchEvery(t *testing.T) {
 		t.Errorf("not a terminal: %d, want 25", got)
 	}
 }
+
+// The demo never alerts: "nothing leaves your machine" holds for it
+// even when the user has set up alerts.
+func TestDemoRunsQuiet(t *testing.T) {
+	args := demoRunArgs("/bin/fernsicht")
+	found := false
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "--no-notify" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("demo run args %q lack --no-notify", args)
+	}
+}

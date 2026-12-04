@@ -42,4 +42,6 @@ Progress visibility is optional and costs a turn per line: with the Monitor tool
 - Stalled (3): it is still running but stopped progressing. Look at `fernsicht logs train --tail 50`, then keep waiting with `--until done` or stop it.
 - Lost (2 with state `lost`): the supervisor died, for example on a reboot. Rerun it.
 
+**Alerts are the user's.** They may have set up phone or desktop alerts. For a job they asked to hear about, add `--notify` to `fernsicht run` so it alerts even if it is short. Never run `fernsicht notify setup`; it belongs to the user.
+
 At session start you may see a list of running jobs and finished jobs nobody has reported yet. Follow up with `fernsicht status <id>` before starting the same work again.

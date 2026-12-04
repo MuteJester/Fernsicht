@@ -101,6 +101,16 @@ func TestPluginFiles(t *testing.T) {
 			t.Errorf("SKILL.md lacks %q", want)
 		}
 	}
+	// Alerts are the human's: the skill names --notify and tells agents
+	// never to set them up.
+	if !strings.Contains(skill, "--notify") || !strings.Contains(skill, "Never run `fernsicht notify setup`") {
+		t.Errorf("SKILL.md must mention --notify and say never to run notify setup")
+	}
+	for _, ln := range strings.Split(skill, "\n") {
+		if strings.Contains(ln, "notify setup") && !strings.Contains(ln, "Never run `fernsicht notify setup`") {
+			t.Errorf("SKILL.md suggests notify setup: %q", ln)
+		}
+	}
 	if n := strings.Count(parts[2], "\n"); n > 60 {
 		t.Errorf("skill body is %d lines; keep it short", n)
 	}
