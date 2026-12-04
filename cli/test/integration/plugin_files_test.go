@@ -93,7 +93,10 @@ func TestPluginFiles(t *testing.T) {
 	if desc == "" {
 		t.Errorf("SKILL.md frontmatter lacks a description")
 	}
-	for _, want := range []string{"fernsicht run -d", "fernsicht wait", "never poll", "fernsicht watch", "fernsicht ls", "--timeout 100s", "background"} {
+	if i, j := strings.Index(skill, "--digest"), strings.Index(skill, "watch"); i < 0 || j < 0 || i > j {
+		t.Errorf("SKILL.md must present run --digest before watch")
+	}
+	for _, want := range []string{"fernsicht run --digest", "background command", "fernsicht run -d", "fernsicht wait", "never poll", "fernsicht watch", "fernsicht ls", "--timeout 100s", "background"} {
 		if !strings.Contains(strings.ToLower(skill), want) {
 			t.Errorf("SKILL.md lacks %q", want)
 		}

@@ -123,7 +123,7 @@ Agents use Fernsicht through its CLI. A job started in one session can be checke
 ```
 
 It adds two things:
-- **A skill**, so Claude runs long commands with `fernsicht run -d` and waits with `fernsicht wait` (as a background command, or `fernsicht watch` in the Monitor tool) instead of `sleep` loops.
+- **A skill**, so Claude runs long commands as background `fernsicht run --digest` commands (one short digest when they end instead of the whole log), or with `fernsicht run -d` plus a background `fernsicht wait` when a job must outlive the session, instead of `sleep` loops.
 - **A session-start report** of jobs that are running or that finished unseen. See [`plugins/fernsicht`](plugins/fernsicht/README.md).
 
 **Codex, Cursor, Copilot and other agents that read `AGENTS.md`:**

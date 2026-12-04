@@ -270,12 +270,13 @@ is only stalled when its output goes quiet for the stall window.
 ## `fernsicht watch`
 
 ```
-fernsicht watch <job> [--every 10] [--state-dir DIR]
+fernsicht watch <job> [--every N] [--state-dir DIR]
 ```
 
 Follows a job live for humans and for agent monitor tools: one plain
 text line per milestone, no cursor control. A line is printed when
-progress crosses a multiple of `--every` percent (default 10), at task
+progress crosses a multiple of `--every` percent (default 10 on a
+terminal, 25 otherwise, since each line wakes an agent's monitor), at task
 changes, error lines, stalls and resumes, and when the job ends:
 
 ```

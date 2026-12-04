@@ -6,23 +6,27 @@ description: Run, wait on and check long-running commands (training, pipelines, 
 
 `fernsicht` runs a command as a recorded job. The job keeps running if this session ends; fernsicht tracks its progress, ETA and stalls, and answers in a few lines instead of the full log. If `fernsicht --version` fails, tell the user it is not installed (`go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main`).
 
-## Start
+## Start and wait: never poll
 
-```
-fernsicht run -d --name train -- python train.py --epochs 50
-```
+Never poll with `sleep`, `tail` or repeated `status` calls. Pick one:
+
+1. **The job can end within this session:** run it as a background command (`run_in_background`):
+   ```
+   fernsicht run --digest --name train -- python train.py --epochs 50
+   ```
+   Its output goes only to the job log. You are notified when it ends, and its output is one short digest with the outcome, error lines and last lines. The exit code is the command's own.
+2. **The job must outlive this session** (long training; the session may end, clear or compact):
+   ```
+   fernsicht run -d --name train -- python train.py --epochs 50
+   ```
+   Then run `fernsicht wait train` as a background command.
+3. **No background commands:** `fernsicht wait train --timeout 100s` in the foreground, under the Bash tool's limit, and call it again on exit 4. Each call prints one line while the job runs.
 
 Use a short name; it refers to the newest job with that name. Progress from tqdm, `[n/N]`, `Epoch n/N`, `N of M` and percent lines is detected automatically.
 
-## Wait: never poll
+`wait` prints a short digest. Exit codes: 0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout (default 9m), 5 the `--until` condition matched. Other conditions: `--until progress:0.5`, `--until match:REGEX`, `--until done` (ignore stalls). Several jobs: `--any` or `--all`.
 
-Never poll with `sleep`, `tail` or repeated `status` calls. Instead:
-
-- Best: run `fernsicht wait train` as a background command. You are notified when it exits and can keep working meanwhile.
-- In the foreground, keep it under the Bash tool's limit (2 minutes unless you raise it): `fernsicht wait train --timeout 100s`, and call it again on exit 4.
-- `wait` prints a short digest. Exit codes: 0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout (default 9m), 5 the `--until` condition matched.
-- With the Monitor tool, `fernsicht watch train` prints only milestones (every 10% of progress, stall, error lines, the outcome) and exits when the job ends.
-- Other conditions: `--until progress:0.5`, `--until match:REGEX`, `--until done` (ignore stalls). Several jobs: `--any` or `--all`.
+Progress visibility is optional and costs a turn per line: with the Monitor tool, `fernsicht watch train --every 25` prints milestones, stalls, error lines and the outcome, and exits when the job ends. Prefer a background wait unless the user wants progress.
 
 ## Check
 

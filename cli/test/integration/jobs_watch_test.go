@@ -11,7 +11,7 @@ func TestWatchMilestones(t *testing.T) {
 		`for i in $(seq 1 20); do echo "__fernsicht__ progress $i/20"; sleep 0.05; done; echo "ValueError: boom"; exit 1`); code != 0 {
 		t.Fatalf("run -d: %d %s", code, e)
 	}
-	out, e, code := runIn(t, dir, "watch", "1")
+	out, e, code := runIn(t, dir, "watch", "1", "--every", "10")
 	if code != 1 {
 		t.Fatalf("exit %d\n%s%s", code, out, e)
 	}
@@ -46,5 +46,18 @@ func TestWatchUnknownAndFinished(t *testing.T) {
 	out, _, code := runIn(t, dir, "watch", "last")
 	if code != 0 || !strings.Contains(out, "succeeded") {
 		t.Fatalf("exit %d\n%s", code, out)
+	}
+}
+
+// Off a terminal (an agent's monitor) the default step is 25%.
+func TestWatchDefaultStepOffTerminal(t *testing.T) {
+	dir := jobsDir(t)
+	if _, e, code := runIn(t, dir, "run", "-d", "--", "sh", "-c",
+		`for i in $(seq 1 20); do echo "__fernsicht__ progress $i/20"; sleep 0.02; done`); code != 0 {
+		t.Fatalf("run -d: %d %s", code, e)
+	}
+	out, _, _ := runIn(t, dir, "watch", "1")
+	if strings.Contains(out, "10% ") || !strings.Contains(out, "25% (5/20)") {
+		t.Fatalf("want 25%% steps off a terminal:\n%s", out)
 	}
 }

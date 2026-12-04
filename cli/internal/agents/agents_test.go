@@ -148,3 +148,13 @@ func TestSnippetBoundsForegroundWait(t *testing.T) {
 		}
 	}
 }
+
+func TestSnippetMentionsDigest(t *testing.T) {
+	s := Snippet()
+	if !strings.Contains(s, "fernsicht run --digest") {
+		t.Errorf("snippet lacks run --digest:\n%s", s)
+	}
+	if n := strings.Count(s, "\n") - 2; n > 8 {
+		t.Errorf("snippet body is %d lines, budget 8", n)
+	}
+}

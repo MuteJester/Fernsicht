@@ -143,3 +143,12 @@ func TestWatchJobTerminalWithoutEvents(t *testing.T) {
 		t.Fatal("watchJob hung on a terminal job without events")
 	}
 }
+
+func TestDefaultWatchEvery(t *testing.T) {
+	if got := defaultWatchEveryFor(true); got != 10 {
+		t.Errorf("terminal: %d, want 10", got)
+	}
+	if got := defaultWatchEveryFor(false); got != 25 {
+		t.Errorf("not a terminal: %d, want 25", got)
+	}
+}

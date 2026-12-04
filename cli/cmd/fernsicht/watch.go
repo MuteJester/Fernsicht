@@ -13,12 +13,22 @@ import (
 	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/job"
+	"golang.org/x/term"
 )
 
 const (
 	defaultWatchEvery = 10
 	watchLineMax      = 300
 )
+
+// defaultWatchEveryFor is the milestone step: every line wakes an agent
+// that reads watch through a monitor, so off a terminal it is coarser.
+func defaultWatchEveryFor(terminal bool) int {
+	if terminal {
+		return defaultWatchEvery
+	}
+	return 25
+}
 
 // lostCheckEvery is how often watchJob re-assesses the job for "lost".
 var lostCheckEvery = 5 * time.Second
@@ -30,7 +40,7 @@ func watchCommand(args []string) int {
 	fs.SetOutput(io.Discard)
 	stateDir := fs.String("state-dir", "", "Job state directory.")
 	config := fs.String("config", "", "Explicit .fernsicht.toml path.")
-	every := fs.Int("every", defaultWatchEvery, "Print a line each time progress crosses a multiple of this percent.")
+	every := fs.Int("every", 0, "Print a line each time progress crosses a multiple of this percent (default 10 on a terminal, else 25).")
 
 	var refs []string
 	rest := args
@@ -46,6 +56,9 @@ func watchCommand(args []string) int {
 	}
 	if len(refs) != 1 {
 		return usageError("watch", errors.New("want exactly one job (ID, name or last)"))
+	}
+	if *every == 0 {
+		*every = defaultWatchEveryFor(term.IsTerminal(int(os.Stdout.Fd())))
 	}
 	if *every < 1 || *every > 100 {
 		return usageError("watch", errors.New("--every must be between 1 and 100"))

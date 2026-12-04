@@ -20,8 +20,9 @@ Then, in Claude Code:
 ## What it adds
 
 - **The `long-jobs` skill**, which covers:
-  - when to use `fernsicht run -d`;
-  - waiting with `fernsicht wait`, either as a background command or with `fernsicht watch` in the Monitor tool, instead of `sleep` loops;
+  - running a long command as a background `fernsicht run --digest`, which returns one short digest when it ends instead of the whole log;
+  - `fernsicht run -d` plus a background `fernsicht wait` when a job must outlive the session, never `sleep` loops;
+  - `fernsicht watch` in the Monitor tool only when progress is wanted, since each line costs a turn;
   - reading `status` and `logs --errors` instead of whole logs;
   - what each outcome means.
 - **A session-start report.** When a session starts, resumes, clears or compacts, it runs `fernsicht ls --brief --mark-seen --cwd "$CLAUDE_PROJECT_DIR"`. That covers jobs started in this project only; jobs from other projects are counted on one line and left for their own sessions. If any job is running, or finished without being reported, the session opens with lines such as:
