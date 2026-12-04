@@ -96,6 +96,9 @@ id=$(fernsicht run -d --json -- ./long_test.sh | jq .id)
 | `--on-end CMD` | (none) | Run a shell command when the job ends, with the job in `FERNSICHT_*` variables; see [`notify`](#notify). |
 | `--notify` | off | Alert through the configured channels when this job ends, however short it was. |
 | `--no-notify` | off | No configured alerts for this job. `--on-end` still fires. |
+| `--goal TEXT` | (none) | One line on the job's [card](#fernsicht-card): why it runs. Limit 120 characters (`[cards] goal`). |
+| `--expect TEXT` | (none) | One line on the card: what a good result looks like. Limit 120 (`[cards] expect`). |
+| `--when-done TEXT` | (none) | One line on the card: what to do with the result; followers get it in their message. Limit 120 (`[cards] when_done`). |
 | `--no-wake` | off | With `-d` inside Codex: don't message the Codex session when the job ends or stalls (see [Codex wake](#codex-wake)). |
 
 ### Detection flags

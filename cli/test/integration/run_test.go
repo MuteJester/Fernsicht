@@ -44,6 +44,11 @@ func TestMain(m *testing.M) {
 	// Run inside Codex, every detached test job would message the
 	// developer's session.
 	_ = os.Unsetenv("CODEX_THREAD_ID")
+	// Cards name the agent from the environment: start every test as a
+	// plain terminal.
+	for _, k := range []string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "FERNSICHT_AGENT", "FERNSICHT_VIA"} {
+		_ = os.Unsetenv(k)
+	}
 
 	code := m.Run()
 

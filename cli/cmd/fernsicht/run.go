@@ -61,6 +61,10 @@ type runFlags struct {
 	onEnd    string
 	noWake   bool
 
+	goal     string
+	expect   string
+	whenDone string
+
 	detach        bool
 	name          string
 	stateDir      string
@@ -91,6 +95,9 @@ func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
 	fs.BoolVar(&f.notify, "notify", false, "Alert through the configured channels when this job ends, however short it was.")
 	fs.BoolVar(&f.noNotify, "no-notify", false, "No configured alerts for this job (--on-end still fires).")
 	fs.StringVar(&f.onEnd, "on-end", "", "Run this shell command when the job ends (job details in FERNSICHT_* variables).")
+	fs.StringVar(&f.goal, "goal", "", "One line: why this job runs (shown on its card).")
+	fs.StringVar(&f.expect, "expect", "", "One line: what a good result looks like.")
+	fs.StringVar(&f.whenDone, "when-done", "", "One line: what to do with the result.")
 	fs.BoolVar(&f.noWake, "no-wake", false, "With -d inside Codex: don't message the Codex session when the job ends or stalls.")
 
 	fs.BoolVar(&f.detach, "d", false, "Run detached; print the job ID and return.")
@@ -182,6 +189,9 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 		return fail("config load: %v", err)
 	}
 
+	if err := s.validateIntent(); err != nil {
+		return fail("%v", err)
+	}
 	if s.customParsers, err = compileCustomPatterns(s.flags.patterns, s.config); err != nil {
 		return fail("%v", err)
 	}
@@ -290,6 +300,9 @@ func runForeground(s *runSetup) int {
 		_, _ = st.Prune(s.retention, time.Now())
 		rec = s.newRecord(os.Getpid())
 		err = st.Create(rec)
+		if err == nil {
+			s.writeStartCard(st, rec, false)
+		}
 	}
 	if err != nil {
 		return runUnrecorded(s, w, err)
@@ -360,6 +373,9 @@ func runDetached(s *runSetup) int {
 		_, _ = st.Prune(s.retention, time.Now())
 		rec = s.newRecord(0)
 		err = st.Create(rec)
+		if err == nil {
+			s.writeStartCard(st, rec, true)
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: job recording unavailable: %v\n", err)

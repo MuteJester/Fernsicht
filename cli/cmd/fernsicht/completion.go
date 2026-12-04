@@ -65,7 +65,7 @@ type completionCmd struct {
 var runCompletionFlags = []string{
 	"--detach", "-d", "--json", "--name", "--state-dir", "--stall-after", "--error-pattern",
 	"--no-pty", "--debug", "--no-detect", "--quiet", "--digest", "--pattern", "--config",
-	"--notify", "--no-notify", "--on-end", "--no-wake",
+	"--notify", "--no-notify", "--on-end", "--no-wake", "--goal", "--expect", "--when-done",
 }
 
 // completionCmds is the one list of subcommands. Keep in sync with
