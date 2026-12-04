@@ -2,6 +2,8 @@ package integration
 
 import (
 	"bytes"
+	"context"
+	"path/filepath"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -101,5 +103,43 @@ func TestRunDigestConflicts(t *testing.T) {
 		if code != 2 || !strings.Contains(errOut, "--digest") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
 		}
+	}
+}
+
+// A prompt must see end-of-input, not hang, when the caller's stdin is
+// closed (the agent's background command), and pagers must not wait.
+func TestRunDigestPromptGetsEOF(t *testing.T) {
+	dir := jobsDir(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, fernsicht(t), "run", "--digest", "--", "python3", "-c",
+		"import os; print('pager=' + os.environ.get('PAGER', '') + ',' + os.environ.get('GIT_PAGER', '')); input('Continue? ')")
+	cmd.Env = append(os.Environ(), "FERNSICHT_STATE_DIR="+dir)
+	var so bytes.Buffer
+	cmd.Stdout = &so
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("run --digest hung on a prompt:\n%s", so.String())
+	}
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 || !strings.Contains(so.String(), "EOFError") {
+		t.Fatalf("err %v:\n%s", err, so.String())
+	}
+	if !strings.Contains(so.String(), "pager=cat,cat") {
+		t.Errorf("pagers not disabled:\n%s", so.String())
+	}
+}
+
+func TestRunDigestUnrecorded(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX permissions and a non-root user")
+	}
+	fernsicht(t)
+	ro := filepath.Join(t.TempDir(), "ro")
+	os.Mkdir(ro, 0o500)
+	defer os.Chmod(ro, 0o700)
+	out, errOut, code := run(t, "run", "--digest", "--state-dir", filepath.Join(ro, "state"), "--",
+		"sh", "-c", "yes line | head -n 1000")
+	if code != 255 || out != "" || strings.Count(errOut, "\n") != 1 || !strings.Contains(errOut, "--digest") {
+		t.Fatalf("exit %d, stdout %d bytes, stderr %q", code, len(out), errOut)
 	}
 }

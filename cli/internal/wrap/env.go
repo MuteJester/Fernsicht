@@ -70,3 +70,22 @@ func setEnv(env []string, key, value string) []string {
 	}
 	return append(out, key+"="+value)
 }
+
+// addMissingEnv appends each KEY=VALUE of kvs whose key env lacks.
+func addMissingEnv(env []string, kvs ...string) []string {
+	out := append([]string(nil), env...)
+	for _, kv := range kvs {
+		key := kv[:strings.IndexByte(kv, '=')+1]
+		found := false
+		for _, e := range env {
+			if strings.HasPrefix(e, key) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			out = append(out, kv)
+		}
+	}
+	return out
+}

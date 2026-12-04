@@ -180,6 +180,11 @@ func buildCmd(opts Options) *exec.Cmd {
 	if opts.JobID != "" {
 		cmd.Env = setEnv(cmd.Env, JobEnv, opts.JobID)
 	}
+	if opts.ForcePty {
+		// Nobody reads a forced pty interactively: a pager would wait
+		// for a key forever. The user's own settings win.
+		cmd.Env = addMissingEnv(cmd.Env, "PAGER=cat", "GIT_PAGER=cat")
+	}
 	configureProcessGroup(cmd)
 	if opts.HideWindow {
 		hideConsoleWindow(cmd)
@@ -398,6 +403,10 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 	// master.Close() above unblocks it.
 	go func() {
 		_, _ = io.Copy(master, opts.Stdin)
+		// The caller's input ended (an agent's background command has
+		// none): pass the end on, or a prompt in the command waits
+		// forever on the pty. ^D ends input in the pty's line mode.
+		_, _ = master.Write([]byte{4})
 	}()
 
 	if err := waitFor(cmd); err != nil {

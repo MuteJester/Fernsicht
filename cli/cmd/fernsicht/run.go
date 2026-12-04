@@ -367,6 +367,12 @@ func runForeground(s *runSetup) int {
 // runUnrecorded handles a job store that cannot be used: with --strict
 // it exits 255, otherwise the command runs anyway (fail-open).
 func runUnrecorded(s *runSetup, w wrap.Options, cause error) int {
+	if s.flags.digest {
+		// Running anyway would stream the whole output --digest exists
+		// to keep out of the caller's context.
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: job recording unavailable (%v); --digest needs a recorded job, rerun without it\n", cause)
+		return 255
+	}
 	if s.flags.strict {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: job recording unavailable: %v\n", cause)
 		return 255

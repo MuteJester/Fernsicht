@@ -95,3 +95,24 @@ func TestWaitTimeoutOneLine(t *testing.T) {
 		t.Fatalf("exit %d, want one line:\n%s", code, out)
 	}
 }
+
+func TestWaitTimeoutFinishedJobNotStillRunning(t *testing.T) {
+	dir := jobsDir(t)
+	runIn(t, dir, "run", "--name", "fast", "--", "true")
+	if _, e, code := runIn(t, dir, "run", "-d", "--name", "slow", "--", "sleep", "30"); code != 0 {
+		t.Fatalf("run -d: %d %s", code, e)
+	}
+	defer runIn(t, dir, "stop", "slow")
+	out, _, code := runIn(t, dir, "wait", "fast", "slow", "--all", "--timeout", "1s")
+	if code != 4 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	for _, l := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		if strings.Contains(l, `"fast"`) && strings.HasPrefix(l, "still running") {
+			t.Errorf("finished job reported as still running: %q", l)
+		}
+		if strings.Contains(l, `"slow"`) && !strings.HasPrefix(l, "still running after 1s: ") {
+			t.Errorf("running job line: %q", l)
+		}
+	}
+}

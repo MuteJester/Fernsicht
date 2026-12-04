@@ -37,7 +37,7 @@ func TestPumpSlowSteps(t *testing.T) {
 		fmt.Fprintf(p, "%d of 20 steps (%d%%) done\n", i, i*5)
 	}
 	p.Flush()
-	if fmt.Sprint(ns) != "[2 3 4 5]" {
-		t.Errorf("ticks N = %v, want [2 3 4 5]", ns)
+	if fmt.Sprint(ns) != "[3 4 5]" {
+		t.Errorf("ticks N = %v, want [3 4 5]", ns)
 	}
 }

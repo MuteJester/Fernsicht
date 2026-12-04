@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"strconv"
 	"sync"
 	"time"
 )
@@ -18,8 +19,15 @@ import (
 //      promote P to ACTIVE. Discard counters for other parsers.
 //   3. ACTIVE: only P's matches produce ticks. Other parsers'
 //      matches are silently ignored.
-//   4. If P doesn't match for UnlockAfter, return to UNLOCKED.
-//      Counters reset.
+//   4. P keeps ticking however long it is silent (a slow job prints
+//      a line every few minutes), but only with the total it locked
+//      on. Once P has been silent past UnlockAfter, another parser,
+//      or P with a new total, may take over through the fast rule.
+//
+// A slow job never matches twice in Window, so a parser also locks
+// when its last Threshold+1 matches fall within SlowWindow and are
+// consistent: one total and a rising count. bare-percent, the noisiest
+// parser, never locks this way.
 //
 // The wrap layer holds one Confidence per session and consults it
 // before recording a Tier-1 match.
@@ -42,14 +50,15 @@ type ConfidenceConfig struct {
 	// Window is how far back we count matches when deciding to lock.
 	Window time.Duration
 
-	// SlowWindow lets a slow job lock too: the parser's last Threshold
-	// matches inside it lock when they are consistent (one total and a
-	// rising count, or a rising fraction when there is no total).
+	// SlowWindow lets a slow job lock too: the parser's last
+	// Threshold+1 matches inside it lock when they share one total and
+	// the count rises. Not for bare-percent.
 	SlowWindow time.Duration
 
 	// UnlockAfter is the silence of the active parser after which
-	// another parser may collect matches and take over. The active
-	// parser itself keeps ticking however long it was silent.
+	// another parser (or the same one with a new total) may take over
+	// through the fast rule. The active parser itself keeps ticking
+	// with its total however long it was silent.
 	UnlockAfter time.Duration
 }
 
@@ -94,6 +103,7 @@ type Confidence struct {
 	mu     sync.Mutex
 	cfg    ConfidenceConfig
 	active string                 // empty = unlocked
+	total  int                    // the active parser's total, 0 if none
 	hist   map[string][]confMatch // parser → recent matches
 	last   time.Time              // last match for active parser
 }
@@ -125,37 +135,45 @@ func (c *Confidence) Match(parserName string, tk Tick, t time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	key, takeover := parserName, false
 	if c.active != "" {
-		// The active parser always ticks, however long it was silent:
-		// a slow job prints its progress line every few minutes.
-		if c.active == parserName {
+		same := c.active == parserName && (c.total == 0 || tk.Total == c.total)
+		if same {
+			// The active parser ticks however long it was silent: a
+			// slow job prints its progress line every few minutes.
 			c.last = t
 			return true
 		}
-		// Another parser is swallowed while the active one is recent.
+		// Another parser, or another counter (a different total), is
+		// swallowed while the active one is recent.
 		if t.Sub(c.last) <= c.cfg.UnlockAfter {
 			return false
 		}
-		// The active one went quiet: let this parser earn the lock.
+		// The active one went quiet: this one may take over, but only
+		// through the fast rule.
+		key, takeover = parserName+"\x00"+strconv.Itoa(tk.Total), true
 	}
 
 	keep := c.cfg.Window
 	if c.cfg.SlowWindow > keep {
 		keep = c.cfg.SlowWindow
 	}
-	ms := c.hist[parserName]
+	ms := c.hist[key]
 	for len(ms) > 0 && t.Sub(ms[0].t) > keep {
 		ms = ms[1:]
 	}
 	ms = append(ms, confMatch{t: t, tk: tk})
-	c.hist[parserName] = ms
+	c.hist[key] = ms
 
 	n := c.cfg.thresholdFor(parserName)
-	if !c.fastLock(ms, n, t) && !c.slowLock(ms, n, t) {
+	locked := c.fastLock(ms, n, t)
+	if !locked && !takeover && parserName != "bare-percent" {
+		locked = c.slowLock(ms, n+1, t)
+	}
+	if !locked {
 		return false
 	}
-	c.active = parserName
-	c.last = t
+	c.active, c.total, c.last = parserName, tk.Total, t
 	// Don't carry any history into the active phase.
 	for k := range c.hist {
 		delete(c.hist, k)
@@ -174,7 +192,8 @@ func (c *Confidence) fastLock(ms []confMatch, n int, t time.Time) bool {
 	return in >= n
 }
 
-// slowLock: the last n matches lie inside SlowWindow and are consistent.
+// slowLock: the last n matches lie inside SlowWindow, share one total
+// and have a rising count.
 func (c *Confidence) slowLock(ms []confMatch, n int, t time.Time) bool {
 	if c.cfg.SlowWindow <= 0 || n < 2 || len(ms) < n {
 		return false
@@ -185,10 +204,7 @@ func (c *Confidence) slowLock(ms []confMatch, n int, t time.Time) bool {
 	}
 	for i := 1; i < len(last); i++ {
 		a, b := last[i-1].tk, last[i].tk
-		switch {
-		case a.Total > 0 && b.Total == a.Total && b.N > a.N:
-		case a.Total == 0 && b.Total == 0 && b.Value > a.Value:
-		default:
+		if a.Total <= 0 || b.Total != a.Total || b.N <= a.N {
 			return false
 		}
 	}

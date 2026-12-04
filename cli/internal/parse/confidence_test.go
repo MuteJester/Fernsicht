@@ -95,17 +95,6 @@ func TestConfidence_OtherParserTakesOverAfterSilence(t *testing.T) {
 	}
 }
 
-func TestConfidence_LocksSlowConsistentCounter(t *testing.T) {
-	c := NewConfidence(ConfidenceConfig{})
-	t0 := time.Unix(0, 0)
-	if c.Match("fraction-of", Tick{N: 1, Total: 20}, t0) {
-		t.Error("first match must not tick")
-	}
-	if !c.Match("fraction-of", Tick{N: 2, Total: 20}, t0.Add(12*time.Second)) {
-		t.Error("two consistent matches 12s apart must lock")
-	}
-}
-
 func TestConfidence_SlowInconsistentDoesNotLock(t *testing.T) {
 	c := NewConfidence(ConfidenceConfig{})
 	t0 := time.Unix(0, 0)
@@ -115,55 +104,25 @@ func TestConfidence_SlowInconsistentDoesNotLock(t *testing.T) {
 	}
 }
 
-func TestConfidence_SlowNonIncreasingDoesNotLock(t *testing.T) {
-	c := NewConfidence(ConfidenceConfig{})
-	t0 := time.Unix(0, 0)
-	c.Match("fraction-of", Tick{N: 5, Total: 20}, t0)
-	if c.Match("fraction-of", Tick{N: 5, Total: 20}, t0.Add(12*time.Second)) {
-		t.Error("a repeated count must not lock")
-	}
-}
-
-func TestConfidence_SlowBarePercentNeedsThree(t *testing.T) {
-	c := NewConfidence(ConfidenceConfig{})
-	t0 := time.Unix(0, 0)
-	got := []bool{
-		c.Match("bare-percent", Tick{Value: 0.10}, t0),
-		c.Match("bare-percent", Tick{Value: 0.20}, t0.Add(time.Minute)),
-		c.Match("bare-percent", Tick{Value: 0.30}, t0.Add(2*time.Minute)),
-	}
-	if got[0] || got[1] || !got[2] {
-		t.Errorf("bare-percent slow locking = %v, want [false false true]", got)
-	}
-}
-
-func TestConfidence_SlowWindowExpires(t *testing.T) {
-	c := NewConfidence(ConfidenceConfig{})
-	t0 := time.Unix(0, 0)
-	c.Match("fraction-of", Tick{N: 1, Total: 20}, t0)
-	if c.Match("fraction-of", Tick{N: 2, Total: 20}, t0.Add(11*time.Minute)) {
-		t.Error("a match older than SlowWindow must not count")
-	}
-}
-
 func TestConfidence_RealWorldFalsePositiveCorpus(t *testing.T) {
 	// Send the false-positives corpus through registry+confidence;
 	// expect ZERO ticks.
 	lines := loadCorpus(t, "false_positives.txt")
 	r := NewRegistry()
-	c := mkConf(2, 5*time.Second, 30*time.Second)
-	now := time.Unix(0, 0)
-	ticks := 0
-	for i, line := range lines {
-		if _, name, ok := r.MatchFirst(line); ok {
-			t := now.Add(time.Duration(i) * time.Second)
-			if c.Match(name, Tick{}, t) {
-				ticks++
+	for _, gap := range []time.Duration{time.Second, time.Minute} {
+		c := NewConfidence(ConfidenceConfig{}) // the production config, slow rule included
+		now := time.Unix(0, 0)
+		ticks := 0
+		for i, line := range lines {
+			if tk, name, ok := r.MatchFirst(line); ok {
+				if c.Match(name, tk, now.Add(time.Duration(i)*gap)) {
+					ticks++
+				}
 			}
 		}
-	}
-	if ticks > 0 {
-		t.Errorf("false-positive corpus produced %d ticks (expected 0)", ticks)
+		if ticks > 0 {
+			t.Errorf("false-positive corpus at %v spacing produced %d ticks (expected 0)", gap, ticks)
+		}
 	}
 }
 
@@ -190,5 +149,86 @@ func TestConfidence_TqdmCorpusLocksAndTicks(t *testing.T) {
 	}
 	if c.Active() != "tqdm" {
 		t.Errorf("expected tqdm active after corpus; got %q", c.Active())
+	}
+}
+
+func TestConfidence_LocksSlowConsistentCounter(t *testing.T) {
+	c := NewConfidence(ConfidenceConfig{})
+	t0 := time.Unix(0, 0)
+	got := []bool{
+		c.Match("fraction-of", Tick{N: 1, Total: 20}, t0),
+		c.Match("fraction-of", Tick{N: 2, Total: 20}, t0.Add(12*time.Second)),
+		c.Match("fraction-of", Tick{N: 3, Total: 20}, t0.Add(24*time.Second)),
+	}
+	if got[0] || got[1] || !got[2] {
+		t.Errorf("slow locking = %v, want [false false true]", got)
+	}
+}
+
+func TestConfidence_SlowTwoMatchesDoNotLock(t *testing.T) {
+	c := NewConfidence(ConfidenceConfig{})
+	t0 := time.Unix(0, 0)
+	c.Match("fraction-of", Tick{N: 1, Total: 3}, t0)
+	if c.Match("fraction-of", Tick{N: 2, Total: 3}, t0.Add(2*time.Minute)) {
+		t.Error("attempt 1 of 3 / attempt 2 of 3 must not lock")
+	}
+}
+
+func TestConfidence_SlowNonIncreasingDoesNotLock(t *testing.T) {
+	c := NewConfidence(ConfidenceConfig{})
+	t0 := time.Unix(0, 0)
+	c.Match("fraction-of", Tick{N: 4, Total: 20}, t0)
+	c.Match("fraction-of", Tick{N: 5, Total: 20}, t0.Add(12*time.Second))
+	if c.Match("fraction-of", Tick{N: 5, Total: 20}, t0.Add(24*time.Second)) {
+		t.Error("a repeated count must not lock")
+	}
+}
+
+func TestConfidence_SlowWindowExpires(t *testing.T) {
+	c := NewConfidence(ConfidenceConfig{})
+	t0 := time.Unix(0, 0)
+	c.Match("fraction-of", Tick{N: 1, Total: 20}, t0)
+	c.Match("fraction-of", Tick{N: 2, Total: 20}, t0.Add(6*time.Minute))
+	if c.Match("fraction-of", Tick{N: 3, Total: 20}, t0.Add(11*time.Minute)) {
+		t.Error("matches spread over more than SlowWindow must not lock")
+	}
+}
+
+func TestConfidence_BarePercentNeverSlowLocks(t *testing.T) {
+	c := NewConfidence(ConfidenceConfig{})
+	t0 := time.Unix(0, 0)
+	for i, v := range []float64{0.41, 0.42, 0.43, 0.44, 0.45} {
+		if c.Match("bare-percent", Tick{Value: v}, t0.Add(time.Duration(i)*time.Minute)) {
+			t.Fatalf("disk usage %v%% locked bare-percent", v*100)
+		}
+	}
+}
+
+func TestConfidence_SideMetricDoesNotTakeOver(t *testing.T) {
+	c := NewConfidence(ConfidenceConfig{})
+	t0 := time.Unix(0, 0)
+	c.Match("fraction-of", Tick{N: 1, Total: 10}, t0)
+	c.Match("fraction-of", Tick{N: 2, Total: 10}, t0.Add(time.Second))
+	for i := 0; i < 4; i++ { // val acc 71%, 73%, ... between epoch lines 2 min apart
+		at := t0.Add(time.Duration(i+1) * 2 * time.Minute)
+		if c.Match("bare-percent", Tick{Value: 0.71 + 0.02*float64(i)}, at.Add(-time.Minute)) {
+			t.Fatalf("side metric %d ticked", i)
+		}
+		if !c.Match("fraction-of", Tick{N: 3 + i, Total: 10}, at) {
+			t.Fatalf("epoch %d did not tick", 3+i)
+		}
+	}
+	if c.Active() != "fraction-of" {
+		t.Errorf("active = %q", c.Active())
+	}
+}
+
+func TestConfidence_LockedIgnoresOtherTotal(t *testing.T) {
+	c := NewConfidence(ConfidenceConfig{})
+	t0 := time.Unix(0, 0)
+	c.Match("fraction-of", Tick{N: 19, Total: 20}, t0)
+	c.Match("fraction-of", Tick{N: 20, Total: 20}, t0.Add(time.Second))
+	if c.Match("fraction-of", Tick{N: 1, Total: 3}, t0.Add(5*time.Minute)) {
+		t.Error("retry 1 of 3 must not move a 20-step counter")
 	}
 }
