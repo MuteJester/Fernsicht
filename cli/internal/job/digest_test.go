@@ -187,3 +187,56 @@ func TestProgressText(t *testing.T) {
 		t.Errorf("with total = %q", got)
 	}
 }
+
+func TestFormatTimeout(t *testing.T) {
+	cases := map[time.Duration]string{
+		100 * time.Second:       "1m40s",
+		9 * time.Minute:         "9m",
+		2 * time.Hour:           "2h",
+		90 * time.Minute:        "1h30m",
+		45 * time.Second:        "45s",
+		1500 * time.Millisecond: "2s",
+	}
+	for d, want := range cases {
+		if got := FormatTimeout(d); got != want {
+			t.Errorf("FormatTimeout(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
+func TestCleanLineCollapsesBars(t *testing.T) {
+	in := "train:  58%|████████▋      | 29/50 [02:24<01:44,  4.97s/epoch]"
+	want := "train:  58%|…| 29/50 [02:24<01:44,  4.97s/epoch]"
+	if got := cleanLine(in); got != want {
+		t.Errorf("cleanLine(bar) = %q, want %q", got, want)
+	}
+	if got := cleanLine("a ██ b"); got != "a ██ b" {
+		t.Errorf("short run changed: %q", got)
+	}
+}
+
+func TestDigestBudget(t *testing.T) {
+	now := time.Unix(1e9, 0)
+	rec := digestBase(now)
+	rec.State = StateFailed
+	end := now
+	rec.EndedAt = &end
+	rec.Exit = &Exit{Code: 1}
+	rec.Error = strings.Repeat("e", 1000)
+	long := strings.Repeat("█x text ", 125)
+	for i := 0; i < spotterHeadKeep+spotterTailKeep; i++ {
+		rec.Errors = append(rec.Errors, ErrorLine{Line: int64(i + 1), Text: long})
+	}
+	for i := 0; i < tailLines; i++ {
+		rec.Tail = append(rec.Tail, long)
+	}
+	lines := strings.Split(Digest(rec, "h", now), "\n")
+	if len(lines) > 23 {
+		t.Errorf("digest has %d lines, budget 23", len(lines))
+	}
+	for i, l := range lines {
+		if n := len([]rune(l)); n > digestLineMax {
+			t.Errorf("line %d has %d runes, budget %d", i, n, digestLineMax)
+		}
+	}
+}

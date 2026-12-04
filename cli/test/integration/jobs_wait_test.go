@@ -82,3 +82,16 @@ func TestWaitCLITimeoutAndFinished(t *testing.T) {
 		t.Fatalf("finished (canceled) exit %d", code)
 	}
 }
+
+func TestWaitTimeoutOneLine(t *testing.T) {
+	dir := jobsDir(t)
+	if _, e, code := runIn(t, dir, "run", "-d", "--", "sleep", "30"); code != 0 {
+		t.Fatalf("run -d: %d %s", code, e)
+	}
+	defer runIn(t, dir, "stop", "1")
+	out, _, code := runIn(t, dir, "wait", "1", "--timeout", "1s")
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if code != 4 || len(lines) != 1 || !strings.HasPrefix(lines[0], `still running after 1s: job 1 "`) {
+		t.Fatalf("exit %d, want one line:\n%s", code, out)
+	}
+}

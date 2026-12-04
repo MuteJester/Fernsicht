@@ -99,11 +99,14 @@ func waitCommand(args []string) int {
 		fmt.Println(string(b))
 		return res.Code
 	}
-	if res.Code == job.ExitTimeout {
-		fmt.Printf("still running after %s:\n", job.FormatDuration(*timeout))
-	}
 	var stalled []string
 	for _, r := range res.Records {
+		if res.Code == job.ExitTimeout {
+			// One line per job: this repeats on every bounded wait.
+			fmt.Printf("still running after %s: %s\n", job.FormatTimeout(*timeout),
+				job.FirstLine(job.Digest(r, localHost(), time.Now())))
+			continue
+		}
 		printDigest(os.Stdout, r)
 		if r.Stalled {
 			stalled = append(stalled, strconv.Itoa(r.ID))

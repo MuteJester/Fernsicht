@@ -517,7 +517,18 @@ func defaultLabel(explicit string, cmdArgs []string) string {
 	}
 	// Collapse whitespace runs (including newlines from a multi-line
 	// `python -c` script) so the label is one line.
-	full := strings.Join(strings.Fields(strings.Join(cmdArgs, " ")), " ")
+	// A path argument (a script, a binary) shows as its base name; an
+	// argument with whitespace (a -c script) is kept as it is.
+	short := make([]string, len(cmdArgs))
+	for i, a := range cmdArgs {
+		short[i] = a
+		if strings.ContainsAny(a, `/\`) && !strings.ContainsAny(a, " \t\n") {
+			if b := filepath.Base(a); b != "." && b != string(filepath.Separator) {
+				short[i] = b
+			}
+		}
+	}
+	full := strings.Join(strings.Fields(strings.Join(short, " ")), " ")
 	if r := []rune(full); len(r) > 60 {
 		return string(r[:57]) + "..."
 	}

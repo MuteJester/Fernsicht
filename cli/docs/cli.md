@@ -88,7 +88,7 @@ fernsicht run --strict -- ./long_test.sh
 |---|---|---|
 | `-d`, `--detach` | off | Run under a detached supervisor; print the job number and return. |
 | `--name NAME` | (none) | Job name, usable instead of the number. `^[A-Za-z][A-Za-z0-9._-]{0,63}$`. |
-| `--label STRING` | the command, on one line, cut to 60 chars | Display label when there is no name. |
+| `--label STRING` | the command on one line, paths shown by their base name, cut to 60 chars | Display label when there is no name. |
 | `--state-dir DIR` | (see above) | Job state directory. |
 | `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. |
 | `--error-pattern REGEX` | (none) | Extra regex marking an output line as an error (repeatable). |
@@ -238,8 +238,14 @@ primitive for agents and scripts: one call replaces a polling loop.
 With several jobs, `--any` (default) returns when the first meets the
 condition and `--all` when every job has. `--timeout` defaults to `9m`
 (under the usual 10-minute tool-call limit); on timeout the job keeps
-running and the exit code is 4. Ctrl-C returns 130 and leaves the job
-alone. `--json` prints `{"code":N,"jobs":[...]}`.
+running, the exit code is 4, and each job gets one line, since a bounded
+wait loop repeats it:
+
+```
+still running after 1m40s: job 1 "train" · running · 38% (19/50) · 0.2/s · ETA 2m
+```
+
+Ctrl-C returns 130 and leaves the job alone. `--json` prints `{"code":N,"jobs":[...]}`.
 
 When the default condition returns 3, the digest ends with a hint:
 
