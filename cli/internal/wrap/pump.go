@@ -284,7 +284,7 @@ func (p *Pump) handleMagic(mp parse.MagicLine, line string, err error) {
 	switch mp.Event {
 	case parse.MagicProgress:
 		p.fireTick(mp.Tick)
-	case parse.MagicStart, parse.MagicEnd, parse.MagicLabel, parse.MagicURL:
+	case parse.MagicStart, parse.MagicEnd, parse.MagicLabel:
 		p.fireLifecycle(mp)
 	}
 }

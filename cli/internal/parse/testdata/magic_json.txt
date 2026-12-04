@@ -5,4 +5,3 @@ __fernsicht__ {"event":"start","label":"Phase 1"}
 __fernsicht__ {"event":"end"}
 __fernsicht__ {"event":"end","task_id":"epoch-3"}
 __fernsicht__ {"event":"label","label":"New label"}
-__fernsicht__ {"event":"url"}

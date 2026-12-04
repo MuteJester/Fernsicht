@@ -43,14 +43,14 @@ func flagError(cmd string, fs *flag.FlagSet, err error) int {
 }
 
 // printUsage writes cmd's usage line and its flags (flag.PrintDefaults
-// format), leaving out the removed 0.1 run flags and hidden ones.
+// format), leaving out hidden ones.
 func printUsage(w io.Writer, cmd string, fs *flag.FlagSet) {
 	fmt.Fprintln(w, usageLines[cmd])
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Flags:")
 	shown := flag.NewFlagSet(fs.Name(), flag.ContinueOnError)
 	fs.VisitAll(func(f *flag.Flag) {
-		if removedRunFlags[f.Name] || f.Name == "job" || f.Usage == removedFlagUsage {
+		if f.Name == "job" {
 			return
 		}
 		shown.Var(f.Value, f.Name, f.Usage)
@@ -59,10 +59,6 @@ func printUsage(w io.Writer, cmd string, fs *flag.FlagSet) {
 	shown.SetOutput(w)
 	shown.PrintDefaults()
 }
-
-// removedFlagUsage is the usage text of flags kept only so 0.1 command
-// lines still parse.
-const removedFlagUsage = "Removed in 1.0; ignored."
 
 // isHelpFlag reports whether arg asks for help.
 func isHelpFlag(arg string) bool {

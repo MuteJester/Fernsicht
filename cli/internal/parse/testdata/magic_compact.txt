@@ -7,4 +7,3 @@ __fernsicht__ start training
 __fernsicht__ end
 __fernsicht__ end epoch-3
 __fernsicht__ label "New Label"
-__fernsicht__ url

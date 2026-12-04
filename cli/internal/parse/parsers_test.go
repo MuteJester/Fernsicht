@@ -206,7 +206,6 @@ func TestMagic_JSONForms(t *testing.T) {
 		{`__fernsicht__ {"event":"start","label":"Phase 1"}`, MagicStart, 0, "Phase 1"},
 		{`__fernsicht__ {"event":"end"}`, MagicEnd, 0, ""},
 		{`__fernsicht__ {"event":"label","label":"X"}`, MagicLabel, 0, "X"},
-		{`__fernsicht__ {"event":"url"}`, MagicURL, 0, ""},
 	}
 	for _, tc := range cases {
 		mp, ok, err := MagicParse(tc.line)
@@ -248,7 +247,6 @@ func TestMagic_CompactForms(t *testing.T) {
 		{`__fernsicht__ end`, MagicEnd, 0, 0, 0, "", ""},
 		{`__fernsicht__ end epoch-3`, MagicEnd, 0, 0, 0, "", ""},
 		{`__fernsicht__ label "New label"`, MagicLabel, 0, 0, 0, "", "New label"},
-		{`__fernsicht__ url`, MagicURL, 0, 0, 0, "", ""},
 	}
 	for _, tc := range cases {
 		mp, ok, err := MagicParse(tc.line)
@@ -300,7 +298,8 @@ func TestMagic_InvalidPayload_ReportsError(t *testing.T) {
 		`__fernsicht__ progress abc`,           // non-numeric
 		`__fernsicht__ progress 50/0`,          // total=0
 		`__fernsicht__ frobulate`,              // unknown verb
-		`__fernsicht__ url extra`,              // url takes no args
+		`__fernsicht__ url`,                    // 0.1 verb, gone
+		`__fernsicht__ {"event":"url"}`,        // 0.1 event, gone
 		`__fernsicht__ {"event":"label"}`,      // label event w/o label
 	}
 	for _, line := range cases {

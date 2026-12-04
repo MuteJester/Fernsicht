@@ -13,7 +13,6 @@ import (
 // File mirrors the .fernsicht.toml schema documented in CLI plan §5.3.
 // Every field is optional; zero values mean "use built-in defaults."
 type File struct {
-	Run       RunSection       `toml:"run"`
 	Detection DetectionSection `toml:"detection"`
 	Jobs      JobsSection      `toml:"jobs"`
 	Notify    NotifySection    `toml:"notify"`
@@ -40,21 +39,10 @@ type JobsSection struct {
 	ErrorPatterns []string `toml:"error_patterns"` // extra error-line regexes
 }
 
-// RunSection covers per-run defaults a user wants pre-set.
-type RunSection struct {
-	DefaultLabel         string `toml:"default_label"`
-	DefaultUnit          string `toml:"default_unit"`
-	RateLimitTicksPerSec int    `toml:"rate_limit_ticks_per_sec"`
-	Strict               bool   `toml:"strict"`
-	QR                   string `toml:"qr"` // ignored since 1.0; accepted so old configs still load
-}
-
 // DetectionSection covers parser tuning + custom Tier-3 patterns.
 type DetectionSection struct {
-	DisableBuiltin             bool           `toml:"disable_builtin"`
-	ConfidenceThresholdMatches int            `toml:"confidence_threshold_matches"`
-	ConfidenceWindowSec        int            `toml:"confidence_window_sec"`
-	Patterns                   []PatternEntry `toml:"patterns"`
+	DisableBuiltin bool           `toml:"disable_builtin"`
+	Patterns       []PatternEntry `toml:"patterns"`
 }
 
 // PatternEntry is one user-supplied custom regex.

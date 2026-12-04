@@ -19,16 +19,8 @@ func writeTOML(t *testing.T, dir, content string) string {
 func TestLoad_ParsesFullSchema(t *testing.T) {
 	dir := t.TempDir()
 	path := writeTOML(t, dir, `
-[run]
-default_label = "{command}"
-default_unit  = "step"
-strict = true
-qr = "always"
-
 [detection]
 disable_builtin = true
-confidence_threshold_matches = 3
-confidence_window_sec = 10
 
 [[detection.patterns]]
 name = "myorch"
@@ -45,20 +37,8 @@ total_capture = 2
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.Run.DefaultUnit != "step" {
-		t.Errorf("DefaultUnit got %q want step", f.Run.DefaultUnit)
-	}
-	if !f.Run.Strict {
-		t.Errorf("Strict should be true")
-	}
-	if f.Run.QR != "always" {
-		t.Errorf("QR got %q want always", f.Run.QR)
-	}
 	if !f.Detection.DisableBuiltin {
 		t.Errorf("DisableBuiltin should be true")
-	}
-	if f.Detection.ConfidenceThresholdMatches != 3 {
-		t.Errorf("ConfidenceThresholdMatches got %d want 3", f.Detection.ConfidenceThresholdMatches)
 	}
 	if len(f.Detection.Patterns) != 2 {
 		t.Errorf("expected 2 patterns; got %d", len(f.Detection.Patterns))
@@ -73,6 +53,30 @@ total_capture = 2
 	}
 }
 
+// Keys from earlier versions ([run], the confidence knobs) are
+// ignored, so an old file still loads.
+func TestOldConfigKeysStillLoad(t *testing.T) {
+	path := writeTOML(t, t.TempDir(), `
+[run]
+strict = true
+default_unit = "x"
+qr = "always"
+
+[detection]
+confidence_window_sec = 5
+
+[jobs]
+stall_after = "20m"
+`)
+	f, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Jobs.StallAfter != "20m" {
+		t.Errorf("StallAfter = %q", f.Jobs.StallAfter)
+	}
+}
+
 func TestLoad_MissingFileReturnsErrConfigNotFound(t *testing.T) {
 	_, err := Load("/no/such/path.toml")
 	if !errors.Is(err, ErrConfigNotFound) {
@@ -82,8 +86,8 @@ func TestLoad_MissingFileReturnsErrConfigNotFound(t *testing.T) {
 
 func TestSearchAndLoad_ExplicitPathWins(t *testing.T) {
 	dir := t.TempDir()
-	path := writeTOML(t, dir, `[run]
-default_label = "explicit"`)
+	path := writeTOML(t, dir, `[jobs]
+state_dir = "explicit"`)
 	f, src, err := SearchAndLoad(path)
 	if err != nil {
 		t.Fatal(err)
@@ -91,15 +95,15 @@ default_label = "explicit"`)
 	if src != path {
 		t.Errorf("src got %q want %q", src, path)
 	}
-	if f.Run.DefaultLabel != "explicit" {
+	if f.Jobs.StateDir != "explicit" {
 		t.Errorf("explicit path content not loaded")
 	}
 }
 
 func TestSearchAndLoad_FindsInWorkingDir(t *testing.T) {
 	dir := t.TempDir()
-	writeTOML(t, dir, `[run]
-default_label = "from-cwd"`)
+	writeTOML(t, dir, `[jobs]
+state_dir = "from-cwd"`)
 
 	oldCwd, _ := os.Getwd()
 	defer os.Chdir(oldCwd)
@@ -111,8 +115,8 @@ default_label = "from-cwd"`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.Run.DefaultLabel != "from-cwd" {
-		t.Errorf("got %+v src=%q", f.Run, src)
+	if f.Jobs.StateDir != "from-cwd" {
+		t.Errorf("got %+v src=%q", f.Jobs, src)
 	}
 }
 
@@ -141,8 +145,8 @@ func TestSearchAndLoad_HonorsXDG(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"),
-		[]byte(`[run]
-default_label = "from-xdg"`), 0o644); err != nil {
+		[]byte(`[jobs]
+state_dir = "from-xdg"`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", xdg)
@@ -161,8 +165,8 @@ default_label = "from-xdg"`), 0o644); err != nil {
 	if f == nil {
 		t.Fatalf("expected XDG config to be found; src=%q", src)
 	}
-	if f.Run.DefaultLabel != "from-xdg" {
-		t.Errorf("got %+v", f.Run)
+	if f.Jobs.StateDir != "from-xdg" {
+		t.Errorf("got %+v", f.Jobs)
 	}
 }
 

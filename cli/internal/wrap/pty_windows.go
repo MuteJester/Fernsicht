@@ -20,8 +20,3 @@ func startPty(cmd *exec.Cmd, cols, rows uint16) (io.ReadWriteCloser, error) {
 	return nil, errors.New("pty: not yet supported on Windows; use --no-pty")
 }
 
-// makeTerminalRaw — Windows stub. Console raw-mode handling is
-// possible via SetConsoleMode but isn't needed in pipe mode.
-func makeTerminalRaw(fd int) (restore func(), err error) {
-	return nil, errors.New("wrap: terminal raw mode not supported on Windows")
-}

@@ -144,11 +144,11 @@ def test_len(unsupervised):
     assert len(blick(range(7))) == 7
 
 
-def test_legacy_kwargs_warn():
-    with pytest.warns(DeprecationWarning):
-        list(blick(range(1), server_url="x", disable=True))
-    with pytest.warns(DeprecationWarning):
-        manual(total=1, max_viewers=3, disable=True).close()
+def test_legacy_kwargs_rejected():
+    with pytest.raises(TypeError):
+        blick(range(1), server_url="x", disable=True)
+    with pytest.raises(TypeError):
+        manual(total=1, max_viewers=3, disable=True)
 
 
 def test_unknown_kwarg_is_type_error():

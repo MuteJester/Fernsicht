@@ -31,14 +31,6 @@ const (
 	detachMinWindow = 500 * time.Millisecond
 )
 
-// removedRunFlags were parsed by 0.1 for the signaling server. They are
-// still accepted, with a warning, so old scripts keep working.
-var removedRunFlags = map[string]bool{
-	"server-url": true, "join-secret": true, "max-viewers": true,
-	"share": true, "qr": true, "no-qr": true, "copy-url": true,
-	"url-file": true, "no-fail-on-bridge": true,
-}
-
 // runCommand handles `fernsicht run [flags] -- <command> [args...]`:
 // it runs the command as a recorded job, in the foreground or (-d)
 // under a detached supervisor.
@@ -119,15 +111,6 @@ func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
 	fs.StringVar(&f.stallAfter, "stall-after", "", "Stall window floor (default from config, else 10m).")
 	fs.Var(&f.errorPatterns, "error-pattern", "Extra error-line regex (repeatable).")
 
-	var ignored string
-	for name := range removedRunFlags {
-		switch name {
-		case "server-url", "join-secret", "max-viewers", "url-file":
-			fs.StringVar(&ignored, name, "", removedFlagUsage)
-		default:
-			fs.BoolVar(new(bool), name, false, removedFlagUsage)
-		}
-	}
 	return fs
 }
 
@@ -186,12 +169,6 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: unexpected argument %q before `--`\n", s.fs.Arg(0))
 		return nil, 2, false
 	}
-	s.fs.Visit(func(fl *flag.Flag) {
-		if removedRunFlags[fl.Name] {
-			fmt.Fprintf(os.Stderr,
-				"[fernsicht] warn: --%s was removed in 1.0 (Fernsicht no longer uses a server); ignoring.\n", fl.Name)
-		}
-	})
 
 	fail := func(format string, a ...any) (*runSetup, int, bool) {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: "+format+"\n", a...)
@@ -282,12 +259,6 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 func mergeConfigDefaults(f *runFlags, c *cfg.File) {
 	if c == nil {
 		return
-	}
-	if f.unit == "" {
-		f.unit = c.Run.DefaultUnit
-	}
-	if !f.strict {
-		f.strict = c.Run.Strict
 	}
 }
 
@@ -482,13 +453,13 @@ func runDetached(s *runSetup) int {
 }
 
 // superviseArgs is the hidden __supervise command line: the original
-// run flags minus -d/--detach (and the removed, ignored ones), with the
+// run flags minus -d/--detach, with the
 // job ID and resolved state dir.
 func superviseArgs(s *runSetup, id int, stateDir string) []string {
 	args := []string{"__supervise", "--job", strconv.Itoa(id), "--state-dir", stateDir}
 	s.fs.Visit(func(fl *flag.Flag) {
 		switch {
-		case fl.Name == "d" || fl.Name == "detach" || fl.Name == "state-dir" || removedRunFlags[fl.Name]:
+		case fl.Name == "d" || fl.Name == "detach" || fl.Name == "state-dir":
 		case fl.Name == "pattern":
 			for _, p := range s.flags.patterns {
 				args = append(args, "--pattern="+p)

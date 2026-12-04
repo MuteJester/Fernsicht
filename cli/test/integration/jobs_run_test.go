@@ -259,14 +259,18 @@ func TestStopUnknownJob(t *testing.T) {
 	}
 }
 
-func TestRemovedFlagWarns(t *testing.T) {
-	_, errOut, code := runIn(t, jobsDir(t), "run", "--share", "--", "true")
-	if code != 0 {
-		t.Fatalf("exit %d stderr %q", code, errOut)
+// The 0.1 server flags are gone: rejected like any unknown flag.
+func TestRemovedServerFlagsRejected(t *testing.T) {
+	for _, f := range []string{"--server-url=x", "--join-secret=x", "--max-viewers=3", "--share",
+		"--qr", "--no-qr", "--copy-url", "--url-file=x", "--no-fail-on-bridge"} {
+		_, errOut, code := runIn(t, jobsDir(t), "run", f, "--", "true")
+		if code != 2 || !strings.Contains(errOut, "flag provided but not defined") {
+			t.Errorf("run %s: exit %d stderr %q", f, code, errOut)
+		}
 	}
-	want := "[fernsicht] warn: --share was removed in 1.0 (Fernsicht no longer uses a server); ignoring."
-	if !strings.Contains(errOut, want) {
-		t.Errorf("stderr missing %q: %q", want, errOut)
+	_, errOut, code := runIn(t, jobsDir(t), "doctor", "--server-url=x")
+	if code != 2 || !strings.Contains(errOut, "flag provided but not defined") {
+		t.Errorf("doctor --server-url: exit %d stderr %q", code, errOut)
 	}
 }
 
@@ -301,9 +305,9 @@ func TestWebhookJobEndPayload(t *testing.T) {
 	}
 }
 
-func TestURLRemoved(t *testing.T) {
+func TestURLCommandGone(t *testing.T) {
 	_, errOut, code := run(t, "url")
-	if code != 2 || !strings.Contains(errOut, "fernsicht url was removed in 1.0; use: fernsicht ls") {
+	if code != 2 || !strings.Contains(errOut, `unknown command "url"`) {
 		t.Errorf("exit %d stderr %q", code, errOut)
 	}
 }

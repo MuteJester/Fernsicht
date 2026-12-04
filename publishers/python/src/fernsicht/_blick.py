@@ -12,7 +12,6 @@ import json
 import os
 import sys
 import time
-import warnings
 from typing import Any, Generic, Iterable, Iterator, TypeVar
 
 T = TypeVar("T")
@@ -20,26 +19,10 @@ T = TypeVar("T")
 _PREFIX = "__fernsicht__ "
 # Minimum seconds between progress lines (supervised) or redraws (tty).
 _EMIT_INTERVAL = 0.5
-# Keyword arguments accepted by 0.1 that no longer mean anything.
-_LEGACY_KWARGS = ("server_url", "max_viewers")
 
 
 def _supervised() -> bool:
     return bool(os.environ.get("FERNSICHT_JOB"))
-
-
-def _pop_legacy(kwargs: dict[str, Any], where: str) -> None:
-    for name in _LEGACY_KWARGS:
-        if name in kwargs:
-            kwargs.pop(name)
-            warnings.warn(
-                f"{where}(): `{name}` is ignored since fernsicht 1.0 "
-                "(there is no server or viewer any more)",
-                DeprecationWarning,
-                stacklevel=3,
-            )
-    if kwargs:
-        raise TypeError(f"{where}() got unexpected keyword argument(s): {', '.join(kwargs)}")
 
 
 class FernsichtBar(Generic[T]):
@@ -229,10 +212,8 @@ def blick(
     unit: str = "it",
     disable: bool = False,
     file: Any = None,
-    **kwargs: Any,
 ) -> FernsichtBar[T]:
     """Wrap an iterable in a progress bar that fernsicht can see."""
-    _pop_legacy(kwargs, "blick")
     return FernsichtBar(iterable, desc=desc, total=total, unit=unit, disable=disable, file=file)
 
 
@@ -242,8 +223,6 @@ def manual(
     unit: str = "it",
     disable: bool = False,
     file: Any = None,
-    **kwargs: Any,
 ) -> FernsichtBar[Any]:
     """Create a progress bar you advance yourself with ``update(n)``."""
-    _pop_legacy(kwargs, "manual")
     return FernsichtBar(None, desc=desc, total=total, unit=unit, disable=disable, file=file)

@@ -7,7 +7,6 @@
 //	stop        — stop a running job (stop.go)
 //	__supervise — hidden: the detached supervisor of `run -d` (supervise.go)
 //	demo        — one-minute demo job, watched in-process (demo.go)
-//	url         — removed in 1.0 (this file)
 //	doctor      — diagnose this installation (doctor.go)
 //	magic       — magic-prefix protocol reference (magic.go)
 //	completion  — generate shell completion scripts (completion.go)
@@ -69,9 +68,6 @@ func main() {
 		os.Exit(demoCommand(os.Args[2:]))
 	case "__demo-worker":
 		runDemoWorker()
-	case "url":
-		fmt.Fprintln(os.Stderr, "fernsicht url was removed in 1.0; use: fernsicht ls")
-		os.Exit(2)
 	case "doctor":
 		os.Exit(doctorCommand(os.Args[2:]))
 	case "magic":
@@ -95,8 +91,8 @@ func main() {
 // input. Tiny Levenshtein-style scorer — no external deps.
 func suggestCommand(typed string) string {
 	candidates := []string{
-		"run", "stop", "wait", "watch", "ls", "status", "logs", "demo", "doctor", "magic",
-		"completion", "update", "version", "help",
+		"run", "stop", "wait", "watch", "ls", "status", "logs", "agents", "notify", "mcp",
+		"demo", "doctor", "magic", "completion", "update", "version", "help",
 	}
 	best := ""
 	bestScore := -1

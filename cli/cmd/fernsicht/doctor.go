@@ -29,7 +29,6 @@ func doctorCommand(args []string) int {
 	explain := fs.String("explain", "", "Look up an error code (e.g., E001) instead of running checks.")
 	stateDir := fs.String("state-dir", "", "Job state directory to check.")
 	config := fs.String("config", "", "Explicit .fernsicht.toml path.")
-	fs.String("server-url", "", removedFlagUsage)
 	noColor := fs.Bool("no-color", false, "Don't colorize PASS/FAIL output.")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -52,13 +51,6 @@ func doctorCommand(args []string) int {
 		fmt.Println(errcatalog.Format(entry))
 		return 0
 	}
-
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "server-url" {
-			fmt.Fprintln(os.Stderr,
-				"[fernsicht] warn: --server-url was removed in 1.0 (Fernsicht no longer uses a server); ignoring.")
-		}
-	})
 
 	var confDir string
 	c, err := loadConfig(*config)

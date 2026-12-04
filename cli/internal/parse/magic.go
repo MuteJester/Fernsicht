@@ -23,7 +23,6 @@ const (
 	MagicStart
 	MagicEnd
 	MagicLabel
-	MagicURL // request CLI to re-print the URL
 )
 
 func (e MagicEvent) String() string {
@@ -36,8 +35,6 @@ func (e MagicEvent) String() string {
 		return "end"
 	case MagicLabel:
 		return "label"
-	case MagicURL:
-		return "url"
 	}
 	return "?"
 }
@@ -115,8 +112,6 @@ func parseMagicJSON(payload string) (MagicLine, bool, error) {
 			return MagicLine{}, true,
 				errors.New(`magic: "label" event requires "label" field`)
 		}
-	case "url":
-		mp.Event = MagicURL
 	default:
 		return MagicLine{}, true,
 			fmt.Errorf("magic: unknown event %q", raw.Event)
@@ -160,7 +155,7 @@ func buildTickFromJSON(raw magicJSON) (Tick, error) {
 
 // --- Compact form ---------------------------------------------------
 //
-// Grammar (per CLI plan §20.1):
+// Grammar:
 //
 //   progress N[/TOTAL] [UNIT]
 //   progress NN%
@@ -185,15 +180,9 @@ func parseMagicCompact(payload string) (MagicLine, bool, error) {
 		return parseCompactEnd(rest)
 	case "label":
 		return parseCompactLabel(rest)
-	case "url":
-		if strings.TrimSpace(rest) != "" {
-			return MagicLine{}, true,
-				errors.New(`magic: "url" takes no arguments`)
-		}
-		return MagicLine{Event: MagicURL}, true, nil
 	default:
 		return MagicLine{}, true,
-			fmt.Errorf("magic: unknown verb %q (expected progress/start/end/label/url or {JSON})", verb)
+			fmt.Errorf("magic: unknown verb %q (expected progress/start/end/label or {JSON})", verb)
 	}
 }
 
