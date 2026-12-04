@@ -11,9 +11,6 @@ literal prefix `__fernsicht__ ` (one trailing space), fernsicht:
 This is the universal escape hatch: any program in any language can
 emit progress without an SDK, just by `print`ing one line.
 
-The reference is also bundled in the binary — run `fernsicht magic`
-for an offline copy.
-
 ## Why use the magic prefix?
 
 Tier-1 auto-detection (regexes for tqdm, fraction patterns such as
@@ -40,7 +37,6 @@ JSON FORM
     __fernsicht__ {"event":"start","label":"Phase 1"}
     __fernsicht__ {"event":"end"}
     __fernsicht__ {"event":"label","label":"New label"}
-    __fernsicht__ {"event":"url"}
 
 COMPACT FORM
     __fernsicht__ progress N[/TOTAL] [UNIT]
@@ -48,7 +44,6 @@ COMPACT FORM
     __fernsicht__ start "label with spaces"
     __fernsicht__ end [TASK_ID]
     __fernsicht__ label "New label"
-    __fernsicht__ url
 ```
 
 ## Field reference (JSON form)
@@ -61,7 +56,7 @@ COMPACT FORM
 | `label` | string | Human-readable task label. |
 | `unit` | string | Default `"it"`; e.g., `"epoch"`, `"batch"`, `"row"`. |
 | `task_id` | string | Stable identifier for explicit lifecycle. |
-| `event` | string | One of: `progress` (default), `start`, `end`, `label`, `url`. |
+| `event` | string | One of: `progress` (default), `start`, `end`, `label`. |
 
 ### `event` semantics
 
@@ -72,8 +67,6 @@ COMPACT FORM
 - `end`: end a task. Empty body ends the active one; pass `task_id`
   to be specific.
 - `label`: rename the current task without ending it.
-- `url`: accepted and ignored since 1.0 (there is no viewer URL any
-  more). Use `fernsicht ls` to find jobs.
 
 ## Examples by language
 
@@ -160,12 +153,8 @@ progress restarts from 0% for the next phase.
 - **`value` out of [0,1]** → rejected with the warn message.
 - **`total` ≤ 0** → rejected.
 
-With `--strict-magic`, any invalid magic line is fatal: exit code
-250, wrapped command terminated. Use this in CI when explicit
-correctness matters.
-
-With `--no-magic`, the prefix is **not** stripped — lines pass
-through to the user's terminal verbatim, no parsing.
+An invalid line never stops the job: monitoring is never allowed to
+break the command it watches.
 
 ## Custom patterns
 
@@ -210,4 +199,6 @@ instead of reaching fernsicht. Unset the variable for such children
   output knows what the line means.
 - Easy to type / grep / search.
 
-If you need to disable interception entirely, pass `--no-magic`.
+A program run under `fernsicht run` that must print a literal
+`__fernsicht__ ` line can unset `FERNSICHT_JOB` for that child, or
+indent the line: only lines that start with the prefix are taken.

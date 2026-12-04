@@ -2,8 +2,8 @@ package wrap
 
 import "strings"
 
-// unbufferEnv lists env vars to set for the wrapped command unless
-// the user opts out with --no-unbuffer. Each entry is "KEY=VALUE".
+// unbufferEnv lists env vars set for the wrapped command. Each entry
+// is "KEY=VALUE".
 //
 // These coax tools that line-buffer when stdout is a tty but
 // block-buffer when stdout is a pipe to flush per-line. Without this,

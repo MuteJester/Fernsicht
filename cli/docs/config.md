@@ -17,11 +17,6 @@ unless you specified one explicitly via `--config`.
 ## Schema
 
 ```toml
-# Per-run defaults applied when the corresponding flag isn't set.
-[run]
-default_unit              = "it"           # progress unit
-strict                    = false          # default for --strict
-
 # The local job store (see docs/job-format.md).
 [jobs]
 state_dir      = ""      # default: $XDG_STATE_HOME/fernsicht
@@ -30,11 +25,9 @@ retention_days = 30      # prune finished jobs older than this
 log_cap_mb     = 50      # per-job output.log cap
 error_patterns = []      # extra regexes marking an output line as an error
 
-# Detection tuning + custom regex patterns.
+# Custom progress patterns.
 [detection]
-disable_builtin            = false  # if true, only [[detection.patterns]] runs
-confidence_threshold_matches = 2    # matches needed before parser locks in
-confidence_window_sec      = 5      # rolling window for the threshold
+disable_builtin = false  # if true, only [[detection.patterns]] runs
 
 # Repeatable: each pattern adds a custom regex to the registry,
 # tried after the built-in Tier-1 detectors.
@@ -52,16 +45,6 @@ total_capture  = 2
 
 ## Field reference
 
-### `[run]`
-
-| Key | Type | Default | Notes |
-|---|---|---|---|
-| `default_unit` | string | `"it"` | Progress unit when `--unit` isn't passed. |
-| `strict` | bool | false | Default value for `--strict` (CI users frequently want strict on). |
-
-The 0.1 keys `default_label`, `rate_limit_ticks_per_sec` and `qr` are still
-accepted so old files load, and are ignored.
-
 ### `[jobs]`
 
 | Key | Type | Default | Notes |
@@ -77,8 +60,6 @@ accepted so old files load, and are ignored.
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `disable_builtin` | bool | false | If `true`, ONLY `[[detection.patterns]]` entries run — built-in Tier-1 (tqdm / fraction-bracket / step-keyword / bare-percent) is suppressed. Useful when your tool's output collides with a built-in regex and produces false positives. |
-| `confidence_threshold_matches` | int | 2 | Matches needed within `confidence_window_sec` before a parser locks in (per-parser overrides not surfaced via TOML; bare-percent gets +1 internally). |
-| `confidence_window_sec` | int | 5 | Sliding window for the threshold count. |
 
 ### `[[detection.patterns]]`
 
@@ -101,10 +82,9 @@ be specified. When both `n_capture` and `total_capture` are set,
 `Snakefile` and `.fernsicht.toml` in the same directory:
 
 ```toml
-# .fernsicht.toml — pin defaults for this workflow only
-[run]
-default_label = "snakemake"
-default_unit  = "step"
+# .fernsicht.toml — settings for this workflow only
+[jobs]
+stall_after = "30m"   # rules with long quiet stretches
 
 [[detection.patterns]]
 name  = "snakemake-of"
@@ -114,16 +94,7 @@ total_capture = 2
 ```
 
 Now any `fernsicht run -- snakemake ...` from that directory uses
-the snakemake-aware pattern + project label. No flags needed.
-
-### Personal default (CI strict mode globally)
-
-`~/.config/fernsicht/config.toml`:
-
-```toml
-[run]
-strict = true   # a job that cannot be recorded fails (exit 255) instead of running unrecorded
-```
+the snakemake-aware pattern and the longer stall window. No flags needed.
 
 ### Disable Tier-1 entirely (use only magic prefix)
 
@@ -144,7 +115,7 @@ flag > env var > .fernsicht.toml > built-in default
 
 Examples:
 
-- `--strict` (or absent): wins over `[run].strict = true`.
+- `--stall-after 30m` wins over `[jobs] stall_after = "10m"`.
 - `FERNSICHT_STATE_DIR`: wins over `[jobs] state_dir`; `--state-dir`
   wins over both.
 

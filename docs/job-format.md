@@ -137,13 +137,13 @@ Fields (snake_case, omitempty): `t` (time), `type`, `fraction`, `n`, `total`, `l
 
 ## Webhook
 
-`run --webhook URL` and `webhook` in `[notify]` POST JSON:
+`webhook` in `[notify]` POSTs JSON:
 
 ```json
 {"event": "job_end", "job": { ...the job.json fields... }}
 ```
 
-- `event` is `job_end` when the job finishes, or `job_stall` when it turns stalled (only from `[notify]`, at most three per job).
+- `event` is `job_end` when the job finishes, or `job_stall` when it turns stalled (at most three per job).
 - `job` is the record at that moment, **without `tail` and `errors`**: an alert never carries the command's output. It does include `command` (the argv) and `cwd`.
 - One POST, no retries, 5 s timeout. Fields are only ever added.
 
@@ -159,7 +159,7 @@ Fields (snake_case, omitempty): `t` (time), `type`, `fraction`, `n`, `total`, `l
 | 5 | condition matched |
 | 64 | usage error or unknown job |
 
-`run` keeps its own table (see `cli/docs/cli.md`): 0..127 mirrored, 128+N signal, 250 strict-magic, 254 spawn failure, 255 recording unavailable under `--strict`.
+`run` keeps its own table (see `cli/docs/cli.md`): 0..127 mirrored, 128+N signal, 254 spawn failure, 255 recording unavailable under `-d` or `--digest`.
 
 ## Defaults
 

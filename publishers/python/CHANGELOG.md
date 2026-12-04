@@ -24,11 +24,9 @@ gone.
   configuration (`FERNSICHT_SERVER_URL`, `FERNSICHT_SESSION_API_KEY`),
   and the `aiortc` and `aiohttp` dependencies. The package has no
   runtime dependencies.
+- The `server_url=` and `max_viewers=` arguments: passing them is a
+  `TypeError`.
 
-### Deprecated
-
-- `server_url=` and `max_viewers=` are accepted and ignored with a
-  `DeprecationWarning`.
 
 ---
 

@@ -12,10 +12,9 @@ Every recipe records a local job; nothing leaves your machine unless a recipe se
 | Track a Python script | [Auto-detect tqdm](#auto-detect-tqdm-and-common-counters) |
 | Track a snakemake pipeline | [Snakemake](#snakemake) |
 | Track a long pytest run | [pytest](#pytest) |
-| Track a Docker build | [Docker build](#docker-build) |
 | Track a custom shell pipeline | [Bash with magic prefix](#bash-with-magic-prefix) |
 | Use it from a CI job | [GitHub Actions / GitLab CI](#cicd) |
-| Get pinged when a job ends | [Webhook on completion](#webhook-on-completion) |
+| Get pinged when a job ends | [Alerts when a job ends](#alerts-when-a-job-ends) |
 
 ## Detach, wait and ls
 
@@ -93,18 +92,6 @@ cd examples/pytest
 fernsicht run -- pytest tests/
 ```
 
-## Docker build
-
-Modern `docker build --progress=plain` emits per-step lines like
-`#5 ... [3/8] RUN ...`. Tier-1 catches these:
-
-```bash
-fernsicht run -- docker build --progress=plain .
-```
-
-For the BuildKit JSON format (`--progress=rawjson`), use a custom
-pattern. See [`../examples/docker-build/`](../examples/docker-build/).
-
 ## Bash with magic prefix
 
 When your shell pipeline does its own work (no tool with auto-
@@ -152,58 +139,28 @@ Use `before_script` to install fernsicht once per job:
 before_script:
   - curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.sh | VERSION=cli/v1.0.0 sh
 script:
-  - fernsicht run --strict -- ./long-build.sh
+  - fernsicht run -- ./long-build.sh
 ```
 
-`--strict` makes the step fail with exit 255 if the job cannot be
-recorded, instead of running unrecorded (your call whether you want
-this).
+## Alerts when a job ends
 
-## Webhook on completion
-
-Get a ping when your 6-hour job finishes:
+Get a phone push when your 6-hour job fails, stalls or finishes:
 
 ```bash
-fernsicht run -d \
-    --webhook https://example.com/hooks/fernsicht \
-    -- \
-    python train.py
+fernsicht notify setup     # once: a private ntfy topic and its QR code
+fernsicht run -d --name train -- python train.py
 ```
 
-The webhook is POSTed once when the job ends, with the final job
-record (the fields of `job.json`, see
-[job-format.md](../../docs/job-format.md), minus `tail` and `errors`:
-an alert never carries the command's output):
-
-```json
-{
-  "event": "job_end",
-  "job": {
-    "id": 1,
-    "name": "",
-    "label": "python train.py",
-    "state": "succeeded",
-    "started_at": "2026-04-19T18:32:00Z",
-    "ended_at": "2026-04-20T00:32:00Z",
-    "elapsed_sec": 21600,
-    "exit": { "code": 0, "signal": null }
-  }
-}
-```
-
-(Shortened here.) Slack incoming-webhooks expect a `text` field, not
-arbitrary JSON; pipe through a small adapter (`jq`, a serverless
-function, etc.) if you're posting to Slack directly. For a phone or
-desktop alert instead, see `fernsicht notify setup`.
-
-## Pinning a label / unit
-
-Long runs benefit from a meaningful label (otherwise `ls` and `status`
-show the command, cut to 60 characters):
+Every job is covered from then on, including the ones your agent
+starts. To run your own command for one job instead:
 
 ```bash
-fernsicht run --label "Training run #42" --unit batch -- python train.py
+fernsicht run -d --on-end 'echo "$FERNSICHT_JOB_NAME $FERNSICHT_JOB_STATE" >> ~/jobs.log' \
+    -- python train.py
 ```
+
+A `webhook` in `[notify]` POSTs the job record as JSON when a job
+ends or stalls; see [job-format.md](../../docs/job-format.md#webhook).
 
 ## Config-file convenience
 
@@ -211,9 +168,6 @@ After you've used the same flags twice, move them into
 `.fernsicht.toml`:
 
 ```toml
-[run]
-default_unit  = "step"
-
 [jobs]
 stall_after = "30m"   # this pipeline has long quiet stretches
 

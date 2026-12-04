@@ -1,8 +1,7 @@
 # fernsicht CLI reference
 
-Fernsicht runs commands as local jobs you can check on later. There is
-no server, no account and no telemetry: every job is a directory of
-plain files under the state directory (see
+Fernsicht runs commands as local jobs you can check on later. Every
+job is a directory of plain files under the state directory (see
 [job-format.md](../../docs/job-format.md)). For a friendlier
 walkthrough start at [examples.md](examples.md).
 
@@ -22,7 +21,6 @@ walkthrough start at [examples.md](examples.md).
 | [`notify`](#fernsicht-notify) | Set up and test alerts: phone (ntfy), desktop, webhook, command. |
 | [`demo`](#fernsicht-demo) | Run a one-minute demo job and watch it. |
 | [`doctor`](#fernsicht-doctor) | Check that fernsicht works on this machine. |
-| [`magic`](#fernsicht-magic) | Show the magic-prefix protocol reference. |
 | [`completion`](#fernsicht-completion) | Generate shell completion scripts. |
 | [`update`](#fernsicht-update) | Check for / install a newer version. |
 | [`version`](#fernsicht-version) | Print version + build info. |
@@ -61,8 +59,9 @@ recorded either way, so `status` and `logs` work afterwards. With `-d`
 a detached supervisor runs the command and `run` returns once the job
 is running, printing its number. A command that ends inside the
 startup window (`true`, `false`, a missing binary) prints its final
-digest instead (with `--output json`, one `job_end` line) and exits 0,
-1 or 254.
+digest instead (with `--json`, its final record) and exits 0, 1 or
+254. `run -d --json` prints the job record, the same object
+`status --json` prints, so a script gets the job number reliably.
 
 ### Examples
 
@@ -80,8 +79,8 @@ fernsicht run -- python train.py
 # Custom regex for a tool we don't know about:
 fernsicht run --pattern '\[(\d+)/(\d+)\]' -- ./mytool
 
-# CI: fail with exit 255 instead of running unrecorded:
-fernsicht run --strict -- ./long_test.sh
+# A script that needs the job number:
+id=$(fernsicht run -d --json -- ./long_test.sh | jq .id)
 ```
 
 ### Job flags
@@ -89,24 +88,20 @@ fernsicht run --strict -- ./long_test.sh
 | Flag | Default | Notes |
 |---|---|---|
 | `-d`, `--detach` | off | Run under a detached supervisor; print the job number and return. |
+| `--json` | off | With `-d`: print the job record as JSON instead of the human lines. |
 | `--name NAME` | (none) | Job name, usable instead of the number. `^[A-Za-z][A-Za-z0-9._-]{0,63}$`. |
-| `--label STRING` | the command on one line, paths shown by their base name, cut to 60 chars | Display label when there is no name. |
 | `--state-dir DIR` | (see above) | Job state directory. |
 | `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. |
 | `--error-pattern REGEX` | (none) | Extra regex marking an output line as an error (repeatable). |
-| `--webhook URL` | (none) | POST `{"event":"job_end","job":{...}}` to URL when the job ends; see [below](#--output-json-and---webhook). |
 | `--on-end CMD` | (none) | Run a shell command when the job ends, with the job in `FERNSICHT_*` variables; see [`notify`](#notify). |
 | `--notify` | off | Alert through the configured channels when this job ends, however short it was. |
-| `--no-notify` | off | No configured alerts for this job. `--webhook` and `--on-end` still fire. |
-| `--unit STRING` | `it` | Progress unit, e.g. `epoch`, `batch`, `row`. |
+| `--no-notify` | off | No configured alerts for this job. `--on-end` still fires. |
 
 ### Detection flags
 
 | Flag | Default | Notes |
 |---|---|---|
 | `--no-detect` | off | Disable auto-detection; only the magic prefix runs. |
-| `--no-magic` | off | Don't intercept `__fernsicht__` lines. |
-| `--strict-magic` | off | Exit 250 on an invalid magic-prefix line. |
 | `--pattern REGEX` | (none) | Add a custom progress regex (repeatable). See [magic-prefix.md](magic-prefix.md#custom-patterns). |
 
 ### Output and environment flags
@@ -114,42 +109,14 @@ fernsicht run --strict -- ./long_test.sh
 | Flag | Default | Notes |
 |---|---|---|
 | `--quiet` | off | Suppress fernsicht's own output. |
-| `--digest` | off | Send the command's output only to the job log and print the job digest when it ends; exit with the command's code. For an agent's background command. Not with `-d` or `--output json`. |
-| `--output {text,json}` | text | Machine-readable event lines on stdout. |
+| `--digest` | off | Send the command's output only to the job log and print the job digest when it ends; exit with the command's code. For an agent's background command. Not with `-d`. |
 | `--no-pty` | off | Don't allocate a pty (restricted CI / no-tty environments). |
-| `--no-unbuffer` | off | Don't set `PYTHONUNBUFFERED=1` etc. |
-| `--strict` | off | Exit 255 instead of running unrecorded when the job cannot be recorded. |
 | `--config PATH` | (auto) | Explicit `.fernsicht.toml`; otherwise searched cwd, home, XDG. |
 | `--debug` | off | Verbose internal logging (parser hits). Same as `FERNSICHT_DEBUG=1`. |
 
-The 0.1 flags `--server-url`, `--join-secret`, `--max-viewers`,
-`--share`, `--qr`, `--no-qr`, `--copy-url`, `--url-file` and
-`--no-fail-on-bridge` are still accepted so old scripts keep working.
-They print a warning and do nothing.
-
-### `--output json` and `--webhook`
-
-With `--output json`, `run` prints one JSON object per line on stdout
-(the wrapped command's own output still goes to the terminal):
-
-- Foreground: `{"event":"job_start","id":3,"name":"","dir":"...","ts":"..."}`
-  when recording starts, `{"event":"tick",...}` per progress tick, and
-  `{"event":"job_end","id":3,"state":"succeeded","exit_code":0,"duration_sec":182,"ts":"..."}`
-  at the end.
-- With `-d`: exactly one line. `{"event":"job_started","id":3,"name":"","dir":"..."}`
-  once the job is running, or, when it ended inside the startup window,
-  `{"event":"job_end","id":3,"name":"","dir":"...","state":"failed","exit_code":1,"duration_sec":0.1}`.
-
-`--webhook URL` POSTs `{"event":"job_end","job":{...}}` once, when the
-job ends. `job` is the final job record (the fields of `job.json`, see
-[job-format.md](../../docs/job-format.md)) **without `tail` and
-`errors`**: an alert never carries the command's output. Use
-`fernsicht status N` or `logs N` on the machine to see it. The POST
-is not retried and times out after 5 seconds.
-
-0.1 used different shapes (`session_open` / `session_close` events and
-a `{"event":"session_end","session":{...},"wrapped":{...}}` webhook);
-see the [changelog](../../CHANGELOG.md).
+If the state directory cannot be used, a foreground `run` still runs
+the command, unrecorded, with one warning: monitoring never stops a
+job. `--digest` and `-d` need a recorded job and exit 255 instead.
 
 ### Exit codes
 
@@ -157,9 +124,8 @@ see the [changelog](../../CHANGELOG.md).
 |---|---|
 | 0..127 | Wrapped command's exit code (mirrored). |
 | 128+N | Wrapped command killed by signal N. |
-| 250 | `--strict-magic`: invalid magic-prefix line encountered. |
 | 254 | Couldn't spawn the wrapped command (not found, permission). |
-| 255 | `--strict`: the job could not be recorded (state directory unusable). |
+| 255 | `-d` or `--digest`: the job could not be recorded (state directory unusable). |
 
 With `-d`, the exit code is about starting: 0 once the job is running
 (or ended successfully inside the startup window), 1 if it already
@@ -396,7 +362,7 @@ All three take `--config PATH`.
 
 `[notify]` is read from the first config found, as for every other table; if that is a project's `.fernsicht.toml` without any `[notify]` key, the user config's `[notify]` applies. With `--config`, only that file counts.
 
-A job alerts through these channels on its stall (at most three per job) and its end. `run --notify` alerts on end however short the job was; `--no-notify` turns them off for the run. `--webhook URL` and `--on-end CMD` are per run and always fire when the job ends. All channels send at once and each gets 5 seconds; a failure prints `[fernsicht] warn: notify <channel>: ...` and never changes the job's exit code. An ntfy, desktop or command alert holds the job's id, name, state, exit code, duration, progress and host, never its output or command line. A webhook posts the job record, which includes `command` (the argv) and `cwd`, never the output; point it only at a service you would show your command lines to.
+A job alerts through these channels on its stall (at most three per job) and its end. `run --notify` alerts on end however short the job was; `--no-notify` turns them off for the run. `--on-end CMD` is per run and always fires when the job ends. All channels send at once and each gets 5 seconds; a failure prints `[fernsicht] warn: notify <channel>: ...` and never changes the job's exit code. An ntfy, desktop or command alert holds the job's id, name, state, exit code, duration, progress and host, never its output or command line. A webhook posts the job record, which includes `command` (the argv) and `cwd`, never the output; point it only at a service you would show your command lines to.
 
 ## `fernsicht demo`
 
@@ -413,40 +379,23 @@ your machine.
 ## `fernsicht doctor`
 
 ```
-fernsicht doctor [--state-dir DIR] [--no-color]
-fernsicht doctor --explain Exxx
+fernsicht doctor [--state-dir DIR] [--config PATH]
 ```
 
-Runs a local diagnostic suite: binary integrity, platform support,
-libc compatibility, `state directory` (resolves, is writable, mode
-`0700`, shows the path), `detached start` (spawns a detached demo job
-and confirms it ends `succeeded` within 5 seconds), pty allocation (skipped on Windows; the libc check is skipped off Linux),
-the magic-prefix parser and a telemetry-free declaration. It makes no
-network calls. Each check shows PASS / WARN / FAIL with a hint when
-not PASS.
-
-`--explain Exxx` looks up an error code in the catalog and prints the
-summary / cause / hint / docs block. Codes `E001`-`E019` and
-`E040`-`E049` belonged to the removed signaling server; they stay
-explainable and say "deprecated in 1.0". `E060` (state directory not
-writable) and `E061` (no such job) are the job codes.
+Checks that fernsicht can run jobs here: `state directory` (resolves,
+is writable, mode `0700`, shows the path), `detached start` (spawns a
+detached job and confirms it ends `succeeded` within 5 seconds),
+`pty allocation` (skipped on Windows) and `alerts` (which channels are
+set up, and whether the config is valid). It makes no network calls.
+Each check shows PASS / WARN / FAIL with a hint when not PASS; colour
+only on a terminal, and never with `NO_COLOR` set.
 
 ### Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | All checks PASS or only WARN. |
-| 1 | At least one check FAILed (or unknown error code with `--explain`). |
-
-## `fernsicht magic`
-
-```
-fernsicht magic
-```
-
-Prints the magic-prefix protocol reference (mirrors
-[`magic-prefix.md`](magic-prefix.md)). No flags. Output is intended
-for offline lookup.
+| 1 | At least one check FAILed. |
 
 ## `fernsicht completion`
 

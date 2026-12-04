@@ -1,6 +1,5 @@
-// Package webhook posts a JSON payload to the user's --webhook URL
-// when a job ends. Useful for "send me a Slack ping
-// when my 6-hour training finishes" workflows.
+// Package webhook posts a JSON payload to the `webhook` URL of
+// [notify] when a job ends or stalls.
 package webhook
 
 import (

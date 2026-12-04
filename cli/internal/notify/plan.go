@@ -31,7 +31,7 @@ var events = []string{"failed", "stalled", "succeeded", "canceled"}
 type Plan struct {
 	// Configured channels come from [notify] and follow its rules.
 	Configured []Channel
-	// Explicit channels (--webhook, --on-end) always fire on end.
+	// Explicit channels (--on-end) always fire on end.
 	Explicit    []Channel
 	On          map[string]bool
 	MinDuration time.Duration

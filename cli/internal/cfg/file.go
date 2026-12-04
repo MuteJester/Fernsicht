@@ -19,8 +19,7 @@ type File struct {
 }
 
 // NotifySection configures alerts (`fernsicht notify`). A job alerts
-// only through the channels set here, or the per-run --webhook and
-// --on-end.
+// only through the channels set here, or the per-run --on-end.
 type NotifySection struct {
 	NtfyURL     string   `toml:"ntfy_url"`     // ntfy topic URL, e.g. https://ntfy.sh/fernsicht-...
 	Desktop     bool     `toml:"desktop"`      // desktop notifications

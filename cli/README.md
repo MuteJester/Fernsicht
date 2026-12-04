@@ -17,7 +17,7 @@ running. Coding agents use it instead of a polling loop; people use
 
 ## Install
 
-**1.0 is not released yet.** The published 0.1.x releases relied on a server that has been shut down. Until 1.0 ships, build from source (Go 1.26+):
+**1.0 is not released yet.** Until it ships, build from source (Go 1.26+):
 
 ```bash
 go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main
@@ -98,17 +98,19 @@ status N` and `fernsicht wait N` work on it like on any job.
 | `fernsicht watch <job>` | Follow a job live, one line per milestone. |
 | `fernsicht logs <job>` | Show a job's output (`--errors`, `--grep`, `--tail`). |
 | `fernsicht stop <job>` | Stop a running job. |
+| `fernsicht notify setup` | Alerts to your phone (ntfy), desktop, a webhook or a command. |
+| `fernsicht agents install` | Teach coding agents in this project to use fernsicht (AGENTS.md). |
+| `fernsicht mcp` | Serve the job commands over MCP for clients without a shell. |
 | `fernsicht demo` | Run a one-minute demo job and watch it. |
 | `fernsicht doctor` | Check that fernsicht works on this machine. |
-| `fernsicht magic` | Print the magic-prefix protocol reference. |
 | `fernsicht completion <shell>` | Generate bash / zsh / fish / PowerShell completion. |
 | `fernsicht update` | Check for or install a newer version. |
 | `fernsicht version` | Print version + build info. |
 
 A `<job>` is its number, its `--name`, or `last`. Run any subcommand
-with `--help` for its flags. No accounts, no telemetry, no server: job
-state is local files under the state directory
-(`~/.local/state/fernsicht` by default).
+with `--help` for its flags. Job state is local files under the state
+directory (`~/.local/state/fernsicht` by default); nothing leaves your
+machine except the alerts you set up.
 
 ## How progress is detected
 

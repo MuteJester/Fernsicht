@@ -36,7 +36,7 @@ Fernsicht runs the command you already run as a local job and records its progre
 - **Stall detection.** A job whose progress stops advancing, or whose output goes quiet, is reported as stalled instead of silently eating your night.
 - **No code changes.** `fernsicht run -- your-command` auto-detects tqdm bars and `[n/N]`, `N/M`, `N of M`, `Epoch n/N` and percent progress lines.
 - **Tells you.** A phone push (ntfy), a desktop notification, a webhook or your own command when a job fails, stalls or finishes. Set it up once; every job is covered, including the ones your agent starts.
-- **No server, no signup, no telemetry.** Job state is plain files on your machine; nothing leaves it except the alerts you set up.
+- **Local.** Job state is plain files on your machine; nothing leaves it except the alerts you set up. No account, no service to run.
 
 ## Quick Start
 
@@ -45,7 +45,7 @@ Fernsicht runs the command you already run as a local job and records its progre
 
 ### 1. Install
 
-**1.0 is not released yet.** The published 0.1.x releases relied on a server that has been shut down. Until 1.0 ships, build from source (Go 1.26+):
+**1.0 is not released yet.** Until it ships, build from source (Go 1.26+):
 
 ```bash
 go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main
@@ -124,7 +124,7 @@ fernsicht notify test           # sends one test alert
 Scan the QR code with the [ntfy](https://ntfy.sh) app (Android, iOS) and you are done. `--server URL` uses a self-hosted ntfy; `--desktop` adds desktop notifications. `[notify]` in `~/.config/fernsicht/config.toml` can also set a `webhook` or a `command`.
 
 - By default you hear about failures, stalls and successes (`on = [...]`), but only for jobs that ran at least a minute (`min_duration`). At most three stall alerts per job.
-- `fernsicht run --notify` alerts for this job however short it is; `--no-notify` keeps it quiet. `--on-end 'cmd'` and `--webhook URL` fire when this one job ends.
+- `fernsicht run --notify` alerts for this job however short it is; `--no-notify` keeps it quiet. `--on-end 'cmd'` runs your command when this one job ends.
 - A phone, desktop or command alert holds the job's name, outcome, duration, progress and host, never its output or command line. A webhook gets the job record, which includes the command line and working directory, but never the output.
 
 ## Use with coding agents

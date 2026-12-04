@@ -18,11 +18,13 @@ Not released yet. 1.0 ships when the redesign is complete.
 - **License: Apache-2.0.** Fernsicht moves from AGPL-3.0 (with a commercial
   option) to Apache-2.0. Releases up to 0.1.x remain under AGPL-3.0.
 
-Fernsicht is now a local, serverless job supervisor. You start a command
-as a job, then you, a script or a coding agent can check on it later.
-There is no signaling server, no viewer page and no QR code: job state
-is plain files under the state directory, and nothing leaves your
-machine except the alerts you set up. No accounts, no telemetry, no server.
+Fernsicht 1.0 is a new tool under an old name: a local supervisor for
+long-running commands, built for coding agents and the people who run
+them. You (or your agent) start a command as a job; later you, a script,
+another agent or a new session learn whether it finished, failed or got
+stuck, and you can be alerted on your phone. Job state is plain files
+under the state directory; nothing leaves your machine except the alerts
+you set up.
 
 ### Added
 
@@ -60,9 +62,8 @@ machine except the alerts you set up. No accounts, no telemetry, no server.
   quiet for 2 s (30 s at most), fernsicht stops reading it, so later
   output from such a child is neither shown nor recorded.
 - **`demo`** starts a detached one-minute demo job and watches it.
-- **`doctor`** checks the state directory and detached start instead of
-  the network. Error codes `E060` (state directory not writable) and
-  `E061` (no such job).
+- **`doctor`** checks only what you can act on: the state directory,
+  detached start, pty allocation and the alert setup.
 - Windows CI job (`windows-latest`) for the internal packages and
   detached start.
 - Shell completion for all four shells covers every new command.
@@ -72,30 +73,8 @@ machine except the alerts you set up. No accounts, no telemetry, no server.
   supervised and may print `__fernsicht__` lines. The Python SDK
   1.0.0 relies on it.
 
-### Changed (breaking)
-
-Scripts that read the 0.1 machine-readable output need updating:
-
-- **Webhook payload.** 0.1 posted
-  `{"event":"session_end","session":{"room_id","viewer_url","label","started_at","ended_at","duration_sec","max_viewers"},"wrapped":{"command","exit_code","killed_by_signal"}}`.
-  1.0 posts `{"event":"job_end","job":{...}}`, where `job` is the final
-  job record (the fields of `job.json`, see `docs/job-format.md`)
-  without `tail` and `errors`: an alert never carries the command's
-  output. Mapping: `session.label` → `job.label` (or `job.name`),
-  `session.started_at` / `ended_at` → `job.started_at` / `ended_at`,
-  `session.duration_sec` → `job.elapsed_sec`, `wrapped.command` (a
-  string) → `job.command` (an argv array), `wrapped.exit_code` →
-  `job.exit.code`, `wrapped.killed_by_signal` → `job.exit.signal`.
-  `room_id`, `viewer_url` and `max_viewers` are gone; `job.state`
-  (`succeeded`, `failed`, `canceled`) and `job.id` are new.
-- **`--output json` events.** `session_open`
-  (`room_id`, `viewer_url`, `ts`) → `job_start` (`id`, `name`, `dir`,
-  `ts`); `session_close` (`exit_code`, `duration_sec`,
-  `viewer_count_max`, `ts`) → `job_end` (`id`, `state`, `exit_code`,
-  `duration_sec`, `ts`). `tick` is unchanged. `run -d --output json`
-  prints exactly one line: `job_started` (`id`, `name`, `dir`), or
-  `job_end` (`id`, `name`, `dir`, `state`, `exit_code`,
-  `duration_sec`) when the job ended inside the startup window.
+- `run -d --json` prints the job record, the same object `status --json`
+  prints.
 
 ### Changed
 
@@ -105,26 +84,22 @@ Scripts that read the 0.1 machine-readable output need updating:
   `hint: fernsicht wait N --until done keeps waiting through stalls`.
 - The default job label is the command collapsed onto one line, so a
   multi-line `python -c "..."` no longer breaks `ls`.
-- Docker image: no bridge module, runs as an unprivileged user with
-  `FERNSICHT_STATE_DIR=/state`.
-- The CLI is a self-contained module and no longer depends on `bridge/`.
+- An invalid `__fernsicht__` line is warned about and never stops the
+  job.
 
 ### Removed
 
-- **The signaling server and the viewer.** `fernsicht url` now prints
-  `fernsicht url was removed in 1.0; use: fernsicht ls` and exits 2.
-- Flags `--server-url`, `--join-secret`, `--max-viewers`, `--share`,
-  `--qr`, `--no-qr`, `--copy-url`, `--url-file` and
-  `--no-fail-on-bridge`. They are still accepted with a warning so old
-  scripts keep working. The config keys `qr`, `default_label` and
-  `rate_limit_ticks_per_sec` are accepted and ignored.
-- `run --strict` no longer concerns a bridge: it exits 255 when the job
-  cannot be recorded (exit 200 is gone).
-- The `doctor` DNS, TCP, TLS, `/healthz` and proxy checks, the QR code
-  renderer and the viewer-URL banner.
-- From the repo: the R SDK (`publishers/r/`), the WebRTC bridge module (`bridge/`), `PROTOCOL.md`,
-  `BRIDGE_PROTOCOL.md`, the browser viewer (`frontend/`, replaced by a
-  static page in `site/`) and the `bridge-release` workflow.
+- Everything from the 0.1 live-viewer product: the signaling server,
+  the browser viewer and QR code, the WebRTC bridge, the R SDK and the
+  Docker image; the `url` and `magic` commands; the `run` flags
+  `--server-url`, `--join-secret`, `--max-viewers`, `--share`, `--qr`,
+  `--no-qr`, `--copy-url`, `--url-file`, `--no-fail-on-bridge`,
+  `--label`, `--unit`, `--strict`, `--strict-magic`, `--no-magic`,
+  `--no-unbuffer`, `--webhook` and `--output`; `doctor --explain` and
+  its error catalog; the `[run]` config table. They are rejected like
+  any unknown flag or command. Use `[notify] webhook` or `--on-end`
+  instead of `--webhook`, and `run -d --json` instead of
+  `--output json`.
 
 ### Fixed
 
@@ -132,12 +107,6 @@ Scripts that read the 0.1 machine-readable output need updating:
   detached jobs and in foreground runs on a terminal: the pty was closed
   before its buffered output was read. Fernsicht now drains it first
   (for at most 2 s, in case a background child keeps it open).
-
-### Deprecated
-
-- Error codes `E001`-`E019` and `E040`-`E049` belonged to the removed
-  server. They stay in the catalog (codes are stable) as "deprecated in
-  1.0: Fernsicht no longer uses a server" and are no longer emitted.
 
 ---
 

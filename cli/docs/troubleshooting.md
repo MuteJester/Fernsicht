@@ -3,7 +3,7 @@
 Top issues users hit and how to fix them. Run `fernsicht doctor`
 first — it catches most environment problems automatically.
 
-## "State directory not writable" (E060)
+## "State directory not writable"
 
 **Symptoms:** `run` prints `job recording unavailable`, or runs
 unrecorded; `fernsicht doctor` shows `[FAIL] state directory`.
@@ -16,15 +16,14 @@ fernsicht doctor            # shows the resolved path
 export FERNSICHT_STATE_DIR=$HOME/.fernsicht-jobs   # or pass --state-dir
 ```
 
-Without `--strict`, the wrapped command still runs (its exit code is
-mirrored) and fernsicht prints one warning. With `--strict`, `run`
-exits 255 instead of running unrecorded.
+A foreground `run` still runs the wrapped command (its exit code is
+mirrored) and prints one warning. `run -d` and `run --digest` need a
+recorded job, so they exit 255 instead.
 
 A read-only home, a full disk, or a container user with no home
-directory are the usual causes. The official Docker image sets
-`FERNSICHT_STATE_DIR=/state` for this reason.
+directory are the usual causes.
 
-## "No such job" (E061)
+## "No such job"
 
 `status`, `wait`, `watch`, `logs` and `stop` answer an unknown job at
 once with exit 64. Check `fernsicht ls --all`, and that you use the
@@ -46,14 +45,7 @@ detached job and expects `succeeded` within 5 seconds. If it fails,
 look at `supervisor.log` in the job directory
 (`<state-dir>/jobs/<id>/supervisor.log`).
 
-## Old error codes (E001-E019, E040-E049)
-
-These belonged to the signaling server that 1.0 removed. They stay in
-the catalog as deprecated (`fernsicht doctor --explain E001`) and are
-never emitted. If you still see "signaling server" errors you are
-running a 0.1 binary: `fernsicht version`.
-
-## "Wrapped command not found" (E020)
+## "Wrapped command not found"
 
 `fernsicht run -- mytool` couldn't find `mytool` on your PATH.
 
@@ -103,7 +95,7 @@ cosign verify-blob \
   /usr/local/bin/fernsicht
 ```
 
-## "Could not allocate pty" (E022)
+## "Could not allocate pty"
 
 Some sandboxed environments (certain containers, restricted
 SELinux/AppArmor profiles, `noexec` mount on `/dev/pts`) refuse pty
@@ -130,16 +122,11 @@ Common causes:
   # → 1
   ```
 
-  If you've passed `--no-unbuffer`, undo that.
-
 - **Trailing space** — the prefix is `__fernsicht__ ` (with one
   space). `__fernsicht__progress` (no space) doesn't match.
 
 - **Pre-magic content** — the prefix must be at the START of the
   line. `prefix: __fernsicht__ progress 5` won't match.
-
-- **`--no-magic` was passed** — `fernsicht run --debug -- ...` will
-  show the resolved flags.
 
 ## Tier-1 detection isn't ticking
 

@@ -40,7 +40,7 @@ might have missed it.
 In scope:
 
 - The CLI (`cli/`) — `fernsicht run` and friends, including the job
-  state directory it writes and the `--webhook` payload it sends.
+  state directory it writes and the alerts it sends.
 - The Python SDK (`publishers/python/`).
 - The website (`site/`, served at `fernsicht.space`).
 - Distribution paths: `install.sh`, GitHub releases, package-manager
@@ -50,7 +50,6 @@ Out of scope (please report to the upstream project instead):
 
 - Bugs in bundled dependencies (report to the relevant maintainer;
   we'll bump our pin once a fix exists).
-- The 0.1 signaling server and browser viewer, which are retired.
 - Issues in user code that wraps Fernsicht.
 
 ## What we consider a vulnerability
@@ -59,7 +58,7 @@ Out of scope (please report to the upstream project instead):
 - Privilege escalation.
 - Information disclosure: job state or logs readable by other local
   users through permissions Fernsicht set, or job output sent anywhere
-  other than the webhook the user configured.
+  other than the alert channels the user configured.
 - Supply-chain integrity: tampering with release binaries, install.sh,
   or GitHub release artifacts.
 

@@ -1,9 +1,9 @@
 # fernsicht config for the snakemake demo.
 # When you `fernsicht run` from this directory (or any subdirectory),
-# these defaults apply automatically.
+# these settings apply automatically.
 
-[run]
-default_unit  = "step"
+[jobs]
+stall_after = "30m"   # rules with long quiet stretches
 
 [[detection.patterns]]
 name  = "snakemake"

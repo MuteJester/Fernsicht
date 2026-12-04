@@ -51,7 +51,7 @@ func (e MagicEvent) String() string {
 //
 //   3. Line is magic but malformed: returns (zero, ok=true, err=...).
 //      Caller still strips the line (don't leak the typo downstream)
-//      AND warns the user (or exits if --strict-magic).
+//      AND warns the user; the job goes on.
 //
 // Both JSON and compact forms are supported per CLI plan §5.2 and
 // §20.1.

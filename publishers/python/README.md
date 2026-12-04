@@ -66,9 +66,6 @@ any language can print the same lines without an SDK.
 - Both return a `FernsichtBar` with `update()`, `set_description()`,
   `close()`, `n`, `total`, and context-manager support.
 
-`server_url=` and `max_viewers=` from 0.1 are accepted and ignored with a
-`DeprecationWarning`.
-
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).

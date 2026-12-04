@@ -317,7 +317,7 @@ post_install() {
   printf "  fernsicht run --help %s# all run-mode flags%s\n"   "$C_DIM" "$C_RESET"
   printf "  fernsicht doctor    %s# diagnose installation (Phase 6)%s\n" "$C_DIM" "$C_RESET"
   printf "\n"
-  printf "%sPrivacy: no telemetry, no accounts. Job state stays on your machine.%s\n" \
+  printf "%sJob state stays on your machine; nothing is sent except the alerts you set up.%s\n" \
     "$C_DIM" "$C_RESET"
 }
 

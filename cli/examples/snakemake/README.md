@@ -3,7 +3,7 @@
 Snakemake emits per-step progress like
 `[5 of 11 steps (45%) done]`. Tier-1 auto-detection catches it via
 the `fraction-of` parser, but a project-local `.fernsicht.toml`
-gives cleaner labels + tighter pattern matching.
+gives tighter pattern matching and a longer stall window.
 
 ## Run
 
@@ -16,8 +16,8 @@ fernsicht run -- snakemake --cores 4
 The bundled `.fernsicht.toml` contributes:
 
 ```toml
-[run]
-default_unit  = "step"
+[jobs]
+stall_after = "30m"   # rules with long quiet stretches
 
 [[detection.patterns]]
 name  = "snakemake"
@@ -26,8 +26,9 @@ n_capture     = 1
 total_capture = 2
 ```
 
-Now ticks fire with `n` + `total` (computed `value = n/total`),
-unit "step". `fernsicht status` shows a clean N/M progress.
+Now ticks fire with `n` + `total` (computed `value = n/total`), and
+`fernsicht status` shows a clean N/M progress. A rule that runs quietly
+for 20 minutes is not reported as stalled.
 
 ## With magic prefix instead
 
