@@ -59,8 +59,8 @@ fernsicht logs train                                 # its output</code></pre>
   <ul>
     <li><strong>Jobs outlive sessions.</strong> A job keeps running after the terminal or agent session that started it is gone; the next session, any agent's or yours, finds it with <code>fernsicht ls</code>.</li>
     <li><strong>One list for every agent and for you.</strong> Claude Code, Codex, Cursor, MCP clients and your terminal see the same jobs.</li>
-    <li><strong>Stuck or just slow?</strong> A job is stalled when its progress or output stops <em>and</em> its CPU goes idle, so a silent compute phase is not a false alarm. <code>wait</code> exits with a code an agent can branch on (0 succeeded, 1 failed, 3 stalled).</li>
-    <li><strong>Tells you, wakes Codex.</strong> A phone or desktop alert when a job fails, stalls or finishes; a job started from Codex messages that session.</li>
+    <li><strong>Stuck or just slow?</strong> A job is stalled when its progress bar stops, or, with no bar running, when its output goes quiet <em>and</em> its CPU goes idle, so a silent compute phase is not a false alarm. <code>wait</code> exits with a code an agent can branch on (0 succeeded, 1 failed, 3 stalled).</li>
+    <li><strong>Tells you, wakes Codex.</strong> A phone or desktop alert when a job fails, stalls or finishes; a job started from Codex queues a message to that session (experimental).</li>
     <li><strong>No code changes.</strong> tqdm bars, <code>[n/N]</code>, <code>Epoch n/N</code> and percent lines are detected automatically.</li>
     <li><strong>Nothing leaves your machine</strong> except the alerts you set up. Job state is plain files in a local directory.</li>
   </ul>

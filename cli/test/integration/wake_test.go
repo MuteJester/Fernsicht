@@ -68,7 +68,7 @@ func TestWakeCodexOnEnd(t *testing.T) {
 		t.Fatal("supervisor still running")
 	}
 	got := readCalls(t, calls)
-	want := `queue --thread t1 --message fernsicht: job 1 "w" failed (exit 3) after `
+	want := `queue --thread t1 --message fernsicht: job 1 (w) failed (exit 3) after `
 	if len(got) != 1 || !strings.HasPrefix(got[0], want) {
 		t.Fatalf("codex calls = %q, want one starting %q", got, want)
 	}

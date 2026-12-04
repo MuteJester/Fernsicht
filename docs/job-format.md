@@ -62,7 +62,7 @@ Committed log lines are ANSI-stripped, `\r` redraws collapsed to the final state
 | `last_output_at` | time or null | supervisor | Last committed output line. |
 | `quiet_for_sec` | number | read-time | `now - (last_output_at or started_at)`. |
 | `cpu_busy_at` | time\|null | supervisor | Last sample in which the job's processes used at least 5% of one core; null when not measured. |
-| `busy` | bool | read-time | Quiet past the stall window but `cpu_busy_at` within it: computing, not stuck (running only). |
+| `busy` | bool | read-time | No bar below 100%, quiet past the stall window, but `cpu_busy_at` within it: computing, not stuck (running only). |
 | `exit` | object or null | supervisor | `{code:int, signal:int or null}`. |
 | `error` | string | supervisor | Omitted when empty; set on spawn failure, or when a detached supervisor could not record the job (state `failed`, exit code 255; the command was not run). |
 | `errors` | `{line:int, text:string}[]` | supervisor | Spotted error lines (digest shows first 3 + last 5). |
@@ -119,7 +119,7 @@ Finish also sets `ended_at`, appends an `end` event, closes the log and force-wr
 - If state is still `running`, with `window = stall_window_sec`:
   - `progress_stalled = progress != null && progress.fraction < 1 && now - progress.updated_at > window`;
   - `stalled = progress_stalled`, or, when there is no progress or `progress.fraction >= 1` (the bar is complete and the job is in its tail phase), `quiet_for_sec > window`.
-  - If that holds but `cpu_busy_at != null && now - cpu_busy_at <= window`, the job is computing: `stalled = progress_stalled = false`, `busy = true`.
+  - If that holds, `progress_stalled` is false (no bar below 100%) and `cpu_busy_at != null && now - cpu_busy_at <= window`, the job is computing: `stalled = false`, `busy = true`. A stalled bar below 100% stays stalled whatever the CPU does.
 - CPU samples: the supervisor sums the CPU time of the command's process tree (on unix also its process group, and reaped children) every `window / 4`, between 250 ms and 15 s, and sets `cpu_busy_at` when a sample used at least 5% of one core. If sampling fails it warns once and stops; stall detection then uses output and progress alone.
 - Terminal states are never stalled.
 - Stall window: `max(--stall-after floor (default 10m), 5 x p90 of the last 50 intervals between advancing ticks)`; the floor when fewer than 5 intervals.

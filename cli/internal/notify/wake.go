@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/MuteJester/fernsicht/cli/internal/job"
 )
@@ -42,6 +43,24 @@ func (c codexWake) Send(ctx context.Context, e Event) error {
 	return nil
 }
 
+// inert keeps a job name to characters no shell acts on: with an npm
+// install on Windows, codex is a .cmd that cmd.exe runs, and cmd.exe
+// reads &, |, <, >, ^, % and ! inside arguments.
+func inert(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			return r
+		case strings.ContainsRune(" ._-/:+=,@#[]{}()~", r):
+			return r
+		case r > 127 && unicode.IsPrint(r):
+			return r
+		}
+		return '_'
+	}, s)
+	return strings.TrimSpace(s)
+}
+
 func firstLine(s string) string {
 	s = strings.TrimSpace(s)
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
@@ -55,7 +74,7 @@ func firstLine(s string) string {
 // output or command line.
 func WakeText(e Event) string {
 	r := e.Job
-	head := fmt.Sprintf("fernsicht: job %d %q", r.ID, clean(r.DisplayName()))
+	head := fmt.Sprintf("fernsicht: job %d (%s)", r.ID, inert(r.DisplayName()))
 	if e.Kind == KindStall {
 		return fmt.Sprintf("%s looks stalled: no progress for %s. Check: fernsicht status %d; stop it with: fernsicht stop %d",
 			head, job.FormatDuration(stalledFor(e)), r.ID, r.ID)

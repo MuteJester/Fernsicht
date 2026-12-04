@@ -34,10 +34,10 @@ Fernsicht runs the command as a local job and records its progress (%, ETA, rate
 
 - **Outlives the session.** `fernsicht run -d` starts the job and returns. It keeps running when the agent's session ends, and the next session (any agent's, or yours) sees how it went with `fernsicht ls`.
 - **One list for every agent and for you.** Claude Code, Codex, Cursor, an MCP client and your terminal all see the same jobs.
-- **Stuck or just slow.** A job is stalled when its progress (or output) stops advancing **and** its CPU goes idle, so a silent evaluation phase after training is not a false alarm. `fernsicht wait` exits with a code an agent can branch on (0 succeeded, 1 failed, 3 stalled, ...).
+- **Stuck or just slow.** A job is stalled when its progress bar stops advancing, or, with no bar running, when its output goes quiet **and** its CPU goes idle, so a silent evaluation phase after training is not a false alarm. `fernsicht wait` exits with a code an agent can branch on (0 succeeded, 1 failed, 3 stalled, ...).
 - **Short answers.** A few lines with the progress and the error lines, never 10,000 lines of progress bar in the agent's context.
 - **Tells you.** A phone push (ntfy), a desktop notification, a webhook or your own command when a job fails, stalls or finishes, including the jobs your agent starts while you are away.
-- **Wakes Codex.** A job started from a Codex session messages that session when it ends or stalls, so the agent does not poll.
+- **Wakes Codex (experimental).** A job started from a Codex session queues a message to that session when it ends or stalls, so the agent need not poll.
 - **No code changes, nothing leaves your machine.** It auto-detects tqdm bars and `[n/N]`, `N/M`, `N of M`, `Epoch n/N` and percent progress lines. Job state is plain files; nothing is sent except the alerts you set up.
 
 ## Quick Start
@@ -150,7 +150,7 @@ It adds two things:
 fernsicht agents install                   # adds a short instructions block to ./AGENTS.md
 ```
 
-In Codex (experimental), a job started with `fernsicht run -d` also messages the session that started it when it ends or on its first stall, through `codex queue`, so the agent can end its turn instead of waiting. `--no-wake` turns that off for a job; see [Codex wake](cli/docs/cli.md#codex-wake).
+In Codex (experimental), a job started with `fernsicht run -d` also queues a message to the session that started it when it ends or on its first stall, through `codex queue`. `--no-wake` turns that off for a job; see [Codex wake](cli/docs/cli.md#codex-wake).
 
 **Gemini CLI:** `fernsicht agents install --file GEMINI.md`.
 

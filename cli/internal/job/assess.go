@@ -58,10 +58,12 @@ func Assess(rec Record, now time.Time, p Probe) Record {
 			// tail phase: only output quietness counts.
 			r.Stalled = now.Sub(last) > window
 		}
-		// Quiet but computing is not stuck: the CPU must have been idle
-		// for the whole window too.
-		if r.Stalled && r.CPUBusyAt != nil && now.Sub(*r.CPUBusyAt) <= window {
-			r.Stalled, r.ProgressStalled, r.Busy = false, false, true
+		// Quiet but computing is not stuck: without a moving bar, the
+		// CPU must have been idle for the whole window too. A bar stuck
+		// below 100% stays stalled however busy the CPU is: a hung
+		// collective or a busy-wait deadlock spins a core.
+		if r.Stalled && !r.ProgressStalled && r.CPUBusyAt != nil && now.Sub(*r.CPUBusyAt) <= window {
+			r.Stalled, r.Busy = false, true
 		}
 	}
 	return r

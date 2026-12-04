@@ -91,7 +91,7 @@ id=$(fernsicht run -d --json -- ./long_test.sh | jq .id)
 | `--json` | off | With `-d`: print the job record as JSON instead of the human lines. |
 | `--name NAME` | (none) | Job name, usable instead of the number. `^[A-Za-z][A-Za-z0-9._-]{0,63}$`. |
 | `--state-dir DIR` | (see above) | Job state directory. |
-| `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. A job that is quiet but still using CPU is not stalled. |
+| `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. A job with no bar running that is quiet but still using CPU is not stalled. |
 | `--error-pattern REGEX` | (none) | Extra regex marking an output line as an error (repeatable). |
 | `--on-end CMD` | (none) | Run a shell command when the job ends, with the job in `FERNSICHT_*` variables; see [`notify`](#notify). |
 | `--notify` | off | Alert through the configured channels when this job ends, however short it was. |
@@ -229,11 +229,13 @@ hint: fernsicht wait 3 --until done keeps waiting through stalls
 A job whose progress bar is complete (100%) but that is still running
 is only stalled when its output goes quiet for the stall window.
 
-A job is never stalled while its processes still use CPU: a silent
-compute phase (evaluation after training, a big sort or merge) shows as
-`running · quiet for 25m, CPU busy`, and `status --json` has `"busy": true`.
-It is stalled only when it is quiet **and** its CPU stayed idle (under 5%
-of a core) for the whole window.
+Without a progress bar below 100%, a job is not stalled while its
+processes still use CPU: a silent compute phase (evaluation after
+training, a big sort or merge) shows as `running · quiet for 25m, CPU
+busy`, and `status --json` has `"busy": true`. It is stalled only when
+it is quiet **and** its CPU stayed idle (under 5% of a core) for the
+whole window. A progress bar that stops below 100% is stalled however
+busy the CPU is, since a hung job often spins a core.
 
 | Exit code | Meaning |
 |---|---|
@@ -374,9 +376,11 @@ All three take `--config PATH`.
 Codex (experimental): when `run -d` is started from a Codex session
 (`CODEX_THREAD_ID` is set) and `codex` is on PATH, the job's supervisor
 runs `codex queue --thread <session> --message <one line>` when the job
-ends and on its first stall, so the agent learns the outcome without
-polling. An open session reads the message right away; a closed one
-when it is resumed. The message holds the job's id, name, state, exit
+ends and on its first stall, so the agent can learn the outcome without
+polling. Codex decides when the session reads the queued message;
+fernsicht does not resume the session. If Codex runs its commands in a
+sandbox that stops `codex queue` from working, the message is lost and
+the job's `supervisor.log` says why; `fernsicht wait` still works. The message holds the job's id, name, state, exit
 code and duration and the command to look closer, never its output or
 command line. It does not depend on `[notify]`, `--notify`,
 `--no-notify` or `min_duration`; `--no-wake` turns it off for one job.
