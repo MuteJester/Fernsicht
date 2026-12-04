@@ -122,11 +122,11 @@ func BenchmarkConfidence_LockedFastPath(b *testing.B) {
 	c := NewConfidence(ConfidenceConfig{Threshold: 2})
 	// Lock it.
 	now := nowFunc()
-	c.Match("tqdm", now)
-	c.Match("tqdm", now)
+	c.Match("tqdm", Tick{}, now)
+	c.Match("tqdm", Tick{}, now)
 
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		c.Match("tqdm", now)
+		c.Match("tqdm", Tick{}, now)
 	}
 }

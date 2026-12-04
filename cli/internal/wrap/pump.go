@@ -257,7 +257,7 @@ func (p *Pump) emitLine(stripped, raw []byte) {
 	if !ok {
 		return
 	}
-	if p.Confidence != nil && !p.Confidence.Match(name, nowFunc()) {
+	if p.Confidence != nil && !p.Confidence.Match(name, tk, nowFunc()) {
 		return
 	}
 	p.fireTick(tk)
