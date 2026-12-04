@@ -28,6 +28,10 @@ with manual(total=100, desc="Uploading") as bar:
         bar.update(len(chunk))
 ```
 
+Both forms end the bar when the loop raises, so the supervisor records
+where the job stopped. A `manual()` bar outside a `with` block needs its
+own `bar.close()`, ideally in a `finally:`.
+
 Then run the script as a job:
 
 ```bash

@@ -224,3 +224,18 @@ def test_emit_never_raises_into_the_loop(supervised, monkeypatch):
     assert list(blick(range(3), desc="x")) == [0, 1, 2]
     monkeypatch.setattr("sys.stdout", None)
     assert list(blick(range(2))) == [0, 1]
+
+
+@pytest.mark.parametrize("desc", ["", "   "])
+def test_empty_description_uses_default_label(supervised, capsys, desc):
+    bar = manual(total=3)
+    bar.update(1)
+    bar.set_description(desc)
+    bar.close()
+    labels = [e["label"] for e in magic(capsys.readouterr().out) if e.get("event") == "label"]
+    assert labels == ["fernsicht"]
+
+
+def test_empty_iterable_emits_nothing(supervised, capsys):
+    assert list(blick([])) == []
+    assert capsys.readouterr().out == ""

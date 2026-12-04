@@ -129,6 +129,10 @@ class FernsichtBar(Generic[T]):
         self._closed = True
         if self._disable:
             return
+        if not self._started and self._n == 0:
+            # Nothing ran (an empty iterable, or a bar never updated):
+            # report no job at all rather than a 0-item one.
+            return
         self._ensure_started()
         if self._reported_n != self._n:
             self._report()
@@ -159,7 +163,9 @@ class FernsichtBar(Generic[T]):
     # -- output ----------------------------------------------------------------
 
     def _label(self) -> str:
-        return self._desc if self._desc is not None else "fernsicht"
+        if self._desc is None or not self._desc.strip():
+            return "fernsicht"
+        return self._desc
 
     def _ensure_started(self) -> None:
         if self._started:
