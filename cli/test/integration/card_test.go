@@ -165,3 +165,12 @@ func TestWaitShowsWhenDone(t *testing.T) {
 		t.Errorf("wait:\n%s", out)
 	}
 }
+
+func TestLsBriefShowsGoal(t *testing.T) {
+	dir := jobsDir(t)
+	startSleeper(t, dir)
+	out, _, _ := runIn(t, dir, "ls", "--brief")
+	if !strings.Contains(out, " · goal: g1") {
+		t.Errorf("ls --brief:\n%s", out)
+	}
+}

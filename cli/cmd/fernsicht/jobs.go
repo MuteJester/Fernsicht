@@ -364,7 +364,13 @@ func lsBrief(stateDir, config, scope string, markSeen bool, w io.Writer) {
 			fmt.Fprintf(w, "… and %d more (fernsicht ls)\n", len(rows)-briefLimit)
 			break
 		}
-		fmt.Fprintln(w, briefLine(rec, now))
+		line := briefLine(rec, now)
+		if !rec.State.Terminal() {
+			if c, err := card.Read(h.JobDir(rec.ID)); err == nil && c.Goal != "" {
+				line += " · goal: " + c.Goal
+			}
+		}
+		fmt.Fprintln(w, line)
 		// Mark only outcomes the supervisor recorded. A job that merely
 		// looks lost may still be running; the recorder clears the mark
 		// anyway when it writes the end.

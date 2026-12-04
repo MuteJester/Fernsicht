@@ -36,6 +36,19 @@ you set up.
   only when its output stops for the stall window and its processes'
   CPU stays idle; a quiet job still computing is `busy` (`cpu_busy_at`, `busy`
   in `job.json`) and its digest says `quiet for 25m, CPU busy`.
+- **Job cards.** Every job has a card: who started it (Claude Code,
+  Codex, a terminal, MCP), when, from which git commit, its CPU and
+  memory use, and the starter's `--goal`, `--expect` and `--when-done`
+  (`run` flags). `fernsicht card` shows it; `fernsicht note` leaves a
+  signed note; `stop --reason` records why. Text limits live in
+  `[cards]` (120 characters per line, 200 per note, 50 notes).
+- **`fernsicht follow`**: one message when a job ends, stalls, reaches a
+  fraction or prints a matching line. Blocking (like `wait`), or pushed
+  by the job's supervisor to a Codex session (`--codex`), your alerts
+  (`--notify`) or a command (`--command`, `FERNSICHT_MESSAGE`);
+  `unfollow` cancels. `job.json` gains `cpu_percent`, `rss_bytes` and
+  `rss_peak_bytes`; `status` shows the goal and `wait` the when-done
+  step.
 - **Codex wake** (experimental). A `run -d` job started from a Codex
   session runs `codex queue` to message that session when it ends or
   first stalls; `--no-wake` turns it off.
@@ -55,7 +68,7 @@ you set up.
 - `run --error-pattern`.
 - **`fernsicht mcp`**, a stdio MCP server for clients without a shell
   (Claude Desktop, chat apps): tools `run`, `list`, `status`, `wait`,
-  `logs` and `stop`, each running the matching CLI command. Results are
+  `logs`, `stop`, `card` and `note`, each running the matching CLI command. Results are
   capped at 16 KiB; `wait` defaults to 50 s.
 - **Alerts.** `fernsicht notify setup` creates a private ntfy topic and
   shows its QR code; `notify test` and `notify` (status). `[notify]` in

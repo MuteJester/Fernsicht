@@ -31,6 +31,24 @@ Directories are mode `0700`, files `0600`. Jobs live in `<state>/jobs/<id>/`.
 | `supervisor.log` | Supervisor diagnostics. |
 | `seen` | Marker: a terminal result has been shown to a reader. |
 | `stop` | Marker: stop requested. |
+| `card.json` | The job's card (below). Written by `run` at start, changed by `card --goal ...` (its starter). Atomic tmp+rename. |
+| `notes.jsonl` | Notes, one per line: `{"at", "by", "text"}`. Appended by `note` and `stop`. |
+| `followers.jsonl` | Follow registrations, one per line: `{"at", "by", "route", "target", "until", "removed"}`. The current set is the replay: a `removed` line drops earlier lines with the same `by`, `route` and `target`. |
+| `delivered.jsonl` | Followers that got their message: `{"at", "key"}`. Written by the supervisor, so a follower is told once. |
+
+Appended lines are each under 4 KB, so concurrent appends on a local filesystem do not interleave. A line that does not parse is skipped.
+
+### `card.json`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `goal`, `expect`, `when_done` | string | The starter's intent, one line each (limits in `[cards]`, default 120 characters). Omitted when empty. |
+| `started_by` | object | `{"kind", "session", "via_mcp"}`: `kind` is `claude-code`, `codex`, `terminal`, `mcp` or `FERNSICHT_AGENT`; `session` the agent's session or thread id. A label from the environment, not authentication. |
+| `started_at` | time | When the job started. |
+| `git_branch`, `git_commit`, `git_dirty` | string, string, bool | The job's folder at start; omitted outside a git repository. |
+| `alerts` | string | Summary of the job's alerts and Codex wake, for display. |
+
+`by` in notes and followers has the same shape as `started_by`. A follower's `route` is `codex` (`target`: the thread id), `notify` or `command` (`target`: the shell command); `until` is `done`, `stalled`, `progress:F` or `match:REGEX`. No URL or topic is ever written to these files.
 
 Committed log lines are ANSI-stripped, `\r` redraws collapsed to the final state, and invalid UTF-8 / NUL replaced with U+FFFD. Readers insert a line `[fernsicht: N lines omitted]` where the middle was dropped.
 
@@ -63,6 +81,9 @@ Committed log lines are ANSI-stripped, `\r` redraws collapsed to the final state
 | `quiet_for_sec` | number | read-time | `now - (last_output_at or started_at)`. |
 | `cpu_busy_at` | time\|null | supervisor | Last sample in which the job's processes used at least 5% of one core; null when not measured. |
 | `busy` | bool | read-time | No bar below 100%, quiet past the stall window, but `cpu_busy_at` within it: computing, not stuck (running only). |
+| `cpu_percent` | number | supervisor | CPU use of the job's processes at the last sample, in percent of one core (0 when not measured). |
+| `rss_bytes` | int | supervisor | Resident memory of the job's processes at the last sample (Linux /proc, `ps rss` elsewhere, working set on Windows); 0 when not measured. |
+| `rss_peak_bytes` | int | supervisor | Highest `rss_bytes` sampled. |
 | `exit` | object or null | supervisor | `{code:int, signal:int or null}`. |
 | `error` | string | supervisor | Omitted when empty; set on spawn failure, or when a detached supervisor could not record the job (state `failed`, exit code 255; the command was not run). |
 | `errors` | `{line:int, text:string}[]` | supervisor | Spotted error lines (digest shows first 3 + last 5). |
@@ -147,7 +168,8 @@ Fields (snake_case, omitempty): `t` (time), `type`, `fraction`, `n`, `total`, `l
 {"event": "job_end", "job": { ...the job.json fields... }}
 ```
 
-- `event` is `job_end` when the job finishes, or `job_stall` when it turns stalled (at most three per job).
+- `event` is `job_end` when the job finishes, `job_stall` when it turns stalled (at most three per job), or `job_milestone` when a `follow --notify` condition (a progress fraction or an output line) is met.
+- No card text (goal, expect, when done, notes) is ever sent.
 - `job` is the record at that moment, **without `tail` and `errors`**: an alert never carries the command's output. It does include `command` (the argv) and `cwd`.
 - One POST, no retries, 5 s timeout. Fields are only ever added.
 

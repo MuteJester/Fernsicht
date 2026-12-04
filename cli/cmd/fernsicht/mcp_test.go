@@ -26,6 +26,11 @@ func TestMCPArgv(t *testing.T) {
 		{"list", `{}`, []string{"ls"}, ""},
 		{"status", `{"job":"last"}`, []string{"status", "last"}, ""},
 		{"stop", `{"job":"7"}`, []string{"stop", "7"}, ""},
+		{"run", `{"command":["ls"],"goal":"g","expect":"e","when_done":"w"}`,
+			[]string{"run", "-d", "--goal", "g", "--expect", "e", "--when-done", "w", "--", "ls"}, ""},
+		{"card", `{"job":"4"}`, []string{"card", "4"}, ""},
+		{"card", `{"job":"4","goal":"new goal"}`, []string{"card", "4", "--goal", "new goal"}, ""},
+		{"note", `{"job":"4","text":"baseline is runs/exp2"}`, []string{"note", "4", "--", "baseline is runs/exp2"}, ""},
 	}
 	for _, c := range ok {
 		argv, dir, err := toolArgv(c.tool, json.RawMessage(c.args))
@@ -96,7 +101,7 @@ func TestToolsListSmall(t *testing.T) {
 			t.Errorf("%s schema: %v %v", tl.Name, err, schema)
 		}
 	}
-	if strings.Join(names, ",") != "run,list,status,wait,logs,stop" {
+	if strings.Join(names, ",") != "run,list,status,wait,logs,stop,card,note" {
 		t.Errorf("tools = %v", names)
 	}
 	type info struct {
@@ -108,8 +113,8 @@ func TestToolsListSmall(t *testing.T) {
 		list = append(list, info{tl.Name, tl.Description, tl.InputSchema})
 	}
 	b, _ := json.Marshal(map[string]any{"tools": list})
-	if len(b) > 3000 {
-		t.Errorf("tools/list is %d bytes, budget 3000", len(b))
+	if len(b) > 3600 {
+		t.Errorf("tools/list is %d bytes, budget 3600", len(b))
 	}
 }
 

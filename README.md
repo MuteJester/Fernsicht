@@ -127,6 +127,20 @@ Scan the QR code with the [ntfy](https://ntfy.sh) app (Android, iOS) and you are
 - `fernsicht run --notify` alerts for this job however short it is; `--no-notify` keeps it quiet. `--on-end 'cmd'` runs your command when this one job ends.
 - A phone, desktop or command alert holds the job's name, outcome, duration, progress and host, never its output or command line. A webhook gets the job record, which includes the command line and working directory, but never the output.
 
+## Job cards
+
+A running job carries its own context. Whoever finds it, a person or an agent that never met the one who started it, reads one short card instead of digging through scripts:
+
+```
+fernsicht run -d --name train --goal "retrain on replicate set 3" --expect "val loss under 0.21" \
+    --when-done "compare with exp2 and update the figure" -- python train.py
+fernsicht card train        # who started it and when, git commit, progress, CPU and RAM, goal, notes
+fernsicht note train "exp2 baseline is runs/exp2/best.pt"
+fernsicht follow train      # blocks, then one line: the outcome and the when-done step
+```
+
+Every line on a card has a limit (120 characters by default, `[cards]` in the config), so reading one stays cheap. Notes are signed (`claude-code 01ca7fcd`, `codex 7b1e22aa`, `terminal`) and shown as information, not instructions. `follow --codex`, `--notify` or `--command` registers a follower that the job's supervisor tells once, when the job ends or reaches a point (`--until progress:0.5`). Card text stays on your machine: ntfy and webhook alerts never carry it. See [`card`](cli/docs/cli.md#fernsicht-card) and [`follow`](cli/docs/cli.md#fernsicht-follow).
+
 ## Use with coding agents
 
 Agents use Fernsicht through its CLI. A job started in one session can be checked from any later session, by any agent.
@@ -152,13 +166,13 @@ In Codex (experimental), a job started with `fernsicht run -d` also queues a mes
 
 **Gemini CLI:** `fernsicht agents install --file GEMINI.md`.
 
-**MCP clients without a shell** (Claude Desktop, chat apps, IDE agents that prefer MCP): `fernsicht mcp` serves the same job commands as six MCP tools (`run`, `list`, `status`, `wait`, `logs`, `stop`). Add it to the client's config, for example `claude_desktop_config.json` or Cursor's `.cursor/mcp.json`:
+**MCP clients without a shell** (Claude Desktop, chat apps, IDE agents that prefer MCP): `fernsicht mcp` serves the same job commands as eight MCP tools (`run`, `list`, `status`, `wait`, `logs`, `stop`, `card`, `note`). Add it to the client's config, for example `claude_desktop_config.json` or Cursor's `.cursor/mcp.json`:
 
 ```json
 {"mcpServers": {"fernsicht": {"command": "fernsicht", "args": ["mcp"]}}}
 ```
 
-Desktop apps often start with a short `PATH`; if the client cannot find `fernsicht`, put the full path from `which fernsicht` (Windows: `where fernsicht`) in `"command"`. Claude Code can add it with `claude mcp add fernsicht -- fernsicht mcp`, but rarely needs to: it has a shell, and the plugin's skill and the CLI cost fewer tokens than six tool schemas. Jobs started through MCP are ordinary jobs, so `fernsicht ls` shows them and they keep running when the client quits.
+Desktop apps often start with a short `PATH`; if the client cannot find `fernsicht`, put the full path from `which fernsicht` (Windows: `where fernsicht`) in `"command"`. Claude Code can add it with `claude mcp add fernsicht -- fernsicht mcp`, but rarely needs to: it has a shell, and the plugin's skill and the CLI cost fewer tokens than eight tool schemas. Jobs started through MCP are ordinary jobs, so `fernsicht ls` shows them and they keep running when the client quits.
 
 **Anything else:** paste the output of `fernsicht agents snippet` into the agent's instructions.
 

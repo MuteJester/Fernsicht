@@ -264,3 +264,31 @@ func TestMCPProjectStateDirSeesItsJobs(t *testing.T) {
 		t.Errorf("wait: %s", text)
 	}
 }
+
+func TestMCPCardAndNote(t *testing.T) {
+	state := jobsDir(t)
+	c := newMCPClient(t, state)
+	if text, isErr := c.tool("run", `{"command":["sleep","30"],"name":"mc","goal":"try the card"}`); isErr {
+		t.Fatalf("run: %s", text)
+	}
+	t.Cleanup(func() { runIn(t, state, "stop", "mc") })
+	if text, isErr := c.tool("note", `{"job":"mc","text":"--looks fine"}`); isErr {
+		t.Fatalf("note: %s", text)
+	}
+	text, isErr := c.tool("card", `{"job":"mc"}`)
+	if isErr || !strings.Contains(text, "goal:      try the card") || !strings.Contains(text, "started by mcp") || !strings.Contains(text, " mcp: --looks fine") {
+		t.Errorf("card: %v\n%s", isErr, text)
+	}
+
+	env := append(os.Environ(), "FERNSICHT_STATE_DIR="+state, "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=abcdef1234")
+	c2 := newMCPClientEnv(t, "", env)
+	if text, isErr := c2.tool("note", `{"job":"mc","text":"second"}`); isErr {
+		t.Fatalf("note: %s", text)
+	}
+	if text, _ := c2.tool("card", `{"job":"mc","goal":"hijack"}`); !strings.Contains(text, "leave a note instead") {
+		t.Errorf("edit by another: %s", text)
+	}
+	if text, _ := c2.tool("card", `{"job":"mc"}`); !strings.Contains(text, "claude-code abcdef12 via mcp: second") {
+		t.Errorf("card: %s", text)
+	}
+}

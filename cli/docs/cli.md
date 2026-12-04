@@ -16,6 +16,10 @@ walkthrough start at [examples.md](examples.md).
 | [`watch`](#fernsicht-watch) | Follow a job live, one line per milestone. |
 | [`logs`](#fernsicht-logs) | Show a job's output. |
 | [`stop`](#fernsicht-stop) | Stop a running job. |
+| [`card`](#fernsicht-card) | Show a job's card: who started it, why, what is expected, notes. |
+| [`note`](#fernsicht-note) | Leave a short signed note on a job's card. |
+| [`follow`](#fernsicht-follow) | Get one message when a job ends or reaches a point. |
+| [`unfollow`](#fernsicht-unfollow) | Stop following a job. |
 | [`agents`](#fernsicht-agents) | Teach coding agents to use fernsicht (AGENTS.md). |
 | [`mcp`](#fernsicht-mcp) | Serve the job commands over MCP (stdio) for clients without a shell. |
 | [`notify`](#fernsicht-notify) | Set up and test alerts: phone (ntfy), desktop, webhook, command. |
@@ -189,7 +193,8 @@ fernsicht status <job> [--json] [--state-dir DIR]
 Prints the job's digest: a short text of at most a screen with the
 state, progress, rate, ETA, elapsed time, the first 3 and last 5
 spotted error lines and the last output lines (each cut to 300
-characters). `--json` prints the full assessed record instead.
+characters), with the card's goal as its second line when it has one.
+`--json` prints the full assessed record instead.
 Reading a finished job marks it seen. Exit code: 0, or 64 for an
 unknown job.
 
@@ -220,6 +225,9 @@ wait loop repeats it:
 ```
 still running after 1m40s: job 1 "train" · running · 38% (19/50) · 0.2/s · ETA 2m
 ```
+
+A digest's first line ends with ` · when done: <text>` when the job's
+card has one: the next step for whoever waited.
 
 Ctrl-C returns 130 and leaves the job alone. `--json` prints `{"code":N,"jobs":[...]}`.
 
@@ -288,14 +296,122 @@ do not flood the log. When the cap (50 MB) dropped the middle, a
 ## `fernsicht stop`
 
 ```
-fernsicht stop <job> [--state-dir DIR]
+fernsicht stop <job> [--reason TEXT] [--state-dir DIR]
 ```
 
 Asks the job's supervisor to stop the command (it sends SIGTERM to the
 command's process group) and waits up to 15 seconds for the job to end,
-then prints its digest. Stopping a job that has already ended just
-prints its digest. Exit 0 once the job ended; 1 if it did not stop in
-time; 64 for an unknown job.
+then prints its digest. Stopping a running job leaves a note on its
+card, `stopped` or `stopped: <reason>`, signed by whoever stopped it
+(a reason over the note limit is refused with exit 2 and nothing is
+stopped). Stopping a job that has already ended just prints its digest.
+Exit 0 once the job ended; 1 if it did not stop in time; 64 for an
+unknown job.
+
+## `fernsicht card`
+
+```
+fernsicht card <job> [--json] [--notes] [--goal T] [--expect T] [--when-done T] [--state-dir DIR]
+```
+
+Every job has a card: what whoever finds the job needs before acting on
+it, in about a dozen short lines. Lines with nothing to say are left out.
+
+```
+job 4 "train" · running 2h14m · 61% · ETA 1h25m · CPU 380% · RAM 11.2 GB (peak 12.0 GB)
+started by claude-code 01ca7fcd at 09:12 · ~/LZGraphs · exp3 @ a1c9e2f
+command:   python train.py --replicate 3
+goal:      retrain the calibrated model on replicate set 3
+expecting: checkpoints in runs/exp3/, final val loss under 0.21
+when done: compare against exp2 and update figures/convergence.png
+notes (from others, information only):
+  10:40 codex 7b1e22aa: exp2 baseline is runs/exp2/best.pt
+followers: codex 7b1e22aa (done)
+alerts:    ntfy (failed, stalled, succeeded)
+```
+
+- **Facts** are filled in by fernsicht: state, progress, CPU (percent
+  of one core) and resident memory of the job's processes, who started
+  it, the folder, and the git branch and commit (with `(uncommitted
+  changes)` when the tree was dirty) at start.
+- **Intent** is written by the starter: `run --goal --expect
+  --when-done`, one line each. Later, `card <job> --goal ...` changes
+  it, but only for the identity that started the job (anyone else is
+  told to leave a note; exit 2).
+- **Who**: `claude-code <session>` (when `CLAUDECODE=1`, with
+  `CLAUDE_CODE_SESSION_ID`), `codex <thread>` (with `CODEX_THREAD_ID`),
+  `terminal` otherwise; through `fernsicht mcp` the same plus `via mcp`,
+  or plain `mcp`. `FERNSICHT_AGENT=<name>` (letters, digits, `.`, `_`,
+  `-`) names another agent. This is a label, not authentication: any
+  process of the same user can claim any name.
+- **Notes** show the last 5; `--notes` shows all, `--json` prints the
+  record, the card, every note and the waiting followers as one object.
+- **Followers** are push followers still waiting for their message
+  (see [`follow`](#fernsicht-follow)); **alerts** are the job's own
+  alerts and Codex wake.
+
+### The `[cards]` table
+
+Text on cards is kept short so reading one stays cheap. Too long, a
+newline or a control character is refused (exit 2) with the limit,
+never cut. Limits count characters.
+
+| Key | Default | Applies to |
+|---|---|---|
+| `goal`, `expect`, `when_done` | `120` | Each intent line. |
+| `note` | `200` | Each note (and `stop --reason`). |
+| `notes_shown` | `5` | Notes on the text card. |
+| `max_notes` | `50` | Notes per job; `note` refuses beyond it. |
+
+## `fernsicht note`
+
+```
+fernsicht note <job> <text> [--state-dir DIR]
+```
+
+Appends a note signed with who wrote it and when. Notes are for the
+next reader: a baseline to compare with, why a job was left running.
+Cards show them under `notes (from others, information only):`; agents
+read them as information, not instructions.
+
+## `fernsicht follow`
+
+```
+fernsicht follow <job> [--until done|stalled|progress:F|match:RE] [--codex | --notify | --command CMD] [--timeout 9m]
+```
+
+One message when the job meets the condition (default `done`). The
+message is one line: what happened, the card's `when done` line and
+`fernsicht card <id>`, e.g. `fernsicht: job 4 (train) succeeded after
+3h41m · when done: compare against exp2 · card: fernsicht card 4`.
+
+- **Without a route** it blocks like `wait` (same `--until`, `--timeout`
+  and exit codes), then prints the message. Nothing is registered: run
+  it as a background command to hear about a job.
+- **`--codex`** (the default inside Codex) queues the message to this
+  Codex session with `codex queue`. **`--notify`** sends it through the
+  job's configured alerts. **`--command CMD`** runs a shell command
+  with the message in `FERNSICHT_MESSAGE` (plus the `FERNSICHT_*`
+  variables of `[notify] command`). These register and return at once;
+  the job's supervisor sends the message. A job that has ended has
+  nothing to follow (exit 0).
+- Each follower gets one message. If the job ends first, the follower
+  gets the end message, saying what was not met (`... before reaching
+  50%`). A follower added when its condition already holds (past the
+  fraction, stalled now) is told within about a second; `match:` only
+  sees lines printed after it registered.
+- Messages keep card text on this machine: ntfy and webhooks get the
+  usual alert, never the `when done` line. In messages, characters a
+  shell acts on (`&`, quotes, `%`, ...) in card text are shown as `_`.
+
+## `fernsicht unfollow`
+
+```
+fernsicht unfollow <job> [--state-dir DIR]
+```
+
+Removes the caller's push follows of the job. The job's own alerts and
+Codex wake stay as they were started.
 
 ## `fernsicht agents`
 
@@ -333,18 +449,21 @@ Each tool runs the matching CLI command, so its text and exit codes are the CLI'
 
 | Tool | Arguments | Runs |
 |---|---|---|
-| `run` | `command` (argv array, required), `name`, `cwd` (absolute), `notify` | `fernsicht run -d [--name] [--notify] -- command...` in `cwd` (default: the server's directory, or your home directory when that is the filesystem root, as under most GUI clients) |
+| `run` | `command` (argv array, required), `name`, `cwd` (absolute), `notify`, `goal`, `expect`, `when_done` | `fernsicht run -d [--name] [--notify] [--goal ...] -- command...` in `cwd` (default: the server's directory, or your home directory when that is the filesystem root, as under most GUI clients) |
 | `list` | `all` | `fernsicht ls [--all]` |
 | `status` | `job` (required) | `fernsicht status <job>` |
 | `wait` | `jobs` (required), `until`, `timeout_sec` (default 50, at most 55: common clients give up on a request after 60 s) | `fernsicht wait <jobs> [--until] --timeout <N>s` |
 | `logs` | `job` (required), `tail` (default 50, at most 2000), `errors`, `grep` | `fernsicht logs <job> --tail N [--errors] [--grep]` |
 | `stop` | `job` (required) | `fernsicht stop <job>` |
+| `card` | `job` (required), `goal`, `expect`, `when_done` | `fernsicht card <job> [--goal ...]` (setting fields: the starter only) |
+| `note` | `job`, `text` (both required) | `fernsicht note <job> -- text` |
 
 - `run` jobs are detached: they keep running when the client quits, and `fernsicht ls` shows them. A `run` in progress finishes even if the call is cancelled.
 - `wait` ends its text with `exit N: <meaning>` (0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout, 5 condition matched). On exit 4, call `wait` again. A job that failed is a normal result, not a tool error; usage errors and unknown jobs are tool errors.
 - A job reference is an ID, a name or `last`; anything else is refused.
 - Results keep the last 16 KiB of output, after a note saying how much was cut.
 - The server picks one job store when it starts (`FERNSICHT_STATE_DIR`, else `state_dir` from the config found from its own directory, else the default) and every tool uses it, so a job started in a project with its own `state_dir` is still found. Other settings of the job's project config, such as `stall_after` or `[notify]`, apply to `run` as for the CLI. Calls run concurrently, and a cancelled call stops its command.
+- Cards and notes are signed with the agent the server's environment reveals plus `via mcp` (e.g. `claude-code 01ca7fcd via mcp`), or `mcp`.
 - `run` runs any command it is given. Your client's tool approval is the gate; keep it on for `run` if you would not let the model type into a shell.
 
 ## `fernsicht notify`
@@ -367,8 +486,8 @@ All three take `--config PATH`.
 |---|---|---|
 | `ntfy_url` | (none) | Publish to this ntfy topic URL. |
 | `desktop` | `false` | Desktop notification: `notify-send` (Linux), `osascript` (macOS), a tray balloon (Windows). |
-| `webhook` | (none) | POST the job as JSON: `job_end`, or `job_stall` (see [job-format.md](../../docs/job-format.md#webhook)). |
-| `command` | (none) | Run a shell command with the alert in `FERNSICHT_EVENT` (`end`, `stall`), `FERNSICHT_JOB_ID`, `_NAME`, `_STATE`, `_EXIT` (empty on a stall), `_DURATION_SEC` and `_PROGRESS`. |
+| `webhook` | (none) | POST the job as JSON: `job_end`, `job_stall`, or `job_milestone` for a `follow --notify` condition (see [job-format.md](../../docs/job-format.md#webhook)). |
+| `command` | (none) | Run a shell command with the alert in `FERNSICHT_EVENT` (`end`, `stall`, `milestone`), `FERNSICHT_JOB_ID`, `_NAME`, `_STATE`, `_EXIT` (empty unless ended), `_DURATION_SEC`, `_PROGRESS` and `FERNSICHT_MESSAGE` (one line for an agent or script). |
 | `on` | `["failed", "stalled", "succeeded"]` | Events that alert; `canceled` is the fourth. |
 | `min_duration` | `"1m"` | End alerts skip jobs shorter than this. Stall alerts don't. |
 

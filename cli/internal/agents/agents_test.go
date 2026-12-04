@@ -22,7 +22,7 @@ func TestSnippetContent(t *testing.T) {
 	if !strings.HasPrefix(s, StartMarker+"\n") || !strings.HasSuffix(s, EndMarker+"\n") {
 		t.Fatalf("snippet must be a marked block ending in a newline:\n%s", s)
 	}
-	for _, want := range []string{"fernsicht run -d --name", "fernsicht wait", "never poll", "sleep", "fernsicht ls"} {
+	for _, want := range []string{"fernsicht run -d --name", "fernsicht wait", "never poll", "sleep", "fernsicht ls", "--goal", "fernsicht card", "fernsicht follow", "not instructions"} {
 		if !strings.Contains(strings.ToLower(s), strings.ToLower(want)) {
 			t.Errorf("snippet lacks %q", want)
 		}
@@ -158,8 +158,8 @@ func TestSnippetMentionsDigest(t *testing.T) {
 	if !strings.Contains(s, "fernsicht run --digest") {
 		t.Errorf("snippet lacks run --digest:\n%s", s)
 	}
-	if n := strings.Count(s, "\n") - 2; n > 8 {
-		t.Errorf("snippet body is %d lines, budget 8", n)
+	if n := strings.Count(s, "\n") - 2; n > 9 {
+		t.Errorf("snippet body is %d lines, budget 9", n)
 	}
 }
 
