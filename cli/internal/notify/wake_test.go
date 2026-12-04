@@ -38,7 +38,7 @@ func TestWakeText(t *testing.T) {
 	r.Exit = nil
 	r.QuietForSec = 1200
 	stall := WakeText(Event{Kind: KindStall, Job: r})
-	want := `fernsicht: job 7 (train) looks stalled: no progress for 20m. Check: fernsicht status 7; stop it with: fernsicht stop 7`
+	want := `fernsicht: job 7 (train) looks stalled: no output for 20m. Check: fernsicht status 7; stop it with: fernsicht stop 7`
 	if stall != want {
 		t.Errorf("stall WakeText =\n%s\nwant\n%s", stall, want)
 	}
@@ -59,5 +59,15 @@ func TestWakeTextIsShellInert(t *testing.T) {
 		if strings.ContainsAny(got, "&|<>^%!\"\n\r") {
 			t.Errorf("WakeText holds a shell metacharacter: %q", got)
 		}
+	}
+}
+
+func TestWakeTextStalledBar(t *testing.T) {
+	r := wakeRec(job.StateRunning, 0)
+	r.Exit, r.ProgressStalled = nil, true
+	at := time.Date(2026, 1, 1, 13, 0, 0, 0, time.UTC)
+	r.Progress = &job.Progress{Fraction: 0.4, UpdatedAt: at.Add(-15 * time.Minute)}
+	if got := WakeText(Event{Kind: KindStall, Job: r, At: at}); !strings.Contains(got, "no progress for 15m") {
+		t.Errorf("WakeText = %q", got)
 	}
 }

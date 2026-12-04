@@ -80,8 +80,9 @@ func (p *Plan) Stall(rec job.Record) {
 	wg.Wait()
 }
 
-// End alerts that rec finished. It returns when every channel answered
-// or ChannelTimeout passed.
+// End alerts that rec finished and wakes the agent session. It returns
+// when every channel and the wake answered or their timeouts
+// (ChannelTimeout, WakeTimeout) passed.
 func (p *Plan) End(rec job.Record) {
 	if p == nil {
 		return

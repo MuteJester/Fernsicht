@@ -76,8 +76,12 @@ func WakeText(e Event) string {
 	r := e.Job
 	head := fmt.Sprintf("fernsicht: job %d (%s)", r.ID, inert(r.DisplayName()))
 	if e.Kind == KindStall {
-		return fmt.Sprintf("%s looks stalled: no progress for %s. Check: fernsicht status %d; stop it with: fernsicht stop %d",
-			head, job.FormatDuration(stalledFor(e)), r.ID, r.ID)
+		what := "no output"
+		if r.ProgressStalled {
+			what = "no progress"
+		}
+		return fmt.Sprintf("%s looks stalled: %s for %s. Check: fernsicht status %d; stop it with: fernsicht stop %d",
+			head, what, job.FormatDuration(stalledFor(e)), r.ID, r.ID)
 	}
 	what := string(r.State)
 	if r.State == job.StateFailed && r.Exit != nil {

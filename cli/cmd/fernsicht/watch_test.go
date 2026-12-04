@@ -170,3 +170,16 @@ func TestDemoRunsQuiet(t *testing.T) {
 		t.Fatalf("demo run args %q lack --no-notify", args)
 	}
 }
+
+// The demo never messages a Codex session either.
+func TestDemoNeverWakes(t *testing.T) {
+	for _, a := range demoRunArgs("/bin/fernsicht") {
+		if a == "--" {
+			break
+		}
+		if a == "--no-wake" {
+			return
+		}
+	}
+	t.Fatal("demo run args lack --no-wake")
+}

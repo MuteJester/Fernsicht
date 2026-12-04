@@ -91,8 +91,9 @@ func envInt(name string, def int) int {
 	return def
 }
 
-// demoRunArgs are the run flags of the demo job. It never alerts, so
-// the demo sends nothing anywhere even when alerts are set up.
+// demoRunArgs are the run flags of the demo job. It never alerts or
+// wakes an agent session, so the demo sends nothing anywhere even when
+// alerts are set up or it runs inside Codex.
 func demoRunArgs(executable string) []string {
-	return []string{"-d", "--name", "demo", "--no-pty", "--no-notify", "--", executable, "__demo-worker"}
+	return []string{"-d", "--name", "demo", "--no-pty", "--no-notify", "--no-wake", "--", executable, "__demo-worker"}
 }

@@ -20,7 +20,8 @@ func fakeCodex(t *testing.T, sleepSec int) string {
 	t.Helper()
 	bin := t.TempDir()
 	calls := filepath.Join(t.TempDir(), "calls")
-	script := "#!/bin/sh\nsleep " + strconv.Itoa(sleepSec) + "\nprintf '%s\\n' \"$*\" >> '" + calls + "'\n"
+	// exec: a kill on timeout reaches the sleep itself, leaving no orphan.
+	script := "#!/bin/sh\n[ " + strconv.Itoa(sleepSec) + " -gt 0 ] && exec sleep " + strconv.Itoa(sleepSec) + "\nprintf '%s\\n' \"$*\" >> '" + calls + "'\n"
 	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
