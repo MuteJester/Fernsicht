@@ -109,6 +109,7 @@ fernsicht run --strict -- ./long_test.sh
 | Flag | Default | Notes |
 |---|---|---|
 | `--quiet` | off | Suppress fernsicht's own output. |
+| `--digest` | off | Send the command's output only to the job log and print the job digest when it ends; exit with the command's code. For an agent's background command. Not with `-d` or `--output json`. |
 | `--output {text,json}` | text | Machine-readable event lines on stdout. |
 | `--no-pty` | off | Don't allocate a pty (restricted CI / no-tty environments). |
 | `--no-unbuffer` | off | Don't set `PYTHONUNBUFFERED=1` etc. |

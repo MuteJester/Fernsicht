@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +62,7 @@ type runFlags struct {
 	strictMagic bool
 	label       string
 	quiet       bool
+	digest      bool
 	unit        string
 	patterns    stringSlice // repeated --pattern
 	strict      bool
@@ -95,6 +97,7 @@ func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
 	fs.BoolVar(&f.strictMagic, "strict-magic", false, "Exit 250 on invalid magic-prefix lines.")
 	fs.StringVar(&f.label, "label", "", "Job label (default: the command).")
 	fs.BoolVar(&f.quiet, "quiet", false, "Suppress fernsicht's own output.")
+	fs.BoolVar(&f.digest, "digest", false, "Send the command's output only to the job log and print the job digest when it ends.")
 	fs.StringVar(&f.unit, "unit", "", "Progress unit (default: it).")
 	fs.Var(&f.patterns, "pattern", "Custom progress regex (repeatable); see: fernsicht magic.")
 	fs.BoolVar(&f.strict, "strict", false, "Exit 255 instead of running unrecorded when the job cannot be recorded.")
@@ -190,6 +193,12 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 	var err error
 	if s.outMode, err = output.ParseMode(s.flags.outputMode); err != nil {
 		return fail("%v", err)
+	}
+	if s.flags.digest && s.flags.detach {
+		return fail("--digest and -d are exclusive (wait on a detached job with `fernsicht wait`)")
+	}
+	if s.flags.digest && s.outMode == output.ModeJSON {
+		return fail("--digest and --output json are exclusive")
 	}
 	if s.flags.name != "" {
 		if err := job.ValidateName(s.flags.name); err != nil {
@@ -324,17 +333,34 @@ func runForeground(s *runSetup) int {
 	if err != nil {
 		return runUnrecorded(s, w, err)
 	}
-	if !s.flags.quiet {
+	if !s.flags.quiet && !s.flags.digest {
 		fmt.Fprintf(os.Stderr, "[fernsicht] job %d · status: fernsicht status %d\n", rec.ID, rec.ID)
 	}
 	emitter.JobStart(rec.ID, rec.Name, st.JobDir(rec.ID))
 
-	final, res, err := supervisor.Run(context.Background(), s.supervisorOptions(st, rec, w))
+	sw := w
+	if s.flags.digest {
+		// The output goes to the job log only; the digest replaces it.
+		// A pty keeps tools printing progress as they would on a terminal.
+		sw.Stdout, sw.Stderr = io.Discard, io.Discard
+		if !s.flags.noPty && runtime.GOOS != "windows" {
+			sw.ForcePty, sw.PtyCols, sw.PtyRows = true, 200, 50
+		}
+	}
+	final, res, err := supervisor.Run(context.Background(), s.supervisorOptions(st, rec, sw))
 	if errors.Is(err, supervisor.ErrRecorder) {
 		return runUnrecorded(s, w, err)
 	}
 	code := mirrorExit(res, err)
 	emitter.JobEnd(final.ID, string(final.State), code, final.ElapsedSec)
+	if s.flags.digest {
+		shown := final
+		if cur, err := st.Read(final.ID); err == nil {
+			shown = readerView(st, *cur)
+		}
+		printDigest(os.Stdout, shown)
+		_ = st.MarkSeen(shown.ID)
+	}
 	return code
 }
 
