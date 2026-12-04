@@ -1,6 +1,6 @@
 // Phase 2 integration: parser pipeline running end-to-end through
 // the built binary. Validates magic prefix interception, Tier-1
-// detection lock-in, strict-magic termination, and TUI bypass.
+// detection lock-in, and TUI bypass.
 package integration
 
 import (
@@ -75,6 +75,15 @@ func TestParse_MagicLinesAlwaysStripped(t *testing.T) {
 	}
 	if strings.Contains(out, "__fernsicht__") || !strings.Contains(out, "before") || !strings.Contains(out, "after") {
 		t.Errorf("stdout %q", out)
+	}
+}
+
+// A child that unsets FERNSICHT_JOB still has its prefix lines taken:
+// the variable tells SDKs to emit, it does not switch stripping off.
+func TestParse_MagicStrippedWithoutJobEnv(t *testing.T) {
+	out, _, code := run(t, "run", "--no-pty", "--", "sh", "-c", `unset FERNSICHT_JOB; echo "__fernsicht__ progress 1/2"; echo kept`)
+	if code != 0 || strings.Contains(out, "__fernsicht__") || !strings.Contains(out, "kept") {
+		t.Errorf("exit %d stdout %q", code, out)
 	}
 }
 

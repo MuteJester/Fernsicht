@@ -26,3 +26,23 @@ func TestCompletionRunFlagsMatchFlagSet(t *testing.T) {
 		}
 	}
 }
+
+// doctor colours only a Unix terminal without NO_COLOR: an old Windows
+// console would print the escape codes.
+func TestDoctorColor(t *testing.T) {
+	cases := []struct {
+		goos, noColor string
+		term, want    bool
+	}{
+		{"linux", "", true, true},
+		{"darwin", "", true, true},
+		{"linux", "1", true, false},
+		{"linux", "", false, false},
+		{"windows", "", true, false},
+	}
+	for _, c := range cases {
+		if got := doctorColor(c.goos, c.noColor, c.term); got != c.want {
+			t.Errorf("doctorColor(%q, %q, %v) = %v, want %v", c.goos, c.noColor, c.term, got, c.want)
+		}
+	}
+}

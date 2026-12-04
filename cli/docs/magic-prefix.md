@@ -89,9 +89,9 @@ for i in range(100):
 ```
 
 Note `flush=True` — without it, Python block-buffers stdout when not
-interactive and your progress arrives in 4 KB chunks. The CLI's
-default `--unbuffer` mode already sets `PYTHONUNBUFFERED=1` so most
-scripts don't need this.
+interactive and your progress arrives in 4 KB chunks. `fernsicht run`
+already sets `PYTHONUNBUFFERED=1` for the command, so most scripts
+don't need this.
 
 ### Perl
 
@@ -200,5 +200,5 @@ instead of reaching fernsicht. Unset the variable for such children
 - Easy to type / grep / search.
 
 A program run under `fernsicht run` that must print a literal
-`__fernsicht__ ` line can unset `FERNSICHT_JOB` for that child, or
-indent the line: only lines that start with the prefix are taken.
+`__fernsicht__ ` line can indent it: only lines that start with the
+prefix are taken.

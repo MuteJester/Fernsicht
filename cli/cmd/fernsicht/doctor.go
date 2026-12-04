@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/doctor"
@@ -43,7 +44,7 @@ func doctorCommand(args []string) int {
 	}
 	checks := doctor.DefaultChecks(cfg)
 
-	useColor := os.Getenv("NO_COLOR") == "" && term.IsTerminal(int(os.Stdout.Fd()))
+	useColor := doctorColor(runtime.GOOS, os.Getenv("NO_COLOR"), term.IsTerminal(int(os.Stdout.Fd())))
 	r := &doctor.Runner{Out: os.Stdout, NoColor: !useColor}
 
 	fmt.Println("Fernsicht doctor — running diagnostics...")
@@ -66,4 +67,11 @@ func doctorCommand(args []string) int {
 		fmt.Println("One or more checks failed. Address the FAIL items + hints above.")
 		return 1
 	}
+}
+
+// doctorColor reports whether doctor colours its output: on a Unix
+// terminal, unless NO_COLOR is set. Windows consoles without VT
+// processing would print the escape codes, so Windows gets none.
+func doctorColor(goos, noColor string, isTerm bool) bool {
+	return goos != "windows" && noColor == "" && isTerm
 }

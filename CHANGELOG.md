@@ -90,14 +90,15 @@ you set up.
 ### Removed
 
 - Everything from the 0.1 live-viewer product: the signaling server,
-  the browser viewer and QR code, the WebRTC bridge, the R SDK and the
+  the browser viewer and its QR code, the WebRTC bridge, the R SDK and the
   Docker image; the `url` and `magic` commands; the `run` flags
   `--server-url`, `--join-secret`, `--max-viewers`, `--share`, `--qr`,
   `--no-qr`, `--copy-url`, `--url-file`, `--no-fail-on-bridge`,
   `--label`, `--unit`, `--strict`, `--strict-magic`, `--no-magic`,
-  `--no-unbuffer`, `--webhook` and `--output`; `doctor --explain` and
-  its error catalog; the `[run]` config table. They are rejected like
-  any unknown flag or command. Use `[notify] webhook` or `--on-end`
+  `--no-unbuffer`, `--webhook` and `--output`; `doctor --explain`,
+  `--no-color` and the error catalog. They are rejected like any
+  unknown flag or command. The `[run]` config table is gone too; an old
+  file that still has it loads, and the table is ignored. Use `[notify] webhook` or `--on-end`
   instead of `--webhook`, and `run -d --json` instead of
   `--output json`.
 

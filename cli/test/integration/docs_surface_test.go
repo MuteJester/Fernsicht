@@ -16,7 +16,8 @@ var removedSurface = []string{
 	"--url-file", "--no-fail-on-bridge", "--label", "--unit", "--strict", "--no-magic",
 	"--no-unbuffer", "--output", "--webhook", "--explain", "--no-color",
 	"fernsicht magic", "fernsicht url", "server_url", "max_viewers", "ghcr.io",
-	"telemetry", "viewer", "signaling", "bridge",
+	"telemetry", "viewer", "signaling", "bridge", "--unbuffer", "[run]", "default_unit",
+	"confidence_threshold", "confidence_window", "can unset `FERNSICHT_JOB` for",
 }
 
 // userDocs lists the documentation a user or an agent reads.

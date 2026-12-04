@@ -68,8 +68,8 @@ fernsicht run -- snakemake --cores 4
 The included `.fernsicht.toml`:
 
 ```toml
-[run]
-default_unit  = "step"
+[jobs]
+stall_after = "30m"   # rules with long quiet stretches
 
 [[detection.patterns]]
 name  = "snakemake"
