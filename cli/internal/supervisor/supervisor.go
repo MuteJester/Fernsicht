@@ -58,14 +58,14 @@ func sampleEvery(stallAfter time.Duration) time.Duration {
 // busyShare of a core since the previous sample. It is best effort: on
 // the first error it warns once and stops, and stall detection falls
 // back to output and progress alone.
-func sampleCPU(done <-chan struct{}, pids <-chan int, rec *job.Recorder, every time.Duration, errLog io.Writer) {
+func sampleCPU(done <-chan struct{}, pids <-chan int, treeTime func(int) (time.Duration, error), busy func(time.Time), every time.Duration, errLog io.Writer) {
 	var pid int
 	select {
 	case <-done:
 		return
 	case pid = <-pids:
 	}
-	prev, err := cpu.TreeTime(pid)
+	prev, err := treeTime(pid)
 	prevAt := time.Now()
 	if err != nil {
 		fmt.Fprintf(errLog, "[fernsicht] warn: CPU sampling unavailable (%v); stall detection uses output only\n", err)
@@ -78,7 +78,7 @@ func sampleCPU(done <-chan struct{}, pids <-chan int, rec *job.Recorder, every t
 		case <-done:
 			return
 		case <-t.C:
-			cur, err := cpu.TreeTime(pid)
+			cur, err := treeTime(pid)
 			now := time.Now()
 			if err != nil {
 				fmt.Fprintf(errLog, "[fernsicht] warn: CPU sampling stopped (%v); stall detection uses output only\n", err)
@@ -87,7 +87,7 @@ func sampleCPU(done <-chan struct{}, pids <-chan int, rec *job.Recorder, every t
 			// A busy child that exited takes its time with it: the sum
 			// can go down. Only a rise counts.
 			if used := cur - prev; used > 0 && float64(used) >= busyShare*float64(now.Sub(prevAt)) {
-				rec.CPUBusy(now)
+				busy(now)
 			}
 			prev, prevAt = cur, now
 		}
@@ -173,7 +173,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		sampleCPU(done, pids, rec, sampleEvery(o.StallAfter), o.ErrLog)
+		sampleCPU(done, pids, cpu.TreeTime, rec.CPUBusy, sampleEvery(o.StallAfter), o.ErrLog)
 	}()
 	go func() { // stop requests → SIGTERM, once
 		defer wg.Done()
