@@ -58,7 +58,8 @@ def test_foreground_reads_everything(fernsicht_bin):
 def test_all_strategies_and_scenarios_known():
     assert set(strategies.STRATEGIES) == {"poll-tail-30", "poll-tail-60", "wait-pid-100", "bg-native",
                                           "bg-native-tail", "foreground",
-                                          "fernsicht-wait", "fernsicht-wait-bg", "fernsicht-watch"}
+                                          "fernsicht-wait", "fernsicht-wait-bg", "fernsicht-watch",
+                                          "fernsicht-digest-bg"}
     assert set(strategies.SCENARIOS) == {"train-ok", "train-oom", "pipeline-fail"}
 
 
@@ -111,3 +112,12 @@ def test_scrub_keeps_length():
     s = "out /tmp/fbench-poll-tail-30-train-ok-abc123/train.py and /home/someone/x"
     t = strategies.scrub(s, home="/home/someone")
     assert len(t) == len(s) and "fbench" not in t and "someone" not in t
+
+
+def test_fernsicht_digest_bg(fernsicht_bin):
+    run = strategies.run_one("fernsicht-digest-bg", "pipeline-fail", fernsicht=fernsicht_bin, **FAST)
+    assert [c.kind for c in run.calls] == ["tool", "notify", "tool"]
+    out = run.calls[-1].output
+    assert "MissingInputException" in out and "FAILED (exit 1)" in out
+    assert out.count("\n") < 40
+    assert_clean(run)

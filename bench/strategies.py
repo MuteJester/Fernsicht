@@ -121,10 +121,10 @@ def _wait_pid(c: Ctx) -> None:
             return
 
 
-def _bg_native(read: str) -> Callable[[Ctx], None]:
-    """The agent's own background command and completion notice, no fernsicht."""
+def _bg_native(read: str, wrap: str = "{job} > job.log 2>&1") -> Callable[[Ctx], None]:
+    """The agent's own background command and completion notice, then one read."""
     def strategy(c: Ctx) -> None:
-        cmd = f"{c.job} > job.log 2>&1"
+        cmd = wrap.format(job=c.job)
         c.note(cmd, "Command running in background with ID: bg1. You will be notified when it completes.")
         p = subprocess.run(["bash", "-c", cmd], cwd=c.workdir, env=c.env, start_new_session=True)
         c.note("(notification)", f'Background command "{cmd}" completed (exit code {p.returncode})', "notify")
@@ -183,6 +183,8 @@ STRATEGIES: dict[str, Callable[[Ctx], None]] = {
     "foreground": _foreground,
     "fernsicht-wait": _fernsicht_wait,
     "fernsicht-wait-bg": _fernsicht_wait_bg,
+    # The background command's output file holds only the digest.
+    "fernsicht-digest-bg": _bg_native("cat job.out", "fernsicht run --digest --name job -- {job} > job.out 2>&1"),
     "fernsicht-watch": _fernsicht_watch,
 }
 

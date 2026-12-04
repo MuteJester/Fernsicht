@@ -27,7 +27,7 @@ ERROR_TEXT = {"train-oom": "CUDA out of memory", "pipeline-fail": "MissingInputE
 POLLING = ("poll-tail-30", "poll-tail-60", "wait-pid-100")
 NATIVE_BG = ("bg-native", "bg-native-tail")
 BASELINES = POLLING + NATIVE_BG + ("foreground",)
-FERNSICHT = ("fernsicht-wait", "fernsicht-wait-bg", "fernsicht-watch")
+FERNSICHT = ("fernsicht-wait", "fernsicht-wait-bg", "fernsicht-digest-bg", "fernsicht-watch")
 ORDER = BASELINES + FERNSICHT
 LOOPED_100 = ("wait-pid-100", "fernsicht-wait")  # repeat a 100 s bounded wait
 
@@ -39,7 +39,7 @@ _OUTCOME = re.compile(r"succeeded|FAILED|canceled|\blost\b|Exit code (?!4\b)\d+"
 def _reveals(strategy: str, out: str) -> bool:
     if strategy in POLLING:
         return "EXITED" in out
-    if strategy in NATIVE_BG or strategy == "fernsicht-wait-bg":
+    if strategy in NATIVE_BG or strategy in ("fernsicht-wait-bg", "fernsicht-digest-bg"):
         return "completed (exit" in out
     if strategy == "foreground":
         return True

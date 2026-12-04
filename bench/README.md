@@ -29,6 +29,7 @@ ended to `.bench_job_end`.
 | `foreground` | one call that runs the job and returns all of its output |
 | `fernsicht-wait` | `fernsicht run -d`, then `fernsicht wait --timeout 100s` until it stops returning 4 |
 | `fernsicht-wait-bg` | `fernsicht run -d`, one background `fernsicht wait`, a completion notice, one read of its output |
+| `fernsicht-digest-bg` | `fernsicht run --digest` as the agent tool's background command, the completion notice, then one read of its output: the job's digest |
 | `fernsicht-watch` | `fernsicht run -d`, then `fernsicht watch` under a monitor, where every line wakes the agent |
 
 The polling strategies are the behaviours reported in agent issue
@@ -61,7 +62,7 @@ the job's end.
 ## Run it
 
 ```bash
-python3 bench/run.py                       # 81 runs (3 reps) in parallel, about 5 minutes; builds the CLI
+python3 bench/run.py                       # 90 runs (3 reps) in parallel, about 5 minutes; builds the CLI
 python3 bench/report.py bench/results/runs.jsonl > bench/results/summary.md
 python3 -m pytest bench/tests -q           # harness tests (needs Go to build the CLI)
 ```
