@@ -1,6 +1,7 @@
 package card
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestRenderGolden(t *testing.T) {
 	fol := []Follower{{By: Who{Kind: "codex", Session: "7b1e22aa99"}, Route: "codex", Target: "7b1e22aa99", Until: "done"}}
 	got := Render(renderRec(), renderCard(), notes, fol, DefaultLimits(), false, "/home/u", rnow)
 	want := `job 4 "train" · running 2h14m · 61% · ETA 1h25m · CPU 380% · RAM 11.2 GB (peak 12.0 GB)
-started by claude-code 01ca7fcd at 09:12 · ~/LZGraphs · exp3 @ a1c9e2f
+started by claude-code 01ca7fcd at 09:12 · ~` + string(filepath.Separator) + `LZGraphs · exp3 @ a1c9e2f
 command:   python train.py --replicate 3
 goal:      retrain the calibrated model on replicate set 3
 expecting: checkpoints in runs/exp3/, final val loss under 0.21

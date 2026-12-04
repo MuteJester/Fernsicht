@@ -292,6 +292,7 @@ func TestRecorderFinishClearsSeenMarker(t *testing.T) {
 
 func TestRecorderUsagePeak(t *testing.T) {
 	r, st, clk, _, id := newRec(t, time.Minute)
+	defer r.Finish(Outcome{}) // closes the log, so Windows can remove the dir
 	r.Started(1)
 	r.Usage(clk.Now(), 250, 100)
 	r.Usage(clk.Now(), 50, 40)
