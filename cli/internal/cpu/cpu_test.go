@@ -149,3 +149,34 @@ var errFake = fakeErr("ps: failed")
 type fakeErr string
 
 func (e fakeErr) Error() string { return string(e) }
+
+func TestParsePSWithRSS(t *testing.T) {
+	procs := parsePS("  10     1    10   0:01.00  2048\n  11    10    10   0:02.00   1024\n")
+	if len(procs) != 2 || procs[0].RSS != 2048*1024 || procs[1].CPU != 2*time.Second {
+		t.Errorf("parsePS = %+v", procs)
+	}
+}
+
+func TestTreeUsageRSSGrows(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not found")
+	}
+	cmd := exec.Command(py, "-c", "b = bytearray(60 * 1024 * 1024); import time; time.sleep(10)")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, rss, err := TreeUsage(cmd.Process.Pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rss >= 30*1024*1024 {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Error("RSS of a 60 MB process never reached 30 MB")
+}

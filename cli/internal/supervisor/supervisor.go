@@ -58,19 +58,21 @@ func sampleEvery(stallAfter time.Duration) time.Duration {
 // busyShare of a core since the previous sample. It is best effort: on
 // the first error it warns once and stops, and stall detection falls
 // back to output and progress alone.
-func sampleCPU(done <-chan struct{}, pids <-chan int, treeTime func(int) (time.Duration, error), busy func(time.Time), every time.Duration, errLog io.Writer) {
+func sampleCPU(done <-chan struct{}, pids <-chan int, treeUsage func(int) (time.Duration, int64, error),
+	busy func(time.Time), usage func(at time.Time, cpuPercent float64, rss int64), every time.Duration, errLog io.Writer) {
 	var pid int
 	select {
 	case <-done:
 		return
 	case pid = <-pids:
 	}
-	prev, err := treeTime(pid)
+	prev, rss, err := treeUsage(pid)
 	prevAt := time.Now()
 	if err != nil {
 		fmt.Fprintf(errLog, "[fernsicht] warn: CPU sampling unavailable (%v); stall detection uses output only\n", err)
 		return
 	}
+	usage(prevAt, 0, rss)
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -78,7 +80,7 @@ func sampleCPU(done <-chan struct{}, pids <-chan int, treeTime func(int) (time.D
 		case <-done:
 			return
 		case <-t.C:
-			cur, err := treeTime(pid)
+			cur, rss, err := treeUsage(pid)
 			now := time.Now()
 			if err != nil {
 				fmt.Fprintf(errLog, "[fernsicht] warn: CPU sampling stopped (%v); stall detection uses output only\n", err)
@@ -86,8 +88,15 @@ func sampleCPU(done <-chan struct{}, pids <-chan int, treeTime func(int) (time.D
 			}
 			// A busy child that exited takes its time with it: the sum
 			// can go down. Only a rise counts.
-			if used := cur - prev; used > 0 && float64(used) >= busyShare*float64(now.Sub(prevAt)) {
-				busy(now)
+			used := cur - prev
+			if used < 0 {
+				used = 0
+			}
+			if wall := now.Sub(prevAt); wall > 0 {
+				usage(now, 100*float64(used)/float64(wall), rss)
+				if used > 0 && float64(used) >= busyShare*float64(wall) {
+					busy(now)
+				}
 			}
 			prev, prevAt = cur, now
 		}
@@ -173,7 +182,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		sampleCPU(done, pids, cpu.TreeTime, rec.CPUBusy, sampleEvery(o.StallAfter), o.ErrLog)
+		sampleCPU(done, pids, cpu.TreeUsage, rec.CPUBusy, rec.Usage, sampleEvery(o.StallAfter), o.ErrLog)
 	}()
 	go func() { // stop requests → SIGTERM, once
 		defer wg.Done()

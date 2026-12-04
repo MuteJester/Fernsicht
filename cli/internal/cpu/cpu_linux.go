@@ -44,7 +44,7 @@ func parseStat(pid int, s string) (Proc, bool) {
 		return Proc{}, false
 	}
 	f := strings.Fields(s[i+1:])
-	if len(f) < 15 {
+	if len(f) < 22 {
 		return Proc{}, false
 	}
 	ppid, e1 := strconv.Atoi(f[1])
@@ -53,8 +53,10 @@ func parseStat(pid int, s string) (Proc, bool) {
 	st, e4 := strconv.ParseInt(f[12], 10, 64)
 	cut, e5 := strconv.ParseInt(f[13], 10, 64)
 	cst, e6 := strconv.ParseInt(f[14], 10, 64)
-	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || e5 != nil || e6 != nil {
+	pages, e7 := strconv.ParseInt(f[21], 10, 64)
+	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || e5 != nil || e6 != nil || e7 != nil {
 		return Proc{}, false
 	}
-	return Proc{PID: pid, PPID: ppid, PGID: pgrp, CPU: time.Duration(ut+st+cut+cst) * time.Second / userHZ}, true
+	return Proc{PID: pid, PPID: ppid, PGID: pgrp, CPU: time.Duration(ut+st+cut+cst) * time.Second / userHZ,
+		RSS: pages * int64(os.Getpagesize())}, true
 }

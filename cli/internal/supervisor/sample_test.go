@@ -18,23 +18,29 @@ type fakeCPU struct {
 	n   int
 }
 
-func (f *fakeCPU) tree(int) (time.Duration, error) {
+func (f *fakeCPU) tree(int) (time.Duration, int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return 0, f.err
+		return 0, 0, f.err
 	}
 	i := f.n
 	if i >= len(f.seq) {
 		i = len(f.seq) - 1
 	}
 	f.n++
-	return f.seq[i], nil
+	return f.seq[i], 4096, nil
 }
 
 // runSampler runs sampleCPU for d and returns the busy marks and the
 // warnings it wrote.
 func runSampler(t *testing.T, f *fakeCPU, d time.Duration) (marks int, warn string) {
+	marks, _, _, warn = runSamplerUsage(t, f, d)
+	return marks, warn
+}
+
+// runSamplerUsage also returns the last usage report.
+func runSamplerUsage(t *testing.T, f *fakeCPU, d time.Duration) (marks int, pct float64, rss int64, warn string) {
 	t.Helper()
 	var mu sync.Mutex
 	var log bytes.Buffer
@@ -42,7 +48,8 @@ func runSampler(t *testing.T, f *fakeCPU, d time.Duration) (marks int, warn stri
 	pids <- 42
 	finished := make(chan struct{})
 	go func() {
-		sampleCPU(done, pids, f.tree, func(time.Time) { mu.Lock(); marks++; mu.Unlock() }, 20*time.Millisecond, &log)
+		sampleCPU(done, pids, f.tree, func(time.Time) { mu.Lock(); marks++; mu.Unlock() },
+			func(_ time.Time, p float64, r int64) { mu.Lock(); pct, rss = p, r; mu.Unlock() }, 20*time.Millisecond, &log)
 		close(finished)
 	}()
 	time.Sleep(d)
@@ -50,7 +57,7 @@ func runSampler(t *testing.T, f *fakeCPU, d time.Duration) (marks int, warn stri
 	<-finished
 	mu.Lock()
 	defer mu.Unlock()
-	return marks, log.String()
+	return marks, pct, rss, log.String()
 }
 
 func TestSampleCPUMarksBusy(t *testing.T) {
@@ -75,5 +82,16 @@ func TestSampleCPUStopsOnError(t *testing.T) {
 	marks, warn := runSampler(t, &fakeCPU{err: errors.New("no /proc")}, 100*time.Millisecond)
 	if marks != 0 || strings.Count(warn, "[fernsicht] warn:") != 1 || !strings.Contains(warn, "no /proc") {
 		t.Errorf("marks %d, warn %q", marks, warn)
+	}
+}
+
+func TestSampleCPUReportsUsage(t *testing.T) {
+	var seq []time.Duration
+	for i := 0; i < 100; i++ {
+		seq = append(seq, time.Duration(i)*20*time.Millisecond)
+	}
+	_, pct, rss, _ := runSamplerUsage(t, &fakeCPU{seq: seq}, 200*time.Millisecond)
+	if pct < 50 || pct > 200 || rss != 4096 {
+		t.Errorf("usage %.0f%% %d bytes, want about 100%% and 4096", pct, rss)
 	}
 }

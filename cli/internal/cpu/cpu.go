@@ -14,6 +14,7 @@ import (
 type Proc struct {
 	PID, PPID, PGID int
 	CPU             time.Duration // user + system time used so far
+	RSS             int64         // resident memory, bytes (0 if unknown)
 	// Start is when the process was created, where known (Windows);
 	// zero elsewhere.
 	Start time.Time
@@ -23,14 +24,27 @@ type Proc struct {
 // descendants, plus (on unix) every process in the process group root
 // leads, which catches children whose parent already exited.
 func TreeTime(root int) (time.Duration, error) {
+	cpu, _, err := TreeUsage(root)
+	return cpu, err
+}
+
+// TreeUsage returns TreeTime and the resident memory of the same
+// processes, in bytes.
+func TreeUsage(root int) (time.Duration, int64, error) {
 	procs, err := table()
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return treeTime(procs, root), nil
+	cpu, rss := treeUsage(procs, root)
+	return cpu, rss, nil
 }
 
 func treeTime(procs []Proc, root int) time.Duration {
+	cpu, _ := treeUsage(procs, root)
+	return cpu
+}
+
+func treeUsage(procs []Proc, root int) (time.Duration, int64) {
 	children := map[int][]int{}
 	byPID := map[int]Proc{}
 	for _, p := range procs {
@@ -68,10 +82,12 @@ func treeTime(procs []Proc, root int) time.Duration {
 		}
 	}
 	var sum time.Duration
+	var rss int64
 	for pid := range in {
 		sum += byPID[pid].CPU
+		rss += byPID[pid].RSS
 	}
-	return sum
+	return sum, rss
 }
 
 // psReader reads the process table with ps. It asks for reaped
@@ -79,7 +95,7 @@ func treeTime(procs []Proc, root int) time.Duration {
 // from then on.
 type psReader struct{ noS bool }
 
-var psFields = []string{"-o", "pid=,ppid=,pgid=,time="}
+var psFields = []string{"-o", "pid=,ppid=,pgid=,time=,rss="}
 
 // table runs ps through run (which gets ps's arguments) and parses it.
 func (r *psReader) table(run func(args []string) ([]byte, error)) ([]Proc, error) {
@@ -100,13 +116,22 @@ func (r *psReader) table(run func(args []string) ([]byte, error)) ([]Proc, error
 	return parsePS(string(out)), nil
 }
 
-// parsePS reads "pid ppid pgid time" lines, skipping any it cannot parse.
+// parsePS reads "pid ppid pgid time [rss KiB]" lines, skipping any it
+// cannot parse.
 func parsePS(out string) []Proc {
 	var procs []Proc
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Fields(line)
-		if len(f) != 4 {
+		if len(f) != 4 && len(f) != 5 {
 			continue
+		}
+		var rss int64
+		if len(f) == 5 {
+			kib, err := strconv.ParseInt(f[4], 10, 64)
+			if err != nil {
+				continue
+			}
+			rss = kib * 1024
 		}
 		pid, e1 := strconv.Atoi(f[0])
 		ppid, e2 := strconv.Atoi(f[1])
@@ -115,7 +140,7 @@ func parsePS(out string) []Proc {
 		if e1 != nil || e2 != nil || e3 != nil || e4 != nil {
 			continue
 		}
-		procs = append(procs, Proc{PID: pid, PPID: ppid, PGID: pgid, CPU: t})
+		procs = append(procs, Proc{PID: pid, PPID: ppid, PGID: pgid, CPU: t, RSS: rss})
 	}
 	return procs
 }

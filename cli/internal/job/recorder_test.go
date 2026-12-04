@@ -289,3 +289,18 @@ func TestRecorderFinishClearsSeenMarker(t *testing.T) {
 		t.Fatal("seen marker survived the recorded end")
 	}
 }
+
+func TestRecorderUsagePeak(t *testing.T) {
+	r, st, clk, _, id := newRec(t, time.Minute)
+	r.Started(1)
+	r.Usage(clk.Now(), 250, 100)
+	r.Usage(clk.Now(), 50, 40)
+	r.Flush(true)
+	rec, err := st.Read(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.CPUPercent != 50 || rec.RSSBytes != 40 || rec.RSSPeakBytes != 100 {
+		t.Errorf("usage = %v %v %v", rec.CPUPercent, rec.RSSBytes, rec.RSSPeakBytes)
+	}
+}

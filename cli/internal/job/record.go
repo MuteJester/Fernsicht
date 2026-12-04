@@ -86,6 +86,12 @@ type Record struct {
 	CPUBusyAt *time.Time `json:"cpu_busy_at"`
 	// Busy: quiet past the stall window but still using CPU (read-time).
 	Busy bool `json:"busy"`
+	// Resource use of the job's processes at the last CPU sample, and
+	// the peak resident memory (written by the supervisor; 0 when not
+	// measured).
+	CPUPercent   float64 `json:"cpu_percent"`
+	RSSBytes     int64   `json:"rss_bytes"`
+	RSSPeakBytes int64   `json:"rss_peak_bytes"`
 
 	Exit   *Exit       `json:"exit"`
 	Error  string      `json:"error,omitempty"`

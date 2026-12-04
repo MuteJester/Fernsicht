@@ -196,6 +196,18 @@ func (r *Recorder) refresh(now time.Time) {
 	r.rec.StallWindowSec = r.tr.StallWindow(r.o.StallAfter).Seconds()
 }
 
+// Usage records the job's processes' CPU use (percent of one core) and
+// resident memory at t, and keeps the memory peak.
+func (r *Recorder) Usage(t time.Time, cpuPercent float64, rss int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rec.CPUPercent, r.rec.RSSBytes = cpuPercent, rss
+	if rss > r.rec.RSSPeakBytes {
+		r.rec.RSSPeakBytes = rss
+	}
+	r.dirty = true
+}
+
 // CPUBusy records that the job's processes were using CPU at t.
 func (r *Recorder) CPUBusy(t time.Time) {
 	r.mu.Lock()

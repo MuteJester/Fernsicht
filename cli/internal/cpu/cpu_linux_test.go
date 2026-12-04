@@ -1,6 +1,7 @@
 package cpu
 
 import (
+	"os"
 	"testing"
 	"time"
 )
@@ -14,5 +15,13 @@ func TestParseStat(t *testing.T) {
 	}
 	if _, ok := parseStat(1, "garbage"); ok {
 		t.Error("parseStat accepted garbage")
+	}
+}
+
+func TestParseStatRSS(t *testing.T) {
+	line := "7 (x) S 1 7 7 0 -1 0 0 0 0 0 10 10 0 0 20 0 1 0 1 1 2560 18446744073709551615"
+	p, ok := parseStat(7, line)
+	if !ok || p.RSS != 2560*int64(os.Getpagesize()) {
+		t.Errorf("parseStat = %+v, %v", p, ok)
 	}
 }
