@@ -16,6 +16,7 @@ import (
 
 	"github.com/MuteJester/fernsicht/cli/internal/cfg"
 	"github.com/MuteJester/fernsicht/cli/internal/job"
+	"github.com/MuteJester/fernsicht/cli/internal/notify"
 	"github.com/MuteJester/fernsicht/cli/internal/output"
 	"github.com/MuteJester/fernsicht/cli/internal/parse"
 	"github.com/MuteJester/fernsicht/cli/internal/supervisor"
@@ -69,6 +70,9 @@ type runFlags struct {
 	outputMode  string
 	config      string
 	webhook     string
+	notify      bool
+	noNotify    bool
+	onEnd       string
 
 	detach        bool
 	name          string
@@ -104,6 +108,9 @@ func newRunFlagSet(name string, f *runFlags) *flag.FlagSet {
 	fs.StringVar(&f.outputMode, "output", "text", "Output mode: text|json.")
 	fs.StringVar(&f.config, "config", "", "Explicit .fernsicht.toml path.")
 	fs.StringVar(&f.webhook, "webhook", "", "POST the final job record as JSON to URL when the job ends.")
+	fs.BoolVar(&f.notify, "notify", false, "Alert through the configured channels when this job ends, however short it was.")
+	fs.BoolVar(&f.noNotify, "no-notify", false, "No configured alerts for this job (--webhook and --on-end still fire).")
+	fs.StringVar(&f.onEnd, "on-end", "", "Run this shell command when the job ends (job details in FERNSICHT_* variables).")
 
 	fs.BoolVar(&f.detach, "d", false, "Run detached; print the job ID and return.")
 	fs.BoolVar(&f.detach, "detach", false, "Run detached; print the job ID and return.")
@@ -137,6 +144,7 @@ type runSetup struct {
 	stallAfter    time.Duration
 	logCap        int64
 	retention     time.Duration
+	alerts        *notify.Plan
 }
 
 // prepareRun parses flags and config. On failure it has already
@@ -247,6 +255,25 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 		s.logCap = int64(s.config.Jobs.LogCapMB) << 20
 	}
 	s.retention = retention(s.config)
+
+	var nc *cfg.NotifySection
+	if s.config != nil {
+		nc = &s.config.Notify
+	}
+	chans, on, minDur, err := notify.PlanFromConfig(nc)
+	if err != nil {
+		return fail("%v", err)
+	}
+	s.alerts = &notify.Plan{
+		Configured: chans, On: on, MinDuration: minDur,
+		Force: s.flags.notify, Silence: s.flags.noNotify, ErrLog: os.Stderr,
+	}
+	if s.flags.webhook != "" {
+		s.alerts.Explicit = append(s.alerts.Explicit, notify.Webhook(s.flags.webhook))
+	}
+	if s.flags.onEnd != "" {
+		s.alerts.Explicit = append(s.alerts.Explicit, notify.Command(s.flags.onEnd))
+	}
 	return s, 0, true
 }
 
@@ -307,7 +334,7 @@ func (s *runSetup) supervisorOptions(st *job.Store, rec *job.Record, w wrap.Opti
 		ErrorPatterns: s.errorPatterns,
 		LogCap:        s.logCap,
 		ErrLog:        os.Stderr,
-		Webhook:       s.flags.webhook,
+		Alerts:        s.alerts,
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/job"
+	"github.com/MuteJester/fernsicht/cli/internal/notify"
 	"github.com/MuteJester/fernsicht/cli/internal/webhook"
 	"github.com/MuteJester/fernsicht/cli/internal/wrap"
 )
@@ -108,7 +109,8 @@ func TestRunWebhook(t *testing.T) {
 	defer srv.Close()
 	st, rec := newJob(t)
 	if _, _, err := Run(context.Background(), Options{Store: st, Record: rec,
-		Wrap: shOpts("true", io.Discard), ErrLog: io.Discard, Webhook: srv.URL}); err != nil {
+		Wrap: shOpts("true", io.Discard), ErrLog: io.Discard,
+		Alerts: &notify.Plan{Explicit: []notify.Channel{notify.Webhook(srv.URL)}}}); err != nil {
 		t.Fatal(err)
 	}
 	select {

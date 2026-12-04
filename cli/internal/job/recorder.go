@@ -32,6 +32,9 @@ type RecorderOptions struct {
 	ErrorPatterns []*regexp.Regexp
 	Now           func() time.Time
 	ErrLog        io.Writer
+	// OnStall, if set, is called (in its own goroutine, with a copy of
+	// the record without its output) each time the job turns stalled.
+	OnStall func(Record)
 }
 
 // Outcome is how the wrapped command ended.
@@ -205,7 +208,8 @@ func (r *Recorder) flushLocked(force bool) {
 	r.refresh(now)
 	if r.rec.State == StateRunning {
 		a := Assess(r.rec, now, Probe{Host: r.rec.Host})
-		if a.Stalled && !r.stalled {
+		turnedStalled := a.Stalled && !r.stalled
+		if turnedStalled {
 			r.emit(Event{T: now, Type: "stall"})
 		} else if !a.Stalled && r.stalled {
 			r.emit(Event{T: now, Type: "resume"})
@@ -213,6 +217,9 @@ func (r *Recorder) flushLocked(force bool) {
 		r.stalled = a.Stalled
 		r.rec.Stalled, r.rec.ProgressStalled = a.Stalled, a.ProgressStalled
 		r.rec.ElapsedSec, r.rec.QuietForSec = a.ElapsedSec, a.QuietForSec
+		if turnedStalled && r.o.OnStall != nil {
+			go r.o.OnStall(alertCopy(r.rec))
+		}
 	}
 	since := now.Sub(r.lastW)
 	if !(force || !r.written || (r.dirty && since >= writeMinGap) || since >= heartbeatEvery) {
@@ -265,4 +272,17 @@ func (r *Recorder) Finish(o Outcome) Record {
 	r.ev.Close()
 	r.ev = nil
 	return r.rec
+}
+
+// alertCopy is rec for an alert: no output, and nothing shared with the
+// recorder's live record.
+func alertCopy(rec Record) Record {
+	c := rec
+	c.Tail, c.Errors = nil, nil
+	c.Command = append([]string(nil), rec.Command...)
+	if rec.Progress != nil {
+		p := *rec.Progress
+		c.Progress = &p
+	}
+	return c
 }

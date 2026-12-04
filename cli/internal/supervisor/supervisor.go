@@ -21,7 +21,7 @@ import (
 
 	"github.com/MuteJester/fernsicht/cli/internal/job"
 	"github.com/MuteJester/fernsicht/cli/internal/parse"
-	"github.com/MuteJester/fernsicht/cli/internal/webhook"
+	"github.com/MuteJester/fernsicht/cli/internal/notify"
 	"github.com/MuteJester/fernsicht/cli/internal/wrap"
 )
 
@@ -45,7 +45,8 @@ type Options struct {
 	ErrorPatterns []*regexp.Regexp
 	LogCap        int64
 	ErrLog        io.Writer
-	Webhook       string
+	// Alerts sends the job's stall and end alerts; nil sends none.
+	Alerts *notify.Plan
 }
 
 // Run supervises o.Wrap as job o.Record and returns the final record,
@@ -65,6 +66,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 		StallAfter:    o.StallAfter,
 		ErrorPatterns: o.ErrorPatterns,
 		ErrLog:        o.ErrLog,
+		OnStall:       o.Alerts.Stall,
 	})
 	if err != nil {
 		return *o.Record, wrap.Result{}, fmt.Errorf("%w: %v", ErrRecorder, err)
@@ -141,7 +143,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 
 	res, runErr := wrap.Run(ctx, w)
 	// The command is gone: give Ctrl-C back to the default handler so a
-	// slow webhook below can still be interrupted.
+	// slow alert below can still be interrupted.
 	signal.Stop(sigCh)
 
 	// R13: the Recorder has no post-Finish guard, so both goroutines
@@ -151,14 +153,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 
 	final := o.Store.WithMarkers(rec.Finish(outcome(res, runErr)))
 
-	if o.Webhook != "" {
-		wctx, cancel := context.WithTimeout(context.Background(), webhook.DefaultTimeout)
-		err := webhook.New().Send(wctx, o.Webhook, webhook.Payload{Event: "job_end", Job: final})
-		cancel()
-		if err != nil {
-			fmt.Fprintf(o.ErrLog, "[fernsicht] warn: webhook POST failed: %v\n", err)
-		}
-	}
+	o.Alerts.End(final)
 	return final, res, runErr
 }
 

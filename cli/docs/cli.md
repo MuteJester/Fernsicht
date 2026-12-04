@@ -92,7 +92,10 @@ fernsicht run --strict -- ./long_test.sh
 | `--state-dir DIR` | (see above) | Job state directory. |
 | `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. |
 | `--error-pattern REGEX` | (none) | Extra regex marking an output line as an error (repeatable). |
-| `--webhook URL` | (none) | POST `{"event":"job_end","job":{...}}` to URL when the job ends; see [below](#--output-json-and---webhook). The only network call fernsicht makes. |
+| `--webhook URL` | (none) | POST `{"event":"job_end","job":{...}}` to URL when the job ends; see [below](#--output-json-and---webhook). |
+| `--on-end CMD` | (none) | Run a shell command when the job ends, with the job in `FERNSICHT_*` variables; see [`notify`](#notify). |
+| `--notify` | off | Alert through the configured channels when this job ends, however short it was. |
+| `--no-notify` | off | No configured alerts for this job. `--webhook` and `--on-end` still fire. |
 | `--unit STRING` | `it` | Progress unit, e.g. `epoch`, `batch`, `row`. |
 
 ### Detection flags
