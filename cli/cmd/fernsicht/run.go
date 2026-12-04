@@ -320,7 +320,9 @@ func runForeground(s *runSetup) int {
 			sw.ForcePty, sw.PtyCols, sw.PtyRows = true, 200, 50
 		}
 	}
+	gitDone := addGitFacts(st, rec)
 	final, res, err := supervisor.Run(context.Background(), s.supervisorOptions(st, rec, sw))
+	gitDone()
 	if errors.Is(err, supervisor.ErrRecorder) {
 		return runUnrecorded(s, w, err)
 	}

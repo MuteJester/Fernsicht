@@ -62,7 +62,9 @@ func superviseCommand(args []string) int {
 	}
 
 	s.alerts.Wake = codexWake(s.flags.noWake)
+	gitDone := addGitFacts(st, rec)
 	_, res, err := supervisor.Run(context.Background(), s.supervisorOptions(st, rec, w))
+	gitDone()
 	if errors.Is(err, supervisor.ErrRecorder) {
 		// Detached, nobody would see an unrecorded run, and readers
 		// would call the job lost and rerun it. The command has not

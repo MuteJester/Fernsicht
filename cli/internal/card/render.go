@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/MuteJester/fernsicht/cli/internal/job"
@@ -27,7 +28,7 @@ func Render(rec job.Record, c Card, notes []Note, fol []Follower, l Limits, all 
 		who = append(who, "started by "+c.StartedBy.String()+" at "+clock(c.StartedAt, now))
 	}
 	if rec.Cwd != "" {
-		who = append(who, shortPath(rec.Cwd, home))
+		who = append(who, oneLine(shortPath(rec.Cwd, home)))
 	}
 	if c.GitCommit != "" {
 		g := c.GitBranch + " @ " + c.GitCommit
@@ -40,7 +41,7 @@ func Render(rec job.Record, c Card, notes []Note, fol []Follower, l Limits, all 
 		add(strings.Join(who, " · "))
 	}
 	if len(rec.Command) > 0 {
-		add("command:   " + clip(strings.Join(rec.Command, " "), maxCommand))
+		add("command:   " + clip(oneLine(strings.Join(rec.Command, " ")), maxCommand))
 	}
 	if c.Goal != "" {
 		add("goal:      " + c.Goal)
@@ -143,6 +144,20 @@ func shortPath(p, home string) string {
 		}
 	}
 	return p
+}
+
+// oneLine shows line breaks as ⏎ and other control characters as
+// spaces, so recorded text (a multi-line `python -c`) keeps to its line.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n':
+			return '⏎'
+		case unicode.IsControl(r):
+			return ' '
+		}
+		return r
+	}, s)
 }
 
 func clip(s string, max int) string {

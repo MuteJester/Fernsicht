@@ -46,7 +46,6 @@ func (s *runSetup) writeStartCard(st *job.Store, rec *job.Record, detached bool)
 		StartedBy: card.WhoFromEnv(os.Getenv),
 		StartedAt: rec.StartedAt,
 	}
-	c.GitBranch, c.GitCommit, c.GitDirty = gitFacts(rec.Cwd)
 	var wake notify.Channel
 	if detached {
 		wake = codexWake(s.flags.noWake)
@@ -57,13 +56,38 @@ func (s *runSetup) writeStartCard(st *job.Store, rec *job.Record, detached bool)
 	}
 }
 
+// addGitFacts adds the git branch, commit and dirtiness of rec's folder
+// to its card in the background, so a slow repository never delays the
+// command's start. The returned func waits for it (each git call is
+// bounded by 2 s).
+func addGitFacts(st *job.Store, rec *job.Record) (wait func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		branch, commit, dirty := gitFacts(rec.Cwd)
+		if commit == "" {
+			return
+		}
+		dir := st.JobDir(rec.ID)
+		c, err := card.Read(dir)
+		if err != nil {
+			return
+		}
+		c.GitBranch, c.GitCommit, c.GitDirty = branch, commit, dirty
+		_ = card.Write(dir, c)
+	}()
+	return func() { <-done }
+}
+
 // gitFacts reads dir's branch, short commit and dirtiness, each within
 // 2 seconds; empty when dir is not a repository or git is missing.
 func gitFacts(dir string) (branch, commit string, dirty bool) {
 	git := func(args ...string) (string, bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+		// --no-optional-locks: never take .git/index.lock away from a
+		// commit running at the same time.
+		cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-C", dir}, args...)...)
 		cmd.WaitDelay = time.Second
 		out, err := cmd.Output()
 		return strings.TrimSpace(string(out)), err == nil

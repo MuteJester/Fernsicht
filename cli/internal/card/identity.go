@@ -14,9 +14,9 @@ func WhoFromEnv(getenv func(string) string) Who {
 	w := Who{ViaMCP: getenv("FERNSICHT_VIA") == "mcp"}
 	switch {
 	case getenv("CODEX_THREAD_ID") != "":
-		w.Kind, w.Session = "codex", getenv("CODEX_THREAD_ID")
+		w.Kind, w.Session = "codex", plainID(getenv("CODEX_THREAD_ID"))
 	case getenv("CLAUDECODE") == "1":
-		w.Kind, w.Session = "claude-code", getenv("CLAUDE_CODE_SESSION_ID")
+		w.Kind, w.Session = "claude-code", plainID(getenv("CLAUDE_CODE_SESSION_ID"))
 	case w.ViaMCP:
 		w.Kind = "mcp"
 	default:
@@ -27,6 +27,25 @@ func WhoFromEnv(getenv func(string) string) Who {
 	}
 	return w
 }
+
+// plainID keeps a session id printable on a card: at most 128
+// characters of [A-Za-z0-9._-], anything else replaced with _. Real
+// ids (UUIDs) pass unchanged.
+func plainID(s string) string {
+	r := []rune(s)
+	if len(r) > 128 {
+		r = r[:128]
+	}
+	for i, c := range r {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
+			r[i] = '_'
+		}
+	}
+	return string(r)
+}
+
+// PlainID reports whether s is already a plain session id.
+func PlainID(s string) bool { return s != "" && plainID(s) == s }
 
 func validName(s string) bool {
 	if len(s) > 32 {

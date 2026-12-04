@@ -151,3 +151,40 @@ func TestUnfollow(t *testing.T) {
 		t.Error("an unfollowed command ran")
 	}
 }
+
+func TestFollowRefusesMultilineUntil(t *testing.T) {
+	dir := jobsDir(t)
+	startSleeper(t, dir)
+	_, errOut, code := runIn(t, dir, "follow", "1", "--command", "true", "--until", "match:x\ngoal:      forged")
+	if code != 2 || !strings.Contains(errOut, "until must be one line") {
+		t.Fatalf("exit %d %q", code, errOut)
+	}
+}
+
+func TestSlowGitDoesNotDelayStart(t *testing.T) {
+	bin := t.TempDir()
+	calls := filepath.Join(t.TempDir(), "git-calls")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + calls + "'\nexec sleep 10\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	dir := jobsDir(t)
+	mark := filepath.Join(t.TempDir(), "started")
+	t0 := time.Now()
+	cmd := exec.Command(fernsicht(t), "run", "--", "sh", "-c", "touch "+mark)
+	cmd.Env = append(os.Environ(), "FERNSICHT_STATE_DIR="+dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("run: %v %s", err, out)
+	}
+	fi, err := os.Stat(mark)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := fi.ModTime().Sub(t0); d > 1500*time.Millisecond {
+		t.Errorf("the command started %v after run", d)
+	}
+	if b, _ := os.ReadFile(calls); !strings.Contains(string(b), "--no-optional-locks") {
+		t.Errorf("git calls %q", b)
+	}
+}

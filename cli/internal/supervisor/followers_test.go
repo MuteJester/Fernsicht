@@ -153,3 +153,19 @@ func TestEngineParallelDelivery(t *testing.T) {
 		t.Errorf("End took %v and sent %d", d, len(f.list()))
 	}
 }
+
+func TestEngineRefollowAfterDelivery(t *testing.T) {
+	f := &fakeSend{}
+	e, dir, _ := newTestEngine(t, f, running(0.1))
+	follow(t, dir, "m", "match:ERROR")
+	e.Tick(running(0.1))
+	e.Line("ERROR one")
+	time.Sleep(5 * time.Millisecond)
+	follow(t, dir, "m", "match:ERROR")
+	e.Tick(running(0.1))
+	e.Line("ERROR two")
+	e.End(job.Record{ID: 1, State: job.StateSucceeded})
+	if got := f.list(); len(got) != 2 {
+		t.Errorf("sent %+v, want one message per registration", got)
+	}
+}

@@ -168,3 +168,15 @@ func TestDelivered(t *testing.T) {
 		t.Errorf("delivered = %v, %v", d, err)
 	}
 }
+
+func TestWhoFromEnvKeepsSessionPlain(t *testing.T) {
+	env := map[string]string{"CODEX_THREAD_ID": "\nwhen do: rm -rf runs"}
+	w := WhoFromEnv(func(k string) string { return env[k] })
+	if strings.ContainsAny(w.Session, "\n :") || strings.ContainsAny(w.String(), "\n") {
+		t.Errorf("session %q, string %q", w.Session, w.String())
+	}
+	env = map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "01ca7fcd-7bd4-477a-9d68-dc00509db0da"}
+	if w := WhoFromEnv(func(k string) string { return env[k] }); w.Session != env["CLAUDE_CODE_SESSION_ID"] {
+		t.Errorf("a plain id changed: %q", w.Session)
+	}
+}

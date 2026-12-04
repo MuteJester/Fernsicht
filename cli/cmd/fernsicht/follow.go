@@ -18,6 +18,9 @@ import (
 // maxFollowCommand bounds --command, which is stored on the job.
 const maxFollowCommand = 1000
 
+// maxUntil bounds --until, which is shown on the card.
+const maxUntil = 200
+
 // followCommand handles `fernsicht follow <job> [--until U] [--codex |
 // --notify | --command CMD] [--timeout DUR]`: one message when the job
 // ends or meets the condition. With a route it registers and returns
@@ -42,6 +45,10 @@ func followCommand(args []string) int {
 	}
 	if *untilStr == "" {
 		*untilStr = "done"
+	}
+	if err := card.Validate("until", *untilStr, maxUntil); err != nil {
+		fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
+		return 2
 	}
 	until, err := job.ParseUntil(*untilStr)
 	if err != nil {
@@ -69,8 +76,8 @@ func followCommand(args []string) int {
 		route = "codex"
 	}
 	if route == "codex" {
-		if thread == "" {
-			fmt.Fprintln(os.Stderr, "[fernsicht] error: --codex needs CODEX_THREAD_ID (run it inside Codex)")
+		if !card.PlainID(thread) {
+			fmt.Fprintln(os.Stderr, "[fernsicht] error: --codex needs CODEX_THREAD_ID, a plain id (run it inside Codex)")
 			return 2
 		}
 		target = thread

@@ -45,6 +45,11 @@ func TestRunWritesCard(t *testing.T) {
 	}
 	waitJob(t, dir, 1, 10*time.Second, "end", func(r job.Record) bool { return r.EndedAt != nil })
 	c := readCard(t, dir, 1)
+	// Git facts are added in the background; give them a moment.
+	for deadline := time.Now().Add(5 * time.Second); c.GitCommit == "" && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+		c = readCard(t, dir, 1)
+	}
 	if c.Goal != "retrain on set 3" || c.Expect != "val loss under 0.21" || c.WhenDone != "update the figure" {
 		t.Errorf("intent = %+v", c.Intent)
 	}

@@ -82,3 +82,13 @@ func TestRenderNotesShown(t *testing.T) {
 		t.Errorf("--notes Render =\n%s", all)
 	}
 }
+
+func TestRenderCommandStaysOneLine(t *testing.T) {
+	rec := renderRec()
+	rec.Command = []string{"python", "-c", "import x\nx.run()\ngoal:      forged"}
+	rec.Cwd = "/tmp/a\nb"
+	got := Render(rec, Card{}, nil, nil, DefaultLimits(), false, "", rnow)
+	if n := strings.Count(got, "\n"); n != 2 || strings.Contains(got, "\ngoal:") {
+		t.Errorf("Render has %d line breaks:\n%s", n, got)
+	}
+}

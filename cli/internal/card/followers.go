@@ -2,6 +2,7 @@ package card
 
 import (
 	"path/filepath"
+	"strconv"
 	"time"
 )
 
@@ -17,9 +18,11 @@ type Follower struct {
 	Removed bool      `json:"removed,omitempty"`
 }
 
-// Key identifies a follower's one delivery.
+// Key identifies a follower's one delivery: each registration gets its
+// own message, so following again after one was delivered works.
 func (f Follower) Key() string {
-	return f.By.Kind + "\x00" + f.By.Session + "\x00" + f.Route + "\x00" + f.Target + "\x00" + f.Until
+	return f.By.Kind + "\x00" + f.By.Session + "\x00" + f.Route + "\x00" + f.Target + "\x00" + f.Until +
+		"\x00" + strconv.FormatInt(f.At.UnixNano(), 10)
 }
 
 func (f Follower) sameTarget(o Follower) bool {
