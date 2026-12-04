@@ -127,6 +127,14 @@ func (c Config) checkStateDir(_ context.Context) Result {
 // detachedStartBudget is how long a detached demo job gets to succeed.
 const detachedStartBudget = 5 * time.Second
 
+// detachedCheckArgs runs the demo worker as a quiet detached job in
+// state: no alerts and no message to an agent session, since the store
+// is deleted when the check ends.
+func detachedCheckArgs(exe, state string) []string {
+	return []string{"run", "-d", "--quiet", "--no-notify", "--no-wake", "--name", "doctor-check",
+		"--state-dir", state, "--", exe, "__demo-worker"}
+}
+
 func (c Config) checkDetachedStart(ctx context.Context) Result {
 	if c.Exe == "" {
 		return Result{StatusWarn, "could not resolve executable path", ""}
@@ -138,8 +146,7 @@ func (c Config) checkDetachedStart(ctx context.Context) Result {
 	defer os.RemoveAll(tmp)
 	state := filepath.Join(tmp, "state")
 
-	cmd := exec.CommandContext(ctx, c.Exe, "run", "-d", "--quiet", "--name", "doctor-check",
-		"--state-dir", state, "--", c.Exe, "__demo-worker")
+	cmd := exec.CommandContext(ctx, c.Exe, detachedCheckArgs(c.Exe, state)...)
 	cmd.Env = append(os.Environ(), "FERNSICHT_DEMO_STEPS=1", "FERNSICHT_DEMO_INTERVAL_MS=10")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return Result{StatusFail, fmt.Sprintf("run -d failed: %v: %s", err, strings.TrimSpace(string(out))),

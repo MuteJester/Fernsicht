@@ -141,3 +141,19 @@ func TestCheckNotify(t *testing.T) {
 		t.Errorf("invalid: %+v", r)
 	}
 }
+
+// The doctor's check job never alerts or messages an agent session: it
+// lives in a temporary store that is gone when the message arrives.
+func TestDetachedCheckIsSilent(t *testing.T) {
+	args := detachedCheckArgs("/bin/fernsicht", "/tmp/s")
+	has := map[string]bool{}
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		has[a] = true
+	}
+	if !has["--no-wake"] || !has["--no-notify"] {
+		t.Errorf("doctor check args %q lack --no-wake or --no-notify", args)
+	}
+}
