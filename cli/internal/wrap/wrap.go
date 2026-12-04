@@ -316,21 +316,30 @@ func runPipe(ctx context.Context, cmd *exec.Cmd, opts Options, result *Result) e
 	pumpOut := newPump(opts, opts.Stdout, registry, confidence, tui, killCmd)
 	pumpErr := newPump(opts, opts.Stderr, registry, confidence, tui, killCmd)
 
+	gOut, gErr := &gate{w: pumpOut}, &gate{w: pumpErr}
 	var pumpWg sync.WaitGroup
 	pumpWg.Add(2)
 	go func() {
 		defer pumpWg.Done()
-		_, _ = io.Copy(pumpOut, stdoutR)
-		pumpOut.Flush()
+		_, _ = io.Copy(gOut, stdoutR)
+		gOut.do(pumpOut.Flush)
 	}()
 	go func() {
 		defer pumpWg.Done()
-		_, _ = io.Copy(pumpErr, stderrR)
-		pumpErr.Flush()
+		_, _ = io.Copy(gErr, stderrR)
+		gErr.do(pumpErr.Flush)
 	}()
+	pumpsDone := make(chan struct{})
+	go func() { pumpWg.Wait(); close(pumpsDone) }()
 
 	waitErr := waitFor(cmd)
-	pumpWg.Wait()
+	// A background child may hold the pipes open; stop recording after
+	// the grace (see drainGrace). Closing a read end a goroutine is
+	// still reading from can block, so close them in the background.
+	waitOrGrace(pumpsDone)
+	gOut.shut(pumpOut.Flush)
+	gErr.shut(pumpErr.Flush)
+	go func() { stdoutR.Close(); stderrR.Close() }()
 
 	// Strict-magic: the pump records the first violation. Surface it
 	// so Run can convert to exit 250.
@@ -351,10 +360,6 @@ func runPipe(ctx context.Context, cmd *exec.Cmd, opts Options, result *Result) e
 // pty stream — we can't separate them. Most tools that print progress
 // write it to one of them, and users who need separation can pass
 // --no-pty.
-// ptyDrainGrace is how long runPty waits for the pty to drain after the
-// command exits before closing the master (see runPty).
-const ptyDrainGrace = 2 * time.Second
-
 func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result) error {
 	cmd := *cmdPtr
 	master, err := startPty(cmd, opts.PtyCols, opts.PtyRows)
@@ -379,7 +384,10 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 		*cmdPtr = fresh
 		return runPipe(ctx, fresh, opts, result)
 	}
-	defer master.Close()
+	// Closing a blocking fd waits for a read in progress, and the pump
+	// may still be blocked reading the master when Run gives up on it
+	// (see drainGrace): close it in the background.
+	defer func() { go master.Close() }()
 	if opts.OnStart != nil && cmd.Process != nil {
 		opts.OnStart(cmd.Process.Pid)
 	}
@@ -391,11 +399,12 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 	killCmd := func() { _ = signalGroup(cmd, syscall.SIGTERM) }
 	pump := newPump(opts, opts.Stdout, registry, confidence, tui, killCmd)
 
+	g := &gate{w: pump}
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
-		_, _ = io.Copy(pump, master)
-		pump.Flush()
+		_, _ = io.Copy(g, master)
+		g.do(pump.Flush)
 	}()
 
 	// Caller stdin → master. We don't WaitGroup this one — if stdin
@@ -410,22 +419,17 @@ func runPty(ctx context.Context, cmdPtr **exec.Cmd, opts Options, result *Result
 	}()
 
 	if err := waitFor(cmd); err != nil {
+		g.shut(func() {})
 		return err
 	}
 
 	// Let the pump drain what the command wrote before it exited: the
 	// master returns the buffered bytes and then EIO once the slave is
-	// gone. Closing it first discards that output. After ptyDrainGrace
-	// we close the master anyway, but that does not unblock a read on
-	// this (non-pollable) fd: a background child that keeps the slave
-	// open still holds Run until it exits, as before this drain existed.
-	// Bounding that needs a pollable master with a read deadline.
-	select {
-	case <-drained:
-	case <-time.After(ptyDrainGrace):
-	}
-	_ = master.Close()
-	<-drained
+	// gone. A background child that keeps the slave open holds the
+	// master's reads for as long as it lives, so after drainGrace stop
+	// recording and return; the job ends when its command does.
+	waitOrGrace(drained)
+	g.shut(pump.Flush)
 
 	if e := pump.FatalErr(); e != nil {
 		result.strictMagicErr = e
