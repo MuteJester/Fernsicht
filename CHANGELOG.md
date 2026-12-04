@@ -32,6 +32,13 @@ you set up.
   error lines, output) under the state directory, mode `0700`, files
   `0600`. `run -d` (`--detach`) runs it under a detached supervisor and
   returns; `--name` names it.
+- **Stuck or busy.** A job is stalled only when its progress (or
+  output) stops for the stall window and its processes' CPU stays
+  idle; a quiet job still computing is `busy` (`cpu_busy_at`, `busy`
+  in `job.json`) and its digest says `quiet for 25m, CPU busy`.
+- **Codex wake** (experimental). A `run -d` job started from a Codex
+  session runs `codex queue` to message that session when it ends or
+  first stalls; `--no-wake` turns it off.
 - **New commands:** `ls`, `status`, `wait`, `watch`, `logs` and `stop`.
   A job is addressed by number, name or `last`.
 - **`wait` exit codes** an agent can branch on: 0 succeeded, 1 failed,

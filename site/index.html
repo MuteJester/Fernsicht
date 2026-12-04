@@ -42,8 +42,8 @@
     <h1>Fernsicht</h1>
   </header>
 
-  <p class="lede">A local job supervisor for long-running commands, built for AI agents and humans.</p>
-  <p class="muted">Start a job, check on it, get told when it ends or stalls. No server, no signup, no code changes.</p>
+  <p class="lede">Your agent starts a 6-hour run. You, and the next agent session, find out whether it finished, failed or got stuck.</p>
+  <p class="muted">A local job supervisor for long-running commands. No server, no signup, no code changes.</p>
 
   <h2>Install</h2>
   <p class="muted">Fernsicht 1.0 is in development. Until it ships, build it from source (Go 1.26+). Release binaries, Homebrew and Scoop arrive with 1.0.</p>
@@ -57,9 +57,10 @@ fernsicht logs train                                 # its output</code></pre>
 
   <h2>Why</h2>
   <ul>
-    <li><strong>Built for agents.</strong> <code>wait</code> exits with a stable code (0 succeeded, 1 failed, 3 stalled), so an agent stops polling and spending tokens while a job runs.</li>
-    <li><strong>Jobs outlive sessions.</strong> A job keeps running after the terminal or agent session that started it is gone; <code>fernsicht ls</code> finds it later.</li>
-    <li><strong>Stuck or just slow?</strong> Stall detection reports a job whose progress or output stops.</li>
+    <li><strong>Jobs outlive sessions.</strong> A job keeps running after the terminal or agent session that started it is gone; the next session, any agent's or yours, finds it with <code>fernsicht ls</code>.</li>
+    <li><strong>One list for every agent and for you.</strong> Claude Code, Codex, Cursor, MCP clients and your terminal see the same jobs.</li>
+    <li><strong>Stuck or just slow?</strong> A job is stalled when its progress or output stops <em>and</em> its CPU goes idle, so a silent compute phase is not a false alarm. <code>wait</code> exits with a code an agent can branch on (0 succeeded, 1 failed, 3 stalled).</li>
+    <li><strong>Tells you, wakes Codex.</strong> A phone or desktop alert when a job fails, stalls or finishes; a job started from Codex messages that session.</li>
     <li><strong>No code changes.</strong> tqdm bars, <code>[n/N]</code>, <code>Epoch n/N</code> and percent lines are detected automatically.</li>
     <li><strong>Nothing leaves your machine</strong> except the alerts you set up. Job state is plain files in a local directory.</li>
   </ul>

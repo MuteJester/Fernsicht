@@ -5,7 +5,7 @@
 <h1 align="center">Fernsicht</h1>
 
 <p align="center">
-  A local job supervisor for long-running commands, built for AI agents and humans. Start a job, check on it, get told when it ends or stalls. No server, no signup, no code changes.
+  Your agent starts a 6-hour run. You, and the next agent session, find out whether it finished, failed or got stuck. A local job supervisor for long-running commands: no server, no signup, no code changes.
 </p>
 
 <p align="center">
@@ -28,15 +28,17 @@
 
 ## Why Fernsicht
 
-You (or your coding agent) kicked off a 6-hour training run, a nightly ETL, or a long bioinformatics pipeline. You want to know whether it's still alive, how far along it is and whether it got stuck — without babysitting a terminal and without instrumenting your code.
+Your coding agent starts a training run, a bioinformatics pipeline, a simulation or a two-hour test suite. Then the session ends, gets compacted or cleared, or you switch to another agent. Agents' own background commands live and die with their session, so nobody is left watching the job: did it finish, fail, or hang at 40% three hours ago?
 
-Fernsicht runs the command you already run as a local job and records its progress (%, ETA, rate), its output and how it ended.
+Fernsicht runs the command as a local job and records its progress (%, ETA, rate), its error lines and how it ended.
 
-- **Built for agents and humans.** `fernsicht run -d` starts a job in the background and returns; `fernsicht wait` blocks until it ends or stalls and exits with a stable code (0 succeeded, 1 failed, 3 stalled, ...); `fernsicht ls` lists every job.
-- **Stall detection.** A job whose progress stops advancing, or whose output goes quiet, is reported as stalled instead of silently eating your night.
-- **No code changes.** `fernsicht run -- your-command` auto-detects tqdm bars and `[n/N]`, `N/M`, `N of M`, `Epoch n/N` and percent progress lines.
-- **Tells you.** A phone push (ntfy), a desktop notification, a webhook or your own command when a job fails, stalls or finishes. Set it up once; every job is covered, including the ones your agent starts.
-- **Local.** Job state is plain files on your machine; nothing leaves it except the alerts you set up. No account, no service to run.
+- **Outlives the session.** `fernsicht run -d` starts the job and returns. It keeps running when the agent's session ends, and the next session (any agent's, or yours) sees how it went with `fernsicht ls`.
+- **One list for every agent and for you.** Claude Code, Codex, Cursor, an MCP client and your terminal all see the same jobs.
+- **Stuck or just slow.** A job is stalled when its progress (or output) stops advancing **and** its CPU goes idle, so a silent evaluation phase after training is not a false alarm. `fernsicht wait` exits with a code an agent can branch on (0 succeeded, 1 failed, 3 stalled, ...).
+- **Short answers.** A few lines with the progress and the error lines, never 10,000 lines of progress bar in the agent's context.
+- **Tells you.** A phone push (ntfy), a desktop notification, a webhook or your own command when a job fails, stalls or finishes, including the jobs your agent starts while you are away.
+- **Wakes Codex.** A job started from a Codex session messages that session when it ends or stalls, so the agent does not poll.
+- **No code changes, nothing leaves your machine.** It auto-detects tqdm bars and `[n/N]`, `N/M`, `N of M`, `Epoch n/N` and percent progress lines. Job state is plain files; nothing is sent except the alerts you set up.
 
 ## Quick Start
 
@@ -147,6 +149,8 @@ It adds two things:
 ```bash
 fernsicht agents install                   # adds a short instructions block to ./AGENTS.md
 ```
+
+In Codex (experimental), a job started with `fernsicht run -d` also messages the session that started it when it ends or on its first stall, through `codex queue`, so the agent can end its turn instead of waiting. `--no-wake` turns that off for a job; see [Codex wake](cli/docs/cli.md#codex-wake).
 
 **Gemini CLI:** `fernsicht agents install --file GEMINI.md`.
 

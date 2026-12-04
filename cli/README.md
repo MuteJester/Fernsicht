@@ -1,8 +1,9 @@
 # fernsicht CLI
 
-Run any command as a job you can check on later. No SDK, no code
-change, no account, no server: a job is a directory of plain files on
-your machine.
+Run a long command, often one your coding agent starts, as a job that
+outlives the session: you and the next session can check whether it
+finished, failed or got stuck. No SDK, no code change, no account, no
+server: a job is a directory of plain files on your machine.
 
 ```bash
 fernsicht run -d --name train -- python train.py   # start it in the background
