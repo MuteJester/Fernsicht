@@ -32,7 +32,11 @@ func TestMCPJobLifecycle(t *testing.T) {
 	}
 	out, _, _ := RunIn(t, state, "status", "mcpjob", "--json")
 	var rec struct{ Cwd string }
-	if err := json.Unmarshal([]byte(out), &rec); err != nil || rec.Cwd != work {
+	err := json.Unmarshal([]byte(out), &rec)
+	// macOS temp dirs are behind a symlink (/var -> /private/var).
+	want, _ := filepath.EvalSymlinks(work)
+	got, _ := filepath.EvalSymlinks(rec.Cwd)
+	if err != nil || got != want {
 		t.Errorf("job cwd = %q (%v), want %q", rec.Cwd, err, work)
 	}
 }

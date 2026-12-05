@@ -95,7 +95,9 @@ func resolveDir(p, configPath string) string {
 			return filepath.Join(home, p[1:])
 		}
 	}
-	if filepath.IsAbs(p) {
+	// Rooted paths stay as written: on Windows "/srv/x" has no drive
+	// letter, so it is not absolute, but it is not relative either.
+	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || filepath.VolumeName(p) != "" {
 		return p
 	}
 	base := filepath.Dir(configPath)

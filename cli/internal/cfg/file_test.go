@@ -224,3 +224,15 @@ func TestLoadStateDirTilde(t *testing.T) {
 		t.Errorf("state_dir = %q, want %q", f.Jobs.StateDir, want)
 	}
 }
+
+func TestResolveDirKeepsRootedPaths(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "c.toml")
+	for _, p := range []string{"/srv/fs-state", `\srv\fs-state`} {
+		if filepath.Separator == '/' && p[0] == '\\' {
+			continue
+		}
+		if got := resolveDir(p, cfgPath); got != p {
+			t.Errorf("resolveDir(%q) = %q, want it unchanged (rooted)", p, got)
+		}
+	}
+}
