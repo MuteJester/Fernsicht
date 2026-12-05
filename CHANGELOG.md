@@ -28,6 +28,8 @@ you set up.
 
 ### Added
 
+- **Windows on ARM**: a `fernsicht-windows-arm64.exe` binary, a
+  `win_arm64` wheel and Scoop `arm64`; `install.ps1` picks it.
 - **Jobs.** Every `fernsicht run` records a job (state, progress, ETA,
   error lines, output) under the state directory, mode `0700`, files
   `0600`. `run -d` (`--detach`) runs it under a detached supervisor and

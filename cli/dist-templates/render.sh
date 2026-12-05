@@ -23,6 +23,7 @@ SHA_DARWIN_ARM64="$(sha_of fernsicht-darwin-arm64)"
 SHA_LINUX_AMD64="$(sha_of fernsicht-linux-amd64)"
 SHA_LINUX_ARM64="$(sha_of fernsicht-linux-arm64)"
 SHA_WINDOWS_AMD64="$(sha_of fernsicht-windows-amd64.exe)"
+SHA_WINDOWS_ARM64="$(sha_of fernsicht-windows-arm64.exe)"
 
 for tmpl in "$here/fernsicht.rb.tmpl" "$here/fernsicht.json.tmpl"; do
   out="$dist/$(basename "${tmpl%.tmpl}")"
@@ -34,6 +35,7 @@ for tmpl in "$here/fernsicht.rb.tmpl" "$here/fernsicht.json.tmpl"; do
     -e "s|__SHA_LINUX_AMD64__|$SHA_LINUX_AMD64|g" \
     -e "s|__SHA_LINUX_ARM64__|$SHA_LINUX_ARM64|g" \
     -e "s|__SHA_WINDOWS_AMD64__|$SHA_WINDOWS_AMD64|g" \
+    -e "s|__SHA_WINDOWS_ARM64__|$SHA_WINDOWS_ARM64|g" \
     "$tmpl" > "$out"
   echo "→ $out"
 done

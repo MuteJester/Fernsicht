@@ -5,7 +5,7 @@
 #   1. Preflight — run all tests on the tag commit + assert tag matches
 #      the manifest version + verify the build is reproducible.
 #      Phase 0 (safety rails) of the release-pipeline plan.
-#   2. Cross-compile for 5 platforms (linux/macOS/Windows × amd64/arm64).
+#   2. Cross-compile for 6 platforms (linux/macOS/Windows × amd64/arm64).
 #   3. Generate SHA256SUMS.
 #   4. Sign every artifact with cosign keyless (GitHub OIDC + Sigstore).
 #   5. Create a GitHub release and upload all artifacts + signatures.
@@ -218,6 +218,7 @@ jobs:
             fernsicht-linux-amd64
             fernsicht-linux-arm64
             fernsicht-windows-amd64.exe
+            fernsicht-windows-arm64.exe
             SHA256SUMS
             install.sh
             install.ps1
@@ -280,6 +281,7 @@ jobs:
                        fernsicht-linux-amd64 \
                        fernsicht-linux-arm64 \
                        fernsicht-windows-amd64.exe \
+                       fernsicht-windows-arm64.exe \
                        SHA256SUMS \
                        install.sh \
                        install.ps1 \
@@ -383,6 +385,7 @@ jobs:
             fernsicht-linux-amd64
             fernsicht-linux-arm64
             fernsicht-windows-amd64.exe
+            fernsicht-windows-arm64.exe
             SHA256SUMS
             install.sh
             install.ps1

@@ -29,6 +29,7 @@ PLATFORM_TAGS: dict[str, str] = {
     "fernsicht-darwin-amd64": "macosx_12_0_x86_64",
     "fernsicht-darwin-arm64": "macosx_12_0_arm64",
     "fernsicht-windows-amd64.exe": "win_amd64",
+    "fernsicht-windows-arm64.exe": "win_arm64",
 }
 
 _EPOCH = (1980, 1, 1, 0, 0, 0)

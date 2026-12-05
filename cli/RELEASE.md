@@ -42,6 +42,7 @@ Five static binaries (no CGO, no runtime dependencies):
 | macOS Intel | `fernsicht-darwin-amd64` |
 | macOS Apple Silicon | `fernsicht-darwin-arm64` |
 | Windows x86-64 | `fernsicht-windows-amd64.exe` |
+| Windows ARM64 | `fernsicht-windows-arm64.exe` |
 
 Plus per-binary signature artifacts (`.sig`) + Sigstore certificates
 (`.cert`), and a single `SHA256SUMS` file covering all binaries.

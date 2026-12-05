@@ -29,6 +29,7 @@ EXPECTED = {
     "fernsicht-darwin-amd64": "macosx_12_0_x86_64",
     "fernsicht-darwin-arm64": "macosx_12_0_arm64",
     "fernsicht-windows-amd64.exe": "win_amd64",
+    "fernsicht-windows-arm64.exe": "win_arm64",
 }
 
 

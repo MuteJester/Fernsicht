@@ -36,11 +36,11 @@ def binary(tmp_path_factory) -> bytes:
     return out.read_bytes()
 
 
-def _install(tmp: Path, data: bytes, sums_of: bytes) -> subprocess.CompletedProcess:
+def _install(tmp: Path, data: bytes, sums_of: bytes, asset: str = ASSET, arch: str = "") -> subprocess.CompletedProcess:
     rel = tmp / "rel" / "download" / "cli" / f"v{VERSION}"
     rel.mkdir(parents=True)
-    (rel / ASSET).write_bytes(data)
-    (rel / "SHA256SUMS").write_text(f"{hashlib.sha256(sums_of).hexdigest()}  {ASSET}\n")
+    (rel / asset).write_bytes(data)
+    (rel / "SHA256SUMS").write_text(f"{hashlib.sha256(sums_of).hexdigest()}  {asset}\n")
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp / "rel"))
     handler.log_message = lambda *a, **k: None
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -49,6 +49,8 @@ def _install(tmp: Path, data: bytes, sums_of: bytes) -> subprocess.CompletedProc
                BASE_URL=f"http://127.0.0.1:{srv.server_address[1]}",
                VERSION=f"cli/v{VERSION}",
                INSTALL_DIR=str(tmp / "inst"))
+    if arch:
+        env["FERNSICHT_ARCH"] = arch
     try:
         return subprocess.run(
             [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(CLI / "install.ps1")],
@@ -64,6 +66,15 @@ def test_install_ps1_installs(tmp_path, binary):
     exe = tmp_path / "inst" / "fernsicht.exe"
     out = subprocess.run([str(exe), "--version"], capture_output=True, text=True, check=True).stdout
     assert out.splitlines()[0] == f"fernsicht {VERSION}"
+
+
+def test_install_ps1_picks_the_arm64_binary(tmp_path, binary):
+    # ARCH stands in for an ARM64 machine; the file served is the amd64
+    # build under the arm64 name, so it still runs here.
+    r = _install(tmp_path, binary, binary, asset="fernsicht-windows-arm64.exe", arch="arm64")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "fernsicht-windows-arm64.exe" in r.stdout
+    assert (tmp_path / "inst" / "fernsicht.exe").exists()
 
 
 def test_install_ps1_refuses_bad_checksum(tmp_path, binary):

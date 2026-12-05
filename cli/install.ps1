@@ -8,9 +8,10 @@
 #   $env:INSTALL_DIR   — install location (default: $env:LOCALAPPDATA\fernsicht\bin).
 #   $env:SKIP_VERIFY   — if "1", skip SHA256 verification (NOT recommended).
 #   $env:BASE_URL      — override the GitHub release host (testing only).
+#   $env:FERNSICHT_ARCH — amd64 or arm64 instead of detecting it.
 #
 # Behavior parity with install.sh:
-#   1. Detect arch (Windows is amd64 only for now).
+#   1. Detect arch (amd64 or arm64; $env:FERNSICHT_ARCH overrides).
 #   2. Resolve install dir; create if missing.
 #   3. Download SHA256SUMS for the chosen release.
 #   4. Download the platform binary.
@@ -46,12 +47,24 @@ function Ok($msg)    { Write-Host "✓ $msg" -ForegroundColor Green }
 
 # --- Detect platform ---
 
-$arch = (Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).OSArchitecture
-if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
-if ($arch -notmatch 'x64|AMD64|64') {
-    Fail "Unsupported architecture: $arch (only amd64 / x86_64 supported on Windows for now)"
+# An x64 PowerShell on an ARM64 machine sees PROCESSOR_ARCHITECTURE
+# AMD64; PROCESSOR_ARCHITEW6432 and the OS architecture tell the truth.
+$arch = $env:FERNSICHT_ARCH
+if (-not $arch) {
+    $os = (Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).OSArchitecture
+    if ($os -match 'ARM' -or $env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') {
+        $arch = 'arm64'
+    } elseif ($os -match '64' -or $env:PROCESSOR_ARCHITECTURE -eq 'AMD64') {
+        $arch = 'amd64'
+    } else {
+        $arch = "$os $env:PROCESSOR_ARCHITECTURE"
+    }
 }
-$Platform = 'windows-amd64'
+switch -regex ($arch) {
+    '^(arm64|aarch64)$' { $Platform = 'windows-arm64' }
+    '^(amd64|x64|x86_64)$' { $Platform = 'windows-amd64' }
+    default { Fail "Unsupported architecture: $arch (fernsicht ships amd64 and arm64 for Windows)" }
+}
 $AssetName = "$BinName-$Platform.exe"
 $BinTarget = Join-Path $InstallDir "$BinName.exe"
 

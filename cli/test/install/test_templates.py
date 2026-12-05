@@ -14,7 +14,7 @@ import pytest
 CLI = Path(__file__).resolve().parents[2]
 RENDER = CLI / "dist-templates" / "render.sh"
 ASSETS = ["fernsicht-darwin-amd64", "fernsicht-darwin-arm64", "fernsicht-linux-amd64",
-          "fernsicht-linux-arm64", "fernsicht-windows-amd64.exe"]
+          "fernsicht-linux-arm64", "fernsicht-windows-amd64.exe", "fernsicht-windows-arm64.exe"]
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="render.sh is POSIX sh")
 
@@ -42,6 +42,13 @@ def test_scoop_manifest(rendered):
     arch = m["architecture"]["64bit"]
     assert arch["url"].endswith("/download/cli/v1.0.0/fernsicht-windows-amd64.exe")
     assert arch["hash"] == _sha(5)[:64]
+    arm = m["architecture"]["arm64"]
+    assert arm["url"].endswith("/download/cli/v1.0.0/fernsicht-windows-arm64.exe")
+    assert arm["hash"] == _sha(6)[:64]
+    assert arm["bin"] == [["fernsicht-windows-arm64.exe", "fernsicht"]]
+    auto = m["autoupdate"]["architecture"]["arm64"]
+    assert auto["url"].endswith("fernsicht-windows-arm64.exe")
+    assert "fernsicht-windows-arm64" in auto["hash"]["regex"]
 
 
 def test_brew_formula(rendered):

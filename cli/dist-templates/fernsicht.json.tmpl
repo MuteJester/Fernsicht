@@ -11,6 +11,13 @@
       "bin": [
         ["fernsicht-windows-amd64.exe", "fernsicht"]
       ]
+    },
+    "arm64": {
+      "url": "https://github.com/MuteJester/Fernsicht/releases/download/__TAG__/fernsicht-windows-arm64.exe",
+      "hash": "__SHA_WINDOWS_ARM64__",
+      "bin": [
+        ["fernsicht-windows-arm64.exe", "fernsicht"]
+      ]
     }
   },
   "checkver": {
@@ -24,6 +31,13 @@
         "hash": {
           "url": "$baseurl/SHA256SUMS",
           "regex": "(?<sha>[a-f0-9]+)\\s+fernsicht-windows-amd64\\.exe"
+        }
+      },
+      "arm64": {
+        "url": "https://github.com/MuteJester/Fernsicht/releases/download/cli/v$version/fernsicht-windows-arm64.exe",
+        "hash": {
+          "url": "$baseurl/SHA256SUMS",
+          "regex": "(?<sha>[a-f0-9]+)\\s+fernsicht-windows-arm64\\.exe"
         }
       }
     }

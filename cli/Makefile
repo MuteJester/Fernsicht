@@ -39,7 +39,7 @@ STRIP_FLAGS   := -trimpath -buildvcs=false -ldflags="$(STRIP_LDFLAGS)"
 export CGO_ENABLED := 0
 
 # Release platforms.
-PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
+PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
 .PHONY: all build build-stripped install test check vet size clean help \
         release cross-compile dist sha256sums verify-repro
