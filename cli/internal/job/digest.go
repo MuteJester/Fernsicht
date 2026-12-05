@@ -14,7 +14,9 @@ const (
 	digestSep       = " · "
 )
 
-// FormatDuration renders d compactly: 4s, 38m, 1h12m, 2d3h.
+// FormatDuration renders d compactly: 4s, 1m25s, 38m, 1h12m, 2d3h.
+// Under 10 minutes it keeps the seconds, where a floored minute would
+// be off by up to half.
 func FormatDuration(d time.Duration) string {
 	if d < 0 {
 		d = 0
@@ -22,6 +24,11 @@ func FormatDuration(d time.Duration) string {
 	switch {
 	case d < time.Minute:
 		return fmt.Sprintf("%ds", int(d/time.Second))
+	case d < 10*time.Minute:
+		if s := int(d % time.Minute / time.Second); s > 0 {
+			return fmt.Sprintf("%dm%ds", int(d/time.Minute), s)
+		}
+		return fmt.Sprintf("%dm", int(d/time.Minute))
 	case d < time.Hour:
 		return fmt.Sprintf("%dm", int(d/time.Minute))
 	case d < 24*time.Hour:

@@ -51,6 +51,8 @@ Fernsicht runs the command as a local job and records its progress (%, ETA, rate
 go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main
 ```
 
+`go install` puts the binary in `$(go env GOPATH)/bin` (usually `~/go/bin`); if `fernsicht --version` says "command not found", add that folder to your `PATH`, e.g. `export PATH="$PATH:$(go env GOPATH)/bin"` in your shell profile.
+
 Once 1.0 is out:
 
 **macOS / Linux**

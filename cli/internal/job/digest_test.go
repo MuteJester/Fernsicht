@@ -9,13 +9,17 @@ import (
 
 func TestFormatDuration(t *testing.T) {
 	cases := map[time.Duration]string{
-		4 * time.Second:  "4s",
-		59 * time.Second: "59s",
-		38 * time.Minute: "38m",
-		72 * time.Minute: "1h12m",
-		51 * time.Hour:   "2d3h",
-		-5 * time.Second: "0s",
-		90 * time.Second: "1m",
+		4 * time.Second:                 "4s",
+		59 * time.Second:                "59s",
+		38 * time.Minute:                "38m",
+		72 * time.Minute:                "1h12m",
+		51 * time.Hour:                  "2d3h",
+		-5 * time.Second:                "0s",
+		90 * time.Second:                "1m30s",
+		85 * time.Second:                "1m25s",
+		120 * time.Second:               "2m",
+		9*time.Minute + 59*time.Second:  "9m59s",
+		10*time.Minute + 30*time.Second: "10m",
 	}
 	for d, want := range cases {
 		if got := FormatDuration(d); got != want {

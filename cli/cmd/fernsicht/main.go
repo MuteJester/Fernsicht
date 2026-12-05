@@ -26,6 +26,8 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"runtime/debug"
+	"strings"
 )
 
 // version is overridden at link time via -ldflags="-X main.version=...".
@@ -36,6 +38,51 @@ var commit = "dev"
 
 // buildDate is the build timestamp, set via -ldflags at release time.
 var buildDate = "unknown"
+
+func init() {
+	bi, ok := debug.ReadBuildInfo()
+	version, commit, buildDate = buildVersion(version, commit, buildDate, bi, ok)
+}
+
+// buildVersion fills in what -ldflags did not set from the Go build
+// info: the module version of a `go install ...@ref` build, and the git
+// revision and time of any build from a checkout. Release builds (set
+// by -ldflags) are kept as they are.
+func buildVersion(v, c, d string, bi *debug.BuildInfo, ok bool) (string, string, string) {
+	if !ok || bi == nil {
+		return v, c, d
+	}
+	if v == "0.0.0-dev" {
+		if mv := bi.Main.Version; mv != "" && mv != "(devel)" {
+			v = strings.TrimPrefix(mv, "v")
+		}
+	}
+	var rev, at string
+	dirty := false
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.time":
+			at = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if c == "dev" && rev != "" {
+		if len(rev) > 7 {
+			rev = rev[:7]
+		}
+		if dirty {
+			rev += "-dirty"
+		}
+		c = rev
+	}
+	if d == "unknown" && at != "" {
+		d = at
+	}
+	return v, c, d
+}
 
 func main() {
 	if len(os.Args) < 2 {
