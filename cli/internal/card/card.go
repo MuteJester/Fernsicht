@@ -5,6 +5,7 @@ package card
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,12 +74,15 @@ func Read(dir string) (Card, error) {
 
 // appendLine appends v as one JSON line with a single write.
 func appendLine(path string, v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false) // <, > and & stay one byte each
+	if err := enc.Encode(v); err != nil {
 		return err
 	}
+	b := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	if len(b) >= maxLine {
-		return fmt.Errorf("card: line of %d bytes is too long", len(b))
+		return fmt.Errorf("card: entry of %d bytes is over the %d-byte limit: say it shorter", len(b), maxLine)
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {

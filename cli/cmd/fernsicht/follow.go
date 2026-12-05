@@ -18,6 +18,9 @@ import (
 // maxFollowCommand bounds --command, which is stored on the job.
 const maxFollowCommand = 1000
 
+// maxFollowCommandBytes keeps a registration under the 4 KB line limit.
+const maxFollowCommandBytes = 2000
+
 // maxUntil bounds --until, which is shown on the card.
 const maxUntil = 200
 
@@ -83,7 +86,11 @@ func followCommand(args []string) int {
 		target = thread
 	}
 	if route == "command" {
-		if err := card.Validate("command", target, maxFollowCommand); err != nil {
+		err := card.Validate("command", target, maxFollowCommand)
+		if err == nil && len(target) > maxFollowCommandBytes {
+			err = fmt.Errorf("command is %d bytes, the limit is %d: say it shorter", len(target), maxFollowCommandBytes)
+		}
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "[fernsicht] error: %v\n", err)
 			return 2
 		}
@@ -114,13 +121,46 @@ func followCommand(args []string) int {
 		return 0
 	}
 	f := card.Follower{At: time.Now(), By: me, Route: route, Target: target, Until: *untilStr}
-	if err := card.AddFollower(dir, f); err != nil {
+	ended, err := registerFollower(dir, f, func() job.Record {
+		cur, _ := resolveJobQuiet(h, rec.ID)
+		return cur
+	})
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: follow: %v\n", err)
 		return 1
+	}
+	if ended {
+		fmt.Printf("job %d ended meanwhile; nothing to follow\n", rec.ID)
+		return 0
 	}
 	fmt.Printf("following job %d (%s) until %s: one message by %s; stop with: fernsicht unfollow %d\n",
 		rec.ID, rec.DisplayName(), *untilStr, route, rec.ID)
 	return 0
+}
+
+// registerFollower adds f, then looks at the job again: a job that
+// ended meanwhile may have told its followers already, so f is taken
+// back and ended is true. (The supervisor writes the final record
+// before it reads the followers for the last time.)
+func registerFollower(dir string, f card.Follower, now func() job.Record) (ended bool, err error) {
+	if err := card.AddFollower(dir, f); err != nil {
+		return false, err
+	}
+	if !now().State.Terminal() {
+		return false, nil
+	}
+	undo := f
+	undo.At, undo.Removed, undo.Until = time.Now(), true, ""
+	return true, card.AddFollower(dir, undo)
+}
+
+// resolveJobQuiet is the job's assessed record now, without printing.
+func resolveJobQuiet(h *jobStoreHandle, id int) (job.Record, bool) {
+	rec, err := h.Read(id)
+	if err != nil {
+		return job.Record{}, false
+	}
+	return readerView(h.Store, *rec), true
 }
 
 // followBlocking waits like `wait` and prints the follower message.

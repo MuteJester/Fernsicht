@@ -31,6 +31,8 @@ type engine struct {
 	rec    func() job.Record
 	send   sendFunc
 	errLog io.Writer
+	// timeout bounds each send (notify.WakeTimeout).
+	timeout time.Duration
 
 	mu        sync.Mutex
 	size      int64 // followers.jsonl size at the last read
@@ -42,7 +44,7 @@ type engine struct {
 }
 
 func newEngine(dir string, rec func() job.Record, send sendFunc, errLog io.Writer) *engine {
-	e := &engine{dir: dir, rec: rec, send: send, errLog: errLog, size: -1, match: map[string]*regexp.Regexp{}}
+	e := &engine{dir: dir, rec: rec, send: send, errLog: errLog, timeout: notify.WakeTimeout, size: -1, match: map[string]*regexp.Regexp{}}
 	d, err := card.Delivered(dir)
 	if err != nil {
 		e.warn("followers: %v", err)
@@ -143,6 +145,17 @@ func (e *engine) End(r job.Record) {
 	e.wg.Wait()
 }
 
+// milestone says, without card text, what a milestone was.
+func milestone(r job.Record, until string, kind notify.Kind) string {
+	if kind != notify.KindMilestone {
+		return ""
+	}
+	if strings.HasPrefix(until, "progress:") && r.Progress != nil {
+		return fmt.Sprintf("reached %d%%", job.DisplayPercent(r.Progress.Fraction, r.State))
+	}
+	return "printed a matching line"
+}
+
 func reached(r job.Record, until string) bool {
 	f, err := strconv.ParseFloat(strings.TrimPrefix(until, "progress:"), 64)
 	return err == nil && r.Progress != nil && r.Progress.Fraction >= f
@@ -156,13 +169,17 @@ func (e *engine) fireLocked(f card.Follower, r job.Record, kind notify.Kind, met
 		e.warn("followers: %v", err)
 	}
 	c, _ := card.Read(e.dir)
-	ev := notify.Event{Kind: kind, Job: r, At: time.Now(), Text: card.Message(r, c, f.Until, met)}
+	ev := notify.Event{Kind: kind, Job: r, At: time.Now(), Text: card.Message(r, c, f.Until, met), What: milestone(r, f.Until, kind)}
+	timeout := e.timeout
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), notify.WakeTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		if err := e.send(ctx, f, ev); err != nil {
+			if ctx.Err() != nil {
+				err = fmt.Errorf("no answer within %s", timeout)
+			}
 			e.warn("follower %s (%s): %v", f.By, f.Route, err)
 		}
 	}()

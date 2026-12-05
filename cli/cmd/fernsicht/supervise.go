@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MuteJester/fernsicht/cli/internal/card"
 	"github.com/MuteJester/fernsicht/cli/internal/job"
 	"github.com/MuteJester/fernsicht/cli/internal/notify"
 	"github.com/MuteJester/fernsicht/cli/internal/supervisor"
@@ -87,7 +88,9 @@ func superviseCommand(args []string) int {
 // --no-wake, or when no codex binary is on PATH.
 func codexWake(off bool) notify.Channel {
 	thread := strings.TrimSpace(os.Getenv("CODEX_THREAD_ID"))
-	if off || thread == "" {
+	// The id goes into codex's argv (a cmd.exe script on some Windows
+	// installs): only a plain id is used.
+	if off || !card.PlainID(thread) {
 		return nil
 	}
 	exe, err := exec.LookPath("codex")

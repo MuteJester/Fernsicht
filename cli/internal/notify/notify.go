@@ -39,6 +39,9 @@ type Event struct {
 	// webhooks ignore it (it can hold card text, which stays on this
 	// machine).
 	Text string
+	// What says what a milestone was ("reached 52%", "printed a
+	// matching line"); never card text.
+	What string
 }
 
 // Channel sends alerts one way.
@@ -51,6 +54,12 @@ type Channel interface {
 func Message(e Event) (title, body string) {
 	r := e.Job
 	name := clean(r.DisplayName())
+	if e.Kind == KindMilestone && e.What != "" {
+		what := clean(e.What)
+		title = fmt.Sprintf("fernsicht: %s %s", name, what)
+		head := fmt.Sprintf("job %d %q %s after %s", r.ID, name, what, job.FormatDuration(secs(r.ElapsedSec)))
+		return title, strings.Join(append([]string{head}, tail(r)...), " · ")
+	}
 	if e.Kind == KindStall {
 		title = fmt.Sprintf("fernsicht: %s STALLED", name)
 		parts := []string{fmt.Sprintf("job %d %q no progress for %s", r.ID, name, job.FormatDuration(stalledFor(e)))}

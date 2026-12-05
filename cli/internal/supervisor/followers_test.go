@@ -3,6 +3,8 @@ package supervisor
 import (
 	"bytes"
 	"context"
+	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -167,5 +169,40 @@ func TestEngineRefollowAfterDelivery(t *testing.T) {
 	e.End(job.Record{ID: 1, State: job.StateSucceeded})
 	if got := f.list(); len(got) != 2 {
 		t.Errorf("sent %+v, want one message per registration", got)
+	}
+}
+
+func TestEngineWarnsNoAnswer(t *testing.T) {
+	dir := t.TempDir()
+	var log bytes.Buffer
+	hang := func(ctx context.Context, _ card.Follower, _ notify.Event) error {
+		<-ctx.Done()
+		return errors.New("signal: killed")
+	}
+	e := newEngine(dir, func() job.Record { return running(0.1) }, hang, &log)
+	e.timeout = 50 * time.Millisecond
+	follow(t, dir, "h", "done")
+	e.End(job.Record{ID: 1, State: job.StateSucceeded})
+	if !strings.Contains(log.String(), "no answer within 50ms") {
+		t.Errorf("log %q", log.String())
+	}
+}
+
+func TestEngineMilestoneSaysWhat(t *testing.T) {
+	var got notify.Event
+	var mu sync.Mutex
+	send := func(_ context.Context, _ card.Follower, e notify.Event) error {
+		mu.Lock()
+		got = e
+		mu.Unlock()
+		return nil
+	}
+	dir := t.TempDir()
+	e := newEngine(dir, func() job.Record { return running(0.6) }, send, &bytes.Buffer{})
+	follow(t, dir, "p", "progress:0.5")
+	e.Tick(running(0.6))
+	e.End(job.Record{ID: 1, State: job.StateSucceeded})
+	if got.What != "reached 60%" {
+		t.Errorf("What = %q", got.What)
 	}
 }

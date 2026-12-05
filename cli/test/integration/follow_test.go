@@ -188,3 +188,16 @@ func TestSlowGitDoesNotDelayStart(t *testing.T) {
 		t.Errorf("git calls %q", b)
 	}
 }
+
+func TestFollowCommandWithAmpersands(t *testing.T) {
+	dir := jobsDir(t)
+	startSleeper(t, dir)
+	cmd := "true " + strings.Repeat("&", 660)
+	if _, errOut, code := runIn(t, dir, "follow", "1", "--command", cmd); code != 0 {
+		t.Fatalf("exit %d %q", code, errOut)
+	}
+	_, errOut, code := runIn(t, dir, "follow", "1", "--command", "true "+strings.Repeat("€", 900))
+	if code != 2 || !strings.Contains(errOut, "command is 2705 bytes, the limit is 2000") {
+		t.Fatalf("exit %d %q", code, errOut)
+	}
+}

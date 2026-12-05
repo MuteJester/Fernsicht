@@ -294,3 +294,11 @@ func TestWindowsCmdLine(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+func TestMessageMilestone(t *testing.T) {
+	r := job.Record{ID: 4, Name: "train", State: job.StateRunning, ElapsedSec: 4200, Progress: &job.Progress{Fraction: 0.52}}
+	title, body := Message(Event{Kind: KindMilestone, Job: r, What: "reached 52%", Text: "when done: secret plan"})
+	if title != "fernsicht: train reached 52%" || !strings.HasPrefix(body, `job 4 "train" reached 52% after 1h10m`) || strings.Contains(body+title, "secret") {
+		t.Errorf("title %q body %q", title, body)
+	}
+}

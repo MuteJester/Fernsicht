@@ -14,8 +14,8 @@ type Note struct {
 }
 
 // AddNote appends n after checking it against l. The note cap is
-// checked before appending, so two writers racing at the cap may pass
-// it by one.
+// checked before appending, so N writers racing at the cap may pass it
+// by up to N-1: a token budget, not a hard limit.
 func AddNote(dir string, n Note, l Limits) error {
 	if err := Validate("note", n.Text, l.Note); err != nil {
 		return err

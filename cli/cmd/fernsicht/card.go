@@ -65,7 +65,7 @@ func cardCommand(args []string) int {
 	}
 
 	notes, _ := card.Notes(dir)
-	fol := pendingFollowers(dir)
+	fol := pendingFollowers(dir, rec)
 	if *asJSON {
 		if notes == nil {
 			notes = []card.Note{}
@@ -87,8 +87,12 @@ func cardCommand(args []string) int {
 	return 0
 }
 
-// pendingFollowers are the followers still waiting for their message.
-func pendingFollowers(dir string) []card.Follower {
+// pendingFollowers are the followers still waiting for their message;
+// an ended or lost job has none left to tell.
+func pendingFollowers(dir string, rec job.Record) []card.Follower {
+	if rec.State.Terminal() {
+		return nil
+	}
 	all, _ := card.Followers(dir)
 	sent, _ := card.Delivered(dir)
 	var out []card.Follower
