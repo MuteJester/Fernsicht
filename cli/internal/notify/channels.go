@@ -54,6 +54,8 @@ func ntfyStyle(e Event) (priority, tags string) {
 	switch e.Kind {
 	case KindStall:
 		return "default", "warning"
+	case KindBusySilent:
+		return "default", "hourglass"
 	case KindMilestone:
 		return "default", "bell"
 	}
@@ -67,7 +69,7 @@ func ntfyStyle(e Event) (priority, tags string) {
 }
 
 // Webhook POSTs the job record (without its output) as JSON, with the
-// event "job_end" or "job_stall".
+// event "job_end", "job_stall", "job_busy_silent" or "job_milestone".
 func Webhook(url string) Channel { return webhookChan{url} }
 
 type webhookChan struct{ url string }
@@ -79,6 +81,8 @@ func (c webhookChan) Send(ctx context.Context, e Event) error {
 	switch e.Kind {
 	case KindStall:
 		ev = "job_stall"
+	case KindBusySilent:
+		ev = "job_busy_silent"
 	case KindMilestone:
 		ev = "job_milestone"
 	}

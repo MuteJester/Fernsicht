@@ -1,6 +1,7 @@
 package job
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -256,5 +257,20 @@ func TestDigestQuietButBusy(t *testing.T) {
 	first := strings.SplitN(got, "\n", 2)[0]
 	if !strings.Contains(first, "running") || !strings.Contains(first, "quiet for 25m, CPU busy") || strings.Contains(got, "STALLED") {
 		t.Errorf("busy digest:\n%s", got)
+	}
+}
+
+// Busy and silent for long: a warning to look, not a stall.
+func TestDigestBusySilent(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	r := digestBase(now)
+	lo := now.Add(-75 * time.Minute)
+	r.LastOutputAt = &lo
+	r.Busy, r.BusySilent = true, true
+	got := Digest(r, "h", now)
+	first := strings.SplitN(got, "\n", 2)[0]
+	want := fmt.Sprintf("BUSY, SILENT · no output for 1h15m, CPU busy: check fernsicht logs %d", r.ID)
+	if !strings.Contains(first, want) || strings.Contains(got, "STALLED") {
+		t.Errorf("digest:\n%s\nwant first line to hold %q", got, want)
 	}
 }

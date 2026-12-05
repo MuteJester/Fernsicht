@@ -83,6 +83,8 @@ Committed log lines are ANSI-stripped, `\r` redraws collapsed to the final state
 | `quiet_for_sec` | number | read-time | `now - (last_output_at or started_at)`. |
 | `cpu_busy_at` | time\|null | supervisor | Last sample in which the job's processes used at least 5% of one core; null when not measured. |
 | `busy` | bool | read-time | No bar below 100%, quiet past the stall window, but `cpu_busy_at` within it: computing, not stuck (running only). |
+| `busy_silent_after_sec` | number | creation | From `[jobs] busy_silent_after`; omitted or 0 = never. |
+| `busy_silent` | bool | read-time | `busy` and `quiet_for_sec >= busy_silent_after_sec`: a warning that a person should look; never stalled. |
 | `cpu_percent` | number | supervisor | CPU use of the job's processes at the last sample, in percent of one core (0 when not measured). |
 | `rss_bytes` | int | supervisor | Memory of the job's processes at the last sample. Linux: proportional set size (`/proc/<pid>/smaps_rollup`), so pages shared by forked workers count once; elsewhere the sum of resident sizes (`ps rss`; working set on Windows), which counts shared pages in each process. 0 when not measured. |
 | `rss_peak_bytes` | int | supervisor | Highest `rss_bytes` sampled. |
@@ -143,6 +145,7 @@ Finish also sets `ended_at`, appends an `end` event, closes the log and force-wr
   - `progress_stalled = progress != null && progress.fraction < 1 && now - progress.updated_at > window`;
   - `stalled = progress_stalled`, or, when there is no progress or `progress.fraction >= 1` (the bar is complete and the job is in its tail phase), `quiet_for_sec > window`.
   - If that holds, `progress_stalled` is false (no bar below 100%) and `cpu_busy_at != null && now - cpu_busy_at <= window`, the job is computing: `stalled = false`, `busy = true`. A stalled bar below 100% stays stalled whatever the CPU does.
+  - `busy_silent = busy && busy_silent_after_sec > 0 && quiet_for_sec >= busy_silent_after_sec`.
 - CPU samples: the supervisor sums the CPU time of the command's process tree (on unix also its process group; on Linux and BSD also the time of reaped children, which macOS does not expose, so there a shell loop of short commands counts only while they run) every `--stall-after / 4` (the window's floor, so the period is fixed at start), between 250 ms and 15 s, and sets `cpu_busy_at` when a sample used at least 5% of one core. If sampling fails it warns once and stops; stall detection then uses output and progress alone.
 - Terminal states are never stalled.
 - Stall window: `max(--stall-after floor (default 10m), 5 x p90 of the last 50 intervals between advancing ticks)`; the floor when fewer than 5 intervals.
@@ -160,6 +163,7 @@ Fields (snake_case, omitempty): `t` (time), `type`, `fraction`, `n`, `total`, `l
 | `error` | A line matched an error pattern (`line`, `text`). |
 | `stall` | Transition not-stalled to stalled. |
 | `resume` | Transition stalled to not-stalled. |
+| `busy_silent` | The job first turned busy-silent (at most once per job). |
 | `end` | Job finished (`state`, `exit_code`). |
 
 ## Webhook
@@ -170,7 +174,7 @@ Fields (snake_case, omitempty): `t` (time), `type`, `fraction`, `n`, `total`, `l
 {"event": "job_end", "job": { ...the job.json fields... }}
 ```
 
-- `event` is `job_end` when the job finishes, `job_stall` when it turns stalled (at most three per job), or `job_milestone` when a `follow --notify` condition (a progress fraction or an output line) is met.
+- `event` is `job_end` when the job finishes, `job_stall` when it turns stalled (at most three per job), `job_busy_silent` once when a busy job has printed nothing for `busy_silent_after`, or `job_milestone` when a `follow --notify` condition (a progress fraction or an output line) is met.
 - No card text (goal, expect, when done, notes) is ever sent.
 - `job` is the record at that moment, **without `tail` and `errors`**: an alert never carries the command's output. It does include `command` (the argv) and `cwd`.
 - One POST, no retries, 5 s timeout. Fields are only ever added.

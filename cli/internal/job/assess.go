@@ -36,7 +36,7 @@ func Assess(rec Record, now time.Time, p Probe) Record {
 	}
 	r.QuietForSec = now.Sub(last).Seconds()
 
-	r.Stalled, r.ProgressStalled, r.Busy = false, false, false
+	r.Stalled, r.ProgressStalled, r.Busy, r.BusySilent = false, false, false, false
 	if r.State != StateStarting && r.State != StateRunning {
 		return r
 	}
@@ -64,6 +64,10 @@ func Assess(rec Record, now time.Time, p Probe) Record {
 		// collective or a busy-wait deadlock spins a core.
 		if r.Stalled && !r.ProgressStalled && r.CPUBusyAt != nil && now.Sub(*r.CPUBusyAt) <= window {
 			r.Stalled, r.Busy = false, true
+			// Busy for a long time without a word: maybe a spinning
+			// hang. Flag it for a person; it stays not stalled.
+			after := time.Duration(r.BusySilentAfterSec * float64(time.Second))
+			r.BusySilent = after > 0 && now.Sub(last) >= after
 		}
 	}
 	return r

@@ -83,6 +83,10 @@ func firstLine(s string) string {
 func WakeText(e Event) string {
 	r := e.Job
 	head := fmt.Sprintf("fernsicht: job %d (%s)", r.ID, inert(r.DisplayName()))
+	if e.Kind == KindBusySilent {
+		return fmt.Sprintf("%s has printed nothing for %s but keeps a CPU busy: maybe a hang. Look: fernsicht logs %d; stop it with: fernsicht stop %d",
+			head, job.FormatDuration(secs(r.QuietForSec)), r.ID, r.ID)
+	}
 	if e.Kind == KindStall {
 		what := "no output"
 		if r.ProgressStalled {

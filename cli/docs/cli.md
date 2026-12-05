@@ -253,6 +253,15 @@ it is quiet **and** its CPU stayed idle (under 5% of a core) for the
 whole window. A progress bar that stops below 100% is stalled however
 busy the CPU is, since a hung job often spins a core.
 
+A busy job that stays silent for a long time may also be a hang that
+spins a core. After `[jobs] busy_silent_after` (default `1h`, `"0"` turns
+it off) without a line of output, it shows as `BUSY, SILENT · no output
+for 1h, CPU busy: check fernsicht logs N` (`"busy_silent": true` in
+`--json`), and fernsicht sends one alert through your `[notify]`
+channels if `on` includes `stalled`, plus one wake to a Codex session.
+It is a warning for a person to look, not a stall: `wait --until stalled`
+does not return for it.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | succeeded |
@@ -495,8 +504,8 @@ All three take `--config PATH`.
 |---|---|---|
 | `ntfy_url` | (none) | Publish to this ntfy topic URL. |
 | `desktop` | `false` | Desktop notification: `notify-send` (Linux), `osascript` (macOS), a tray balloon (Windows). |
-| `webhook` | (none) | POST the job as JSON: `job_end`, `job_stall`, or `job_milestone` for a `follow --notify` condition (see [job-format.md](../../docs/job-format.md#webhook)). |
-| `command` | (none) | Run a shell command with the alert in `FERNSICHT_EVENT` (`end`, `stall`, `milestone`), `FERNSICHT_JOB_ID`, `_NAME`, `_STATE`, `_EXIT` (empty unless ended), `_DURATION_SEC`, `_PROGRESS` and `FERNSICHT_MESSAGE` (one line for an agent or script). |
+| `webhook` | (none) | POST the job as JSON: `job_end`, `job_stall`, `job_busy_silent`, or `job_milestone` for a `follow --notify` condition (see [job-format.md](../../docs/job-format.md#webhook)). |
+| `command` | (none) | Run a shell command with the alert in `FERNSICHT_EVENT` (`end`, `stall`, `busy_silent`, `milestone`), `FERNSICHT_JOB_ID`, `_NAME`, `_STATE`, `_EXIT` (empty unless ended), `_DURATION_SEC`, `_PROGRESS` and `FERNSICHT_MESSAGE` (one line for an agent or script). |
 | `on` | `["failed", "stalled", "succeeded"]` | Events that alert; `canceled` is the fourth. |
 | `min_duration` | `"1m"` | End alerts skip jobs shorter than this. Stall alerts don't. |
 

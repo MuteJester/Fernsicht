@@ -51,7 +51,7 @@ Format: `- behavior — TestA, TestB`
 - A bar stuck below 100% is stalled even when the CPU is busy — TestAssessStuckBarIsStalledEvenIfBusy, TestAssessStalledWithProgress
 - An ended job is never stalled — TestAssessTerminalNeverStalled
 - A dead supervisor makes the job lost — TestSupervisorKilledBecomesLost, TestAssessLostByDeadPID, TestAssessLostByHeartbeat
-- A busy loop with no output and no bar is never called stalled — UNTESTED (by design: CPU use means work; a person decides with logs)
+- A busy job silent past busy_silent_after gets one BUSY, SILENT warning and alert, never a stall — TestAssessBusySilentAfterItsWindow, TestRecorderBusySilentEventAndCallbackOnce, TestPlanBusySilentOnce, TestBusySilentWarningOnce, TestBriefLineBusySilent, TestDigestBusySilent
 
 ## Stopping
 

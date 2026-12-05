@@ -42,10 +42,37 @@ type Plan struct {
 	Wake   Channel
 	ErrLog io.Writer
 
-	mu     sync.Mutex
-	stalls int
-	woke   bool
-	ended  bool
+	mu         sync.Mutex
+	stalls     int
+	woke       bool
+	ended      bool
+	busySilent bool
+}
+
+// BusySilent alerts once that rec has printed nothing for long while
+// keeping a CPU busy, through the configured channels when [notify] on
+// has "stalled", and wakes the agent session once. Never after End.
+func (p *Plan) BusySilent(rec job.Record) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	if p.ended || p.busySilent {
+		p.mu.Unlock()
+		return
+	}
+	p.busySilent = true
+	p.mu.Unlock()
+	e := Event{Kind: KindBusySilent, Job: rec, At: time.Now()}
+	var wg sync.WaitGroup
+	if p.Wake != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); p.wake(e) }()
+	}
+	if !p.Silence && p.On["stalled"] {
+		p.send(p.Configured, e)
+	}
+	wg.Wait()
 }
 
 // Stall alerts that rec stopped advancing, through the configured

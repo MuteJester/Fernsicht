@@ -140,6 +140,10 @@ func Digest(rec Record, localHost string, now time.Time) string {
 			} else {
 				parts = append(parts, "no output for "+FormatDuration(quiet))
 			}
+		case rec.BusySilent:
+			parts = append(parts, "BUSY, SILENT")
+			parts = append(parts, progSeg...)
+			parts = append(parts, fmt.Sprintf("no output for %s, CPU busy: check fernsicht logs %d", FormatDuration(quiet), rec.ID))
 		case rec.Busy:
 			parts = append(parts, "running")
 			parts = append(parts, progSeg...)

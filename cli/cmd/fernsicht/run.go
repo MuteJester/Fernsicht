@@ -120,6 +120,7 @@ type runSetup struct {
 	customParsers []parse.Parser
 	errorPatterns []*regexp.Regexp
 	stallAfter    time.Duration
+	busySilent    time.Duration // 0 = never
 	logCap        int64
 	retention     time.Duration
 	alerts        *notify.Plan
@@ -227,6 +228,19 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 		s.stallAfter = d
 	}
 
+	s.busySilent = defaultBusySilent
+	if s.config != nil && s.config.Jobs.BusySilentAfter != "" {
+		v := s.config.Jobs.BusySilentAfter
+		d, err := time.ParseDuration(v)
+		if v == "0" {
+			d, err = 0, nil
+		}
+		if err != nil || d < 0 {
+			return fail("invalid busy_silent_after %q in [jobs] (want a duration like 1h, or 0 for never)", v)
+		}
+		s.busySilent = d
+	}
+
 	s.logCap = job.DefaultLogCap
 	if s.config != nil && s.config.Jobs.LogCapMB > 0 {
 		s.logCap = int64(s.config.Jobs.LogCapMB) << 20
@@ -268,16 +282,17 @@ func (s *runSetup) newRecord(supervisorPID int) *job.Record {
 	cwd, _ := os.Getwd()
 	now := time.Now()
 	return &job.Record{
-		Name:           s.flags.name,
-		Label:          defaultLabel(s.cmdArgs),
-		Command:        append([]string(nil), s.cmdArgs...),
-		Cwd:            cwd,
-		Host:           localHost(),
-		SupervisorPID:  supervisorPID,
-		State:          job.StateStarting,
-		StallWindowSec: s.stallAfter.Seconds(),
-		StartedAt:      now,
-		HeartbeatAt:    now,
+		Name:               s.flags.name,
+		Label:              defaultLabel(s.cmdArgs),
+		Command:            append([]string(nil), s.cmdArgs...),
+		Cwd:                cwd,
+		Host:               localHost(),
+		SupervisorPID:      supervisorPID,
+		State:              job.StateStarting,
+		StallWindowSec:     s.stallAfter.Seconds(),
+		BusySilentAfterSec: s.busySilent.Seconds(),
+		StartedAt:          now,
+		HeartbeatAt:        now,
 	}
 }
 

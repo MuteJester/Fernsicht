@@ -35,6 +35,9 @@ type RecorderOptions struct {
 	// OnStall, if set, is called (in its own goroutine, with a copy of
 	// the record without its output) each time the job turns stalled.
 	OnStall func(Record)
+	// OnBusySilent, if set, is called (like OnStall) the first time the
+	// job turns busy-silent; once per job.
+	OnBusySilent func(Record)
 }
 
 // Outcome is how the wrapped command ended.
@@ -61,6 +64,8 @@ type Recorder struct {
 	lastW   time.Time
 	warned  bool
 	stalled bool
+	// busySilent: the busy_silent event was emitted (once per job).
+	busySilent bool
 
 	haveProg bool
 	progFrac float64
@@ -243,10 +248,17 @@ func (r *Recorder) flushLocked(force bool) {
 			r.emit(Event{T: now, Type: "resume"})
 		}
 		r.stalled = a.Stalled
-		r.rec.Stalled, r.rec.ProgressStalled, r.rec.Busy = a.Stalled, a.ProgressStalled, a.Busy
+		r.rec.Stalled, r.rec.ProgressStalled, r.rec.Busy, r.rec.BusySilent = a.Stalled, a.ProgressStalled, a.Busy, a.BusySilent
 		r.rec.ElapsedSec, r.rec.QuietForSec = a.ElapsedSec, a.QuietForSec
 		if turnedStalled && r.o.OnStall != nil {
 			go r.o.OnStall(alertCopy(r.rec))
+		}
+		if a.BusySilent && !r.busySilent {
+			r.busySilent = true
+			r.emit(Event{T: now, Type: "busy_silent"})
+			if r.o.OnBusySilent != nil {
+				go r.o.OnBusySilent(alertCopy(r.rec))
+			}
 		}
 	}
 	since := now.Sub(r.lastW)
@@ -284,7 +296,7 @@ func (r *Recorder) Finish(o Outcome) Record {
 		r.rec.Exit = &Exit{Code: o.ExitCode, Signal: o.Signal}
 	}
 	r.rec.EndedAt = &now
-	r.rec.Stalled, r.rec.ProgressStalled, r.rec.Busy = false, false, false
+	r.rec.Stalled, r.rec.ProgressStalled, r.rec.Busy, r.rec.BusySilent = false, false, false, false
 	code := r.rec.Exit.Code
 	r.emit(Event{T: now, Type: "end", State: string(r.rec.State), ExitCode: &code})
 	r.log.Close()

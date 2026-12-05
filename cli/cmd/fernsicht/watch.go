@@ -211,6 +211,12 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 			} else {
 				line(ev.T, "STALLED")
 			}
+		case "busy_silent":
+			quiet := "a long time"
+			if cur, err := st.Read(id); err == nil && cur.BusySilentAfterSec > 0 {
+				quiet = job.FormatDuration(time.Duration(cur.BusySilentAfterSec * float64(time.Second)))
+			}
+			line(ev.T, "BUSY, SILENT · no output for %s, CPU busy: check fernsicht logs %d", quiet, id)
 		case "resume":
 			line(ev.T, "resumed")
 		case "end":

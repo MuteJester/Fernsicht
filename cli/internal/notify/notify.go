@@ -27,6 +27,9 @@ const (
 	// KindMilestone: a follower's condition (progress fraction or an
 	// output line) was met while the job runs.
 	KindMilestone Kind = "milestone"
+	// KindBusySilent: the job has printed nothing for a long time but
+	// keeps a CPU busy; maybe a spinning hang. Sent once per job.
+	KindBusySilent Kind = "busy_silent"
 )
 
 // Event is one alert to send.
@@ -58,6 +61,11 @@ func Message(e Event) (title, body string) {
 		what := clean(e.What)
 		title = fmt.Sprintf("fernsicht: %s %s", name, what)
 		head := fmt.Sprintf("job %d %q %s after %s", r.ID, name, what, job.FormatDuration(secs(r.ElapsedSec)))
+		return title, strings.Join(append([]string{head}, tail(r)...), " · ")
+	}
+	if e.Kind == KindBusySilent {
+		title = fmt.Sprintf("fernsicht: %s BUSY, SILENT", name)
+		head := fmt.Sprintf("job %d %q has printed nothing for %s but keeps a CPU busy: maybe a hang", r.ID, name, job.FormatDuration(secs(r.QuietForSec)))
 		return title, strings.Join(append([]string{head}, tail(r)...), " · ")
 	}
 	if e.Kind == KindStall {

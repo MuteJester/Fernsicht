@@ -44,11 +44,14 @@ type CardsSection struct {
 
 // JobsSection configures the local job store used by `run`.
 type JobsSection struct {
-	StateDir      string   `toml:"state_dir"`      // job store location
-	StallAfter    string   `toml:"stall_after"`    // stall window floor, e.g. "10m"
-	RetentionDays int      `toml:"retention_days"` // prune finished jobs older than this
-	LogCapMB      int      `toml:"log_cap_mb"`     // per-job output.log cap
-	ErrorPatterns []string `toml:"error_patterns"` // extra error-line regexes
+	StateDir   string `toml:"state_dir"`   // job store location
+	StallAfter string `toml:"stall_after"` // stall window floor, e.g. "10m"
+	// BusySilentAfter: warn once when a job keeps a CPU busy but prints
+	// nothing this long ("1h" default, "0" never).
+	BusySilentAfter string   `toml:"busy_silent_after"`
+	RetentionDays   int      `toml:"retention_days"` // prune finished jobs older than this
+	LogCapMB        int      `toml:"log_cap_mb"`     // per-job output.log cap
+	ErrorPatterns   []string `toml:"error_patterns"` // extra error-line regexes
 }
 
 // DetectionSection covers parser tuning + custom Tier-3 patterns.

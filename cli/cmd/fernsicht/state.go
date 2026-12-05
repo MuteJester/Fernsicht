@@ -14,6 +14,7 @@ import (
 // Job defaults (docs/job-format.md).
 const (
 	defaultStallAfter    = 10 * time.Minute
+	defaultBusySilent    = time.Hour
 	defaultRetentionDays = 30
 )
 

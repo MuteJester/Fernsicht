@@ -21,6 +21,7 @@ unless you specified one explicitly via `--config`.
 [jobs]
 state_dir      = ""      # default: $XDG_STATE_HOME/fernsicht
 stall_after    = "10m"   # stall window floor
+busy_silent_after = "1h" # warn once when a busy job prints nothing this long; "0" = never
 retention_days = 30      # prune finished jobs older than this
 log_cap_mb     = 50      # per-job output.log cap
 error_patterns = []      # extra regexes marking an output line as an error
@@ -51,6 +52,7 @@ total_capture  = 2
 |---|---|---|---|
 | `state_dir` | string | (XDG state dir) | Where jobs are stored; `~` is the home directory and a relative path is relative to this file's folder. Overridden by `FERNSICHT_STATE_DIR` and `--state-dir`. |
 | `stall_after` | string | `"10m"` | Floor of the stall window, a Go duration. Overridden by `--stall-after`. |
+| `busy_silent_after` | string | `"1h"` | A job that keeps a CPU busy but prints nothing this long gets one `BUSY, SILENT` warning and alert (not a stall). `"0"` turns it off. |
 | `retention_days` | int | 30 | Finished jobs older than this are pruned at the next `run`. |
 | `log_cap_mb` | int | 50 | Cap of a job's `output.log`; the middle of a longer log is dropped. |
 | `error_patterns` | string[] | (none) | Extra regexes marking an output line as an error, added to the built-in ones. |

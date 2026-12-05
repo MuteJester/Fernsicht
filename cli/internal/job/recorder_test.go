@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -303,5 +305,41 @@ func TestRecorderUsagePeak(t *testing.T) {
 	}
 	if rec.CPUPercent != 50 || rec.RSSBytes != 40 || rec.RSSPeakBytes != 100 {
 		t.Errorf("usage = %v %v %v", rec.CPUPercent, rec.RSSBytes, rec.RSSPeakBytes)
+	}
+}
+
+func TestRecorderBusySilentEventAndCallbackOnce(t *testing.T) {
+	st := newStore(t)
+	clk := &fakeClock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	rec := &Record{Name: "j", Command: []string{"x"}, State: StateStarting, StartedAt: clk.Now(), Host: "h", BusySilentAfterSec: 5}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	r, err := NewRecorder(RecorderOptions{Store: st, Record: rec, StallAfter: 2 * time.Second, Now: clk.Now, ErrLog: io.Discard,
+		OnBusySilent: func(Record) { calls.Add(1) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Started(1)
+	for i := 0; i < 10; i++ {
+		clk.Add(time.Second)
+		r.CPUBusy(clk.Now())
+		r.Flush(false)
+	}
+	r.OnLine("back", '\n') // output: no longer silent
+	for i := 0; i < 10; i++ {
+		clk.Add(time.Second)
+		r.CPUBusy(clk.Now())
+		r.Flush(false)
+	}
+	r.Finish(Outcome{})
+	time.Sleep(50 * time.Millisecond)
+	evs := readEvents(t, st, rec.ID)
+	if count(evs, "busy_silent") != 1 || count(evs, "stall") != 0 {
+		t.Errorf("events %v", types(evs))
+	}
+	if calls.Load() != 1 {
+		t.Errorf("OnBusySilent called %d times", calls.Load())
 	}
 }

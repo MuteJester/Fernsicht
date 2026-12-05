@@ -134,6 +134,7 @@ func Run(ctx context.Context, o Options) (job.Record, wrap.Result, error) {
 		ErrorPatterns: o.ErrorPatterns,
 		ErrLog:        o.ErrLog,
 		OnStall:       o.Alerts.Stall,
+		OnBusySilent:  o.Alerts.BusySilent,
 	})
 	if err != nil {
 		return *o.Record, wrap.Result{}, fmt.Errorf("%w: %v", ErrRecorder, err)

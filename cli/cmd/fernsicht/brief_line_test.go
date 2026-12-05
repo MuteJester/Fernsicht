@@ -17,3 +17,15 @@ func TestBriefLineLostAgeFromHeartbeat(t *testing.T) {
 		t.Errorf("briefLine = %q", got)
 	}
 }
+
+func TestBriefLineBusySilent(t *testing.T) {
+	now := time.Unix(1e9, 0)
+	rec := job.Record{ID: 9, Name: "sim", State: job.StateRunning, Busy: true, BusySilent: true,
+		StartedAt: now.Add(-2 * time.Hour), HeartbeatAt: now}
+	if got := briefLine(rec, now); !strings.HasPrefix(got, `job 9 "sim" BUSY, SILENT 2h`) {
+		t.Errorf("briefLine = %q", got)
+	}
+	if got := lsStateWord(rec); got != "busy, silent" {
+		t.Errorf("ls state %q", got)
+	}
+}

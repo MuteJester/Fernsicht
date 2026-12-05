@@ -36,6 +36,9 @@ you set up.
   only when its output stops for the stall window and its processes'
   CPU stays idle; a quiet job still computing is `busy` (`cpu_busy_at`, `busy`
   in `job.json`) and its digest says `quiet for 25m, CPU busy`.
+  Busy but silent past `[jobs] busy_silent_after` (default 1h) is a
+  warning, `BUSY, SILENT`, with one alert (`job_busy_silent`, event
+  `busy_silent`): maybe a hang that spins a core. Still not a stall.
 - **Job cards.** Every job has a card: who started it (Claude Code,
   Codex, a terminal, MCP), when, from which git commit, its CPU and
   memory use, and the starter's `--goal`, `--expect` and `--when-done`

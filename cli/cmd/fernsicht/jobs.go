@@ -149,10 +149,7 @@ func lsCommand(args []string) int {
 	fmt.Fprintln(tw, hdr)
 	for _, r := range rows {
 		rec := r.rec
-		state := string(rec.State)
-		if rec.State == job.StateRunning && rec.Stalled {
-			state = "stalled"
-		}
+		state := lsStateWord(rec)
 		if r.new {
 			state += " (unseen)"
 		}
@@ -415,6 +412,17 @@ func dirMatcher(dir string) func(string) bool {
 	}
 }
 
+// lsStateWord is the STATE column of `ls`.
+func lsStateWord(rec job.Record) string {
+	switch {
+	case rec.State == job.StateRunning && rec.Stalled:
+		return "stalled"
+	case rec.State == job.StateRunning && rec.BusySilent:
+		return "busy, silent"
+	}
+	return string(rec.State)
+}
+
 // briefLine renders one `ls --brief` line, e.g.
 // `job 7 "align" FAILED 40m ago (unseen)` or
 // `job 9 "train" running 12m · 82%`.
@@ -427,6 +435,8 @@ func briefLine(rec job.Record, now time.Time) string {
 	switch {
 	case rec.State == job.StateRunning && rec.Stalled:
 		word = "STALLED"
+	case rec.State == job.StateRunning && rec.BusySilent:
+		word = "BUSY, SILENT"
 	case rec.State == job.StateFailed:
 		word = "FAILED"
 	case rec.State == job.StateLost:

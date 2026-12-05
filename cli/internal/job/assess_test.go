@@ -180,3 +180,38 @@ func TestAssessCompleteBarBusyTail(t *testing.T) {
 		t.Errorf("stalled=%v busy=%v", got.Stalled, got.Busy)
 	}
 }
+
+func TestAssessBusySilentAfterItsWindow(t *testing.T) {
+	now := t0
+	for _, c := range []struct {
+		quiet, after time.Duration
+		want         bool
+	}{
+		{61 * time.Minute, time.Hour, true},
+		{30 * time.Minute, time.Hour, false},
+		{61 * time.Minute, 0, false}, // 0 turns the warning off
+	} {
+		r := runningRec(now)
+		lo := now.Add(-c.quiet)
+		r.LastOutputAt = &lo
+		busy := now.Add(-time.Second)
+		r.CPUBusyAt = &busy
+		r.BusySilentAfterSec = c.after.Seconds()
+		got := Assess(r, now, probe(true))
+		if got.BusySilent != c.want || got.Stalled || !got.Busy {
+			t.Errorf("quiet %s after %s: busy_silent=%v stalled=%v busy=%v", c.quiet, c.after, got.BusySilent, got.Stalled, got.Busy)
+		}
+	}
+}
+
+func TestAssessIdleQuietJobIsStalledNotBusySilent(t *testing.T) {
+	now := t0
+	r := runningRec(now)
+	lo := now.Add(-2 * time.Hour)
+	r.LastOutputAt = &lo
+	r.BusySilentAfterSec = 3600
+	got := Assess(r, now, probe(true))
+	if !got.Stalled || got.BusySilent {
+		t.Errorf("stalled=%v busy_silent=%v", got.Stalled, got.BusySilent)
+	}
+}

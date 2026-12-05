@@ -86,6 +86,12 @@ type Record struct {
 	CPUBusyAt *time.Time `json:"cpu_busy_at"`
 	// Busy: quiet past the stall window but still using CPU (read-time).
 	Busy bool `json:"busy"`
+	// BusySilentAfterSec: a busy job quiet this long is flagged
+	// BusySilent (from [jobs] busy_silent_after; 0 = never).
+	BusySilentAfterSec float64 `json:"busy_silent_after_sec,omitempty"`
+	// BusySilent: busy, with no output for BusySilentAfterSec: a warning
+	// that a person should look (read-time). Not a stall.
+	BusySilent bool `json:"busy_silent"`
 	// Resource use of the job's processes at the last CPU sample, and
 	// the peak resident memory (written by the supervisor; 0 when not
 	// measured).
