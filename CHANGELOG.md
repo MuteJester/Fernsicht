@@ -57,6 +57,8 @@ you set up.
   first stalls; `--no-wake` turns it off.
 - **New commands:** `ls`, `status`, `wait`, `watch`, `logs`, `stop` and
   `rm` (deletes jobs now; stops a running one first).
+  `--json` on `ls`, `status`, `wait`, `logs`, `watch` (one object per
+  milestone line), `card` and `follow`.
   A job is addressed by number, name or `last`.
 - **`wait` exit codes** an agent can branch on: 0 succeeded, 1 failed,
   2 canceled or lost, 3 stalled, 4 timed out while running, 5 condition

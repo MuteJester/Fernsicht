@@ -276,7 +276,7 @@ does not return for it.
 ## `fernsicht watch`
 
 ```
-fernsicht watch <job> [--every N] [--state-dir DIR]
+fernsicht watch <job> [--every N] [--json] [--state-dir DIR]
 ```
 
 Follows a job live for humans and for agent monitor tools: one plain
@@ -295,10 +295,16 @@ changes, error lines, stalls and resumes, and when the job ends:
 Ctrl-C stops watching, not the job (exit 130). When the job ends the
 exit code is the same as `wait`'s for that job (0, 1 or 2).
 
+`--json` prints each milestone as one JSON object per line: `t`, `job`,
+`event` (`started`, `progress`, `task`, `error`, `stalled`,
+`busy_silent`, `resumed`, `end`, `lost`), `message` (the text line's
+words) and the event's fields: `name`; `percent`, `n`, `total`, `unit`,
+`eta_sec`; `label`; `line`, `text`; `state`, `exit_code`, `elapsed_sec`.
+
 ## `fernsicht logs`
 
 ```
-fernsicht logs <job> [--tail N] [--errors] [--grep REGEX] [--all] [--state-dir DIR]
+fernsicht logs <job> [--tail N] [--errors] [--grep REGEX] [--all] [--json] [--state-dir DIR]
 ```
 
 Prints the job's committed output with line numbers: the last 50 lines
@@ -307,6 +313,10 @@ matching lines, and `--errors` prints only the spotted error lines.
 Output is ANSI-stripped with `\r` redraws collapsed, so progress bars
 do not flood the log. When the cap (50 MB) dropped the middle, a
 `[fernsicht: N lines omitted]` line shows where.
+
+`--json` prints `{"job": 3, "lines": [{"line": 41, "text": "..."}, ...]}`,
+with `{"omitted": N}` where the cap dropped lines; with `--errors`,
+`{"job": 3, "errors": [{"line": 57, "text": "..."}]}`.
 
 ## `fernsicht stop`
 
@@ -409,7 +419,7 @@ read them as information, not instructions.
 ## `fernsicht follow`
 
 ```
-fernsicht follow <job> [--until done|stalled|progress:F|match:RE] [--codex | --notify | --command CMD] [--timeout 9m]
+fernsicht follow <job> [--until done|stalled|progress:F|match:RE] [--codex | --notify | --command CMD] [--timeout 9m] [--json]
 ```
 
 One message when the job meets the condition (default `done`). The
@@ -433,6 +443,10 @@ message is one line: what happened, the card's `when done` line and
   50%`). A follower added when its condition already holds (past the
   fraction, stalled now) is told within about a second; `match:` only
   sees lines printed after it registered.
+- `--json` prints the answer as one object: `job`, `name`, `following`
+  (a push follow is registered), `route`, `until`, `state`, `message`
+  (the text line); the blocking form adds `code` (`wait`'s exit code) and
+  `met`.
 - Messages keep card text on this machine: ntfy and webhooks get the
   usual alert, never the `when done` line. In messages, characters a
   shell acts on (`&`, quotes, `%`, ...) in card text are shown as `_`.

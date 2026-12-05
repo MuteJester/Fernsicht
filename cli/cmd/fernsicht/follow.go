@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -39,6 +40,7 @@ func followCommand(args []string) int {
 	toNotify := fs.Bool("notify", false, "Send through your configured alerts.")
 	command := fs.String("command", "", "Run a shell command; the message is in $FERNSICHT_MESSAGE.")
 	timeout := fs.Duration("timeout", defaultWaitTimeout, "Blocking form: give up after this long.")
+	asJSON := fs.Bool("json", false, "Print the answer as one JSON object.")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return flagError("follow", fs, err)
@@ -105,19 +107,21 @@ func followCommand(args []string) int {
 		return 64
 	}
 	dir := h.JobDir(rec.ID)
+	answer := followAnswer{Job: rec.ID, Name: rec.DisplayName(), State: string(rec.State), json: *asJSON}
 	if route == "" {
-		return followBlocking(h, rec, *untilStr, until, *timeout)
+		return followBlocking(h, rec, *untilStr, until, *timeout, answer)
 	}
 
 	if rec.State.Terminal() {
-		fmt.Printf("job %d has ended (%s); nothing to follow\n", rec.ID, rec.State)
+		answer.print("job %d has ended (%s); nothing to follow", rec.ID, rec.State)
 		return 0
 	}
 	c, _ := card.Read(dir)
 	me := card.WhoFromEnv(os.Getenv)
 	if route == "codex" && (until.Kind == job.UntilDone || until.Kind == job.UntilStalled) &&
 		c.StartedBy.Kind == "codex" && c.StartedBy.Session == thread && strings.Contains(c.Alerts, "wake codex") {
-		fmt.Printf("this session already gets job %d's end and first stall\n", rec.ID)
+		answer.Following, answer.Route, answer.Until = true, route, *untilStr
+		answer.print("this session already gets job %d's end and first stall", rec.ID)
 		return 0
 	}
 	f := card.Follower{At: time.Now(), By: me, Route: route, Target: target, Until: *untilStr}
@@ -129,13 +133,42 @@ func followCommand(args []string) int {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: follow: %v\n", err)
 		return 1
 	}
+	answer.Following, answer.Route, answer.Until = true, route, *untilStr
 	if ended {
-		fmt.Printf("job %d ended while you registered; its end message may or may not come: fernsicht status %d\n", rec.ID, rec.ID)
+		if cur, ok := resolveJobQuiet(h, rec.ID); ok {
+			answer.State = string(cur.State)
+		}
+		answer.print("job %d ended while you registered; its end message may or may not come: fernsicht status %d", rec.ID, rec.ID)
 		return 0
 	}
-	fmt.Printf("following job %d (%s) until %s: one message by %s; stop with: fernsicht unfollow %d\n",
+	answer.print("following job %d (%s) until %s: one message by %s; stop with: fernsicht unfollow %d",
 		rec.ID, rec.DisplayName(), *untilStr, route, rec.ID)
 	return 0
+}
+
+// followAnswer is what follow prints: the text line, or with --json one
+// object holding it as "message".
+type followAnswer struct {
+	Job       int    `json:"job"`
+	Name      string `json:"name"`
+	Following bool   `json:"following"`
+	Route     string `json:"route,omitempty"`
+	Until     string `json:"until,omitempty"`
+	State     string `json:"state"`
+	Code      *int   `json:"code,omitempty"` // blocking form: wait's exit code
+	Met       *bool  `json:"met,omitempty"`  // blocking form: the condition was met
+	Message   string `json:"message"`
+	json      bool
+}
+
+func (a followAnswer) print(format string, args ...any) {
+	a.Message = fmt.Sprintf(format, args...)
+	if !a.json {
+		fmt.Println(a.Message)
+		return
+	}
+	b, _ := json.Marshal(a)
+	fmt.Println(string(b))
 }
 
 // registerFollower adds f, then looks at the job again. The supervisor
@@ -161,7 +194,7 @@ func resolveJobQuiet(h *jobStoreHandle, id int) (job.Record, bool) {
 }
 
 // followBlocking waits like `wait` and prints the follower message.
-func followBlocking(h *jobStoreHandle, rec job.Record, untilStr string, until job.Until, timeout time.Duration) int {
+func followBlocking(h *jobStoreHandle, rec job.Record, untilStr string, until job.Until, timeout time.Duration, answer followAnswer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	res, err := job.Wait(ctx, h.Store, []int{rec.ID}, until, false, timeout, job.LocalProbe())
@@ -176,17 +209,19 @@ func followBlocking(h *jobStoreHandle, rec job.Record, untilStr string, until jo
 		return res.Code
 	}
 	r := res.Records[0]
+	code, met := res.Code, false
+	answer.State, answer.Until, answer.Code, answer.Met = string(r.State), untilStr, &code, &met
 	if res.Code == job.ExitTimeout {
-		fmt.Printf("still running after %s: %s\n", job.FormatTimeout(timeout), job.FirstLine(job.Digest(r, localHost(), time.Now())))
+		answer.print("still running after %s: %s", job.FormatTimeout(timeout), job.FirstLine(job.Digest(r, localHost(), time.Now())))
 		return res.Code
 	}
-	met := true
+	met = true
 	if r.State.Terminal() {
 		met = until.Kind == job.UntilDone ||
 			(until.Kind == job.UntilProgress && r.Progress != nil && r.Progress.Fraction >= until.Fraction)
 	}
 	c, _ := card.Read(h.JobDir(r.ID))
-	fmt.Println(card.Message(r, c, untilStr, met))
+	answer.print("%s", card.Message(r, c, untilStr, met))
 	if r.State.Terminal() {
 		_ = h.MarkSeen(r.ID)
 	}

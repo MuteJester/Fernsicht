@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -40,6 +41,7 @@ func watchCommand(args []string) int {
 	fs.SetOutput(io.Discard)
 	stateDir := fs.String("state-dir", "", "Job state directory.")
 	config := fs.String("config", "", "Explicit .fernsicht.toml path.")
+	asJSON := fs.Bool("json", false, "Print each milestone as one JSON object per line.")
 	every := fs.Int("every", 0, "Print a line each time progress crosses a multiple of this percent (default 10 on a terminal, else 25).")
 
 	var refs []string
@@ -78,7 +80,33 @@ func watchCommand(args []string) int {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: no job %q\n", refs[0])
 		return job.ExitUsage
 	}
-	return watchJob(st, rec, *every, os.Stdout)
+	return watchJobAs(st, rec, *every, os.Stdout, *asJSON)
+}
+
+// watchLine is one milestone of `watch --json`; message is the text
+// line's words.
+type watchLine struct {
+	T          time.Time `json:"t"`
+	Job        int       `json:"job"`
+	Event      string    `json:"event"`
+	Name       string    `json:"name,omitempty"`
+	Percent    *int      `json:"percent,omitempty"`
+	N          int       `json:"n,omitempty"`
+	Total      int       `json:"total,omitempty"`
+	Unit       string    `json:"unit,omitempty"`
+	EtaSec     *float64  `json:"eta_sec,omitempty"`
+	Label      string    `json:"label,omitempty"`
+	Line       int64     `json:"line,omitempty"`
+	Text       string    `json:"text,omitempty"`
+	State      string    `json:"state,omitempty"`
+	ExitCode   *int      `json:"exit_code,omitempty"`
+	ElapsedSec *float64  `json:"elapsed_sec,omitempty"`
+	Message    string    `json:"message"`
+}
+
+// watchJob prints text milestones; see watchJobAs.
+func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
+	return watchJobAs(st, rec, every, w, false)
 }
 
 // watchJob prints one milestone line per event of rec until the job ends
@@ -86,7 +114,7 @@ func watchCommand(args []string) int {
 // LOST, returns 2) or the process is interrupted (returns 130). A job
 // that ended without an end event (e.g. its supervisor never started)
 // is reported by its final digest.
-func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
+func watchJobAs(st *job.Store, rec *job.Record, every int, w io.Writer, asJSON bool) int {
 	if every < 1 {
 		every = defaultWatchEvery
 	}
@@ -144,8 +172,15 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 		unit    string
 		ended   bool
 	)
-	line := func(t time.Time, format string, a ...any) {
-		fmt.Fprintf(w, "%s job %d  %s\n", t.Local().Format("15:04:05"), id, fmt.Sprintf(format, a...))
+	line := func(t time.Time, ev watchLine, format string, a ...any) {
+		msg := fmt.Sprintf(format, a...)
+		if asJSON {
+			ev.T, ev.Job, ev.Message = t, id, msg
+			b, _ := json.Marshal(ev)
+			fmt.Fprintln(w, string(b))
+			return
+		}
+		fmt.Fprintf(w, "%s job %d  %s\n", t.Local().Format("15:04:05"), id, msg)
 	}
 	err := job.FollowEvents(ctx, st.JobDir(id)+"/events.jsonl", pollEvery, func(ev job.Event) bool {
 		if first {
@@ -153,7 +188,7 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 			if started.IsZero() {
 				started = ev.T
 			}
-			line(ev.T, "started %q", name)
+			line(ev.T, watchLine{Event: "started", Name: name}, "started %q", name)
 		}
 		switch ev.Type {
 		case "progress":
@@ -183,6 +218,7 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 					unit = cur.Progress.Unit
 				}
 			}
+			wl := watchLine{Event: "progress", Percent: &pct, N: ev.N, Total: ev.Total, Unit: unit}
 			s := fmt.Sprintf("%d%%", pct)
 			if ev.Total > 0 {
 				s += fmt.Sprintf(" (%s/%s", job.FormatCount(ev.N), job.FormatCount(ev.Total))
@@ -195,43 +231,47 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 				rem := time.Duration(float64(el) * (1 - f) / (f - baseF))
 				if rem >= time.Second {
 					s += " · ETA " + job.FormatDuration(rem)
+					eta := rem.Seconds()
+					wl.EtaSec = &eta
 				}
 			}
-			line(ev.T, "%s", s)
+			line(ev.T, wl, "%s", s)
 		case "task_start":
 			lastBkt = 0
 			baseT = time.Time{}
-			line(ev.T, "task %q", ev.Label)
+			line(ev.T, watchLine{Event: "task", Label: ev.Label}, "task %q", ev.Label)
 		case "error":
-			line(ev.T, "error L%d: %s", ev.Line, truncateWatch(ev.Text))
+			line(ev.T, watchLine{Event: "error", Line: ev.Line, Text: truncateWatch(ev.Text)}, "error L%d: %s", ev.Line, truncateWatch(ev.Text))
 		case "stall":
 			if cur, err := st.Read(id); err == nil && cur.StallWindowSec > 0 {
 				win := job.FormatDuration(time.Duration(cur.StallWindowSec * float64(time.Second)))
-				line(ev.T, "STALLED · no progress for %s", win)
+				line(ev.T, watchLine{Event: "stalled"}, "STALLED · no progress for %s", win)
 			} else {
-				line(ev.T, "STALLED")
+				line(ev.T, watchLine{Event: "stalled"}, "STALLED")
 			}
 		case "busy_silent":
 			quiet := "a long time"
 			if cur, err := st.Read(id); err == nil && cur.BusySilentAfterSec > 0 {
 				quiet = job.FormatDuration(time.Duration(cur.BusySilentAfterSec * float64(time.Second)))
 			}
-			line(ev.T, "BUSY, SILENT · no output for %s, CPU busy: check fernsicht logs %d", quiet, id)
+			line(ev.T, watchLine{Event: "busy_silent"}, "BUSY, SILENT · no output for %s, CPU busy: check fernsicht logs %d", quiet, id)
 		case "resume":
-			line(ev.T, "resumed")
+			line(ev.T, watchLine{Event: "resumed"}, "resumed")
 		case "end":
 			ended = true
+			el := ev.T.Sub(started).Seconds()
+			wl := watchLine{Event: "end", State: ev.State, ExitCode: ev.ExitCode, ElapsedSec: &el}
 			switch {
 			case ev.State == string(job.StateSucceeded):
-				line(ev.T, "succeeded · took %s", job.FormatDuration(ev.T.Sub(started)))
+				line(ev.T, wl, "succeeded · took %s", job.FormatDuration(ev.T.Sub(started)))
 			case ev.State == string(job.StateFailed):
 				code := 1
 				if ev.ExitCode != nil {
 					code = *ev.ExitCode
 				}
-				line(ev.T, "FAILED (exit %d)", code)
+				line(ev.T, wl, "FAILED (exit %d)", code)
 			default:
-				line(ev.T, "canceled")
+				line(ev.T, wl, "canceled")
 			}
 			return true
 		}
@@ -246,7 +286,7 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 		return job.CodeFor(*final)
 	}
 	if lost.Load() {
-		fmt.Fprintf(w, "%s job %d  LOST\n", time.Now().Format("15:04:05"), id)
+		line(time.Now(), watchLine{Event: "lost", State: string(job.StateLost)}, "LOST")
 		return job.ExitCanceledOrLost
 	}
 	if terminal.Load() {
@@ -255,7 +295,15 @@ func watchJob(st *job.Store, rec *job.Record, every int, w io.Writer) int {
 			final = cur
 		}
 		a := readerView(st, *final)
-		printDigest(w, a)
+		if asJSON {
+			wl := watchLine{Event: "end", State: string(a.State), ElapsedSec: &a.ElapsedSec}
+			if a.Exit != nil {
+				wl.ExitCode = &a.Exit.Code
+			}
+			line(time.Now(), wl, "%s", job.FirstLine(job.Digest(a, localHost(), time.Now())))
+		} else {
+			printDigest(w, a)
+		}
 		_ = st.MarkSeen(id)
 		return job.CodeFor(a)
 	}

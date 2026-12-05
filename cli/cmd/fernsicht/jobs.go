@@ -254,6 +254,7 @@ func logsCommand(args []string) int {
 	errs := fs.Bool("errors", false, "Show spotted error lines.")
 	grep := fs.String("grep", "", "Only lines matching this regular expression.")
 	all := fs.Bool("all", false, "Show the whole log.")
+	asJSON := fs.Bool("json", false, `Print {"job":N,"lines":[{"line":N,"text":...}]} (with --errors: "errors").`)
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return flagError("logs", fs, err)
@@ -276,6 +277,24 @@ func logsCommand(args []string) int {
 	if !ok {
 		return 64
 	}
+	if *errs && *asJSON {
+		type errLine struct {
+			Line int64  `json:"line"`
+			Text string `json:"text"`
+		}
+		out := struct {
+			Job    int       `json:"job"`
+			Errors []errLine `json:"errors"`
+		}{Job: rec.ID, Errors: []errLine{}}
+		for _, e := range rec.Errors {
+			if re == nil || re.MatchString(e.Text) {
+				out.Errors = append(out.Errors, errLine{e.Line, e.Text})
+			}
+		}
+		b, _ := json.Marshal(out)
+		fmt.Println(string(b))
+		return 0
+	}
 	if *errs {
 		for _, e := range rec.Errors {
 			if re == nil || re.MatchString(e.Text) {
@@ -293,6 +312,10 @@ func logsCommand(args []string) int {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: read log: %v\n", err)
 		return 1
 	}
+	if *asJSON {
+		fmt.Println(string(logsJSON(rec.ID, lines)))
+		return 0
+	}
 	var sb strings.Builder
 	for _, l := range lines {
 		if l.No == 0 {
@@ -303,6 +326,33 @@ func logsCommand(args []string) int {
 	}
 	fmt.Print(sb.String())
 	return 0
+}
+
+// logsJSON is `logs --json`: numbered lines, and {"omitted":N} where
+// the log cap dropped N lines.
+func logsJSON(id int, lines []job.LogLine) []byte {
+	type entry struct {
+		Line    int64   `json:"line,omitempty"`
+		Text    *string `json:"text,omitempty"`
+		Omitted int     `json:"omitted,omitempty"`
+	}
+	out := struct {
+		Job   int     `json:"job"`
+		Lines []entry `json:"lines"`
+	}{Job: id, Lines: []entry{}}
+	for _, l := range lines {
+		if l.No == 0 {
+			var n int
+			if _, err := fmt.Sscanf(l.Text, "[fernsicht: %d lines omitted]", &n); err == nil {
+				out.Lines = append(out.Lines, entry{Omitted: n})
+				continue
+			}
+		}
+		text := l.Text
+		out.Lines = append(out.Lines, entry{Line: l.No, Text: &text})
+	}
+	b, _ := json.Marshal(out)
+	return b
 }
 
 // briefLimit caps `ls --brief` so a session-start hook on a busy shared
