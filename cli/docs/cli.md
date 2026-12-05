@@ -223,7 +223,7 @@ running, the exit code is 4, and each job gets one line, since a bounded
 wait loop repeats it:
 
 ```
-still running after 1m40s: job 1 "train" · running · 38% (19/50) · 0.2/s · ETA 2m
+still running after 1m40s: job 1 "train" · running · 38% (19/50) · 0.2/s · ETA 2m35s
 ```
 
 A digest's first line ends with ` · when done: <text>` when the job's
@@ -331,7 +331,8 @@ alerts:    ntfy (failed, stalled, succeeded)
 ```
 
 - **Facts** are filled in by fernsicht: state, progress, CPU (percent
-  of one core) and resident memory of the job's processes, who started
+  of one core) and memory of the job's processes (on Linux, memory
+  their processes share counts once), who started
   it, the folder, and the git branch and commit (with `(uncommitted
   changes)` when the tree was dirty) at start.
 - **Intent** is written by the starter: `run --goal --expect
@@ -392,7 +393,8 @@ message is one line: what happened, the card's `when done` line and
   Codex session with `codex queue`. **`--notify`** sends it through the
   job's configured alerts. **`--command CMD`** runs a shell command
   with the message in `FERNSICHT_MESSAGE` (plus the `FERNSICHT_*`
-  variables of `[notify] command`). These register and return at once;
+  variables of `[notify] command`); the command is one line of at most
+  1000 characters and 2000 bytes. These register and return at once;
   the job's supervisor sends the message. A job that has ended has
   nothing to follow (exit 0).
 - Each follower gets one message. If the job ends first, the follower

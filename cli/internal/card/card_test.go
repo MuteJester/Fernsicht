@@ -186,3 +186,12 @@ func TestDefaultLimits(t *testing.T) {
 		t.Errorf("DefaultLimits = %+v", l)
 	}
 }
+
+func TestValidateRefusesSeparatorsAndBadUTF8(t *testing.T) {
+	if err := Validate("command", "a b", 100); err == nil || !strings.Contains(err.Error(), "must be one line") {
+		t.Errorf("U+2028: %v", err)
+	}
+	if err := Validate("command", "ls /data/M\xfcller", 100); err == nil || err.Error() != "command is not valid UTF-8" {
+		t.Errorf("invalid UTF-8: %v", err)
+	}
+}

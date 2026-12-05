@@ -130,7 +130,7 @@ func followCommand(args []string) int {
 		return 1
 	}
 	if ended {
-		fmt.Printf("job %d ended meanwhile; nothing to follow\n", rec.ID)
+		fmt.Printf("job %d ended while you registered; its end message may or may not come: fernsicht status %d\n", rec.ID, rec.ID)
 		return 0
 	}
 	fmt.Printf("following job %d (%s) until %s: one message by %s; stop with: fernsicht unfollow %d\n",
@@ -138,20 +138,17 @@ func followCommand(args []string) int {
 	return 0
 }
 
-// registerFollower adds f, then looks at the job again: a job that
-// ended meanwhile may have told its followers already, so f is taken
-// back and ended is true. (The supervisor writes the final record
-// before it reads the followers for the last time.)
+// registerFollower adds f, then looks at the job again. The supervisor
+// writes the final record before it reads the followers for the last
+// time, so a job still running here will tell f; one that ended
+// meanwhile may or may not have (ended is true). Nothing is taken back:
+// a removal would also cancel the caller's earlier registrations, and
+// cards hide the followers of ended jobs.
 func registerFollower(dir string, f card.Follower, now func() job.Record) (ended bool, err error) {
 	if err := card.AddFollower(dir, f); err != nil {
 		return false, err
 	}
-	if !now().State.Terminal() {
-		return false, nil
-	}
-	undo := f
-	undo.At, undo.Removed, undo.Until = time.Now(), true, ""
-	return true, card.AddFollower(dir, undo)
+	return now().State.Terminal(), nil
 }
 
 // resolveJobQuiet is the job's assessed record now, without printing.

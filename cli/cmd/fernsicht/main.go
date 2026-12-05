@@ -28,6 +28,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"time"
 )
 
 // version is overridden at link time via -ldflags="-X main.version=...".
@@ -69,6 +70,11 @@ func buildVersion(v, c, d string, bi *debug.BuildInfo, ok bool) (string, string,
 			dirty = s.Value == "true"
 		}
 	}
+	if rev == "" && at == "" {
+		// A module-cache build (go install ...@main) has no vcs
+		// settings; its pseudo-version holds the time and commit.
+		rev, at = pseudoVersionParts(bi.Main.Version)
+	}
 	if c == "dev" && rev != "" {
 		if len(rev) > 7 {
 			rev = rev[:7]
@@ -82,6 +88,25 @@ func buildVersion(v, c, d string, bi *debug.BuildInfo, ok bool) (string, string,
 		d = at
 	}
 	return v, c, d
+}
+
+// pseudoVersionParts reads the commit and its time from a Go
+// pseudo-version such as v0.1.3-0.20261205101500-a1c9e2f3b4d5.
+func pseudoVersionParts(v string) (rev, at string) {
+	i := strings.LastIndexByte(v, '-')
+	if i < 0 {
+		return "", ""
+	}
+	rev, rest := v[i+1:], v[:i]
+	j := strings.LastIndexAny(rest, "-.")
+	if len(rev) != 12 || j < 0 || len(rest)-j-1 != 14 {
+		return "", ""
+	}
+	ts, err := time.Parse("20060102150405", rest[j+1:])
+	if err != nil {
+		return "", ""
+	}
+	return rev, ts.UTC().Format(time.RFC3339)
 }
 
 func main() {

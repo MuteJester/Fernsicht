@@ -85,9 +85,30 @@ func growth(t *testing.T, cmd *exec.Cmd) time.Duration {
 }
 
 func TestTreeTimeGrowsForBusyChild(t *testing.T) {
-	if d := growth(t, busyCmd()); d < 300*time.Millisecond {
-		t.Errorf("busy child used %v in 1s, want >= 300ms", d)
+	// A loaded CI runner can start the busy loop late (PowerShell on
+	// Windows): pass on the first one-second window that shows it.
+	cmd := busyCmd()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
 	}
+	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	time.Sleep(warmUp())
+	var d time.Duration
+	for try := 0; try < 8; try++ {
+		a, err := TreeTime(cmd.Process.Pid)
+		if err != nil {
+			t.Fatalf("TreeTime: %v", err)
+		}
+		time.Sleep(time.Second)
+		b, err := TreeTime(cmd.Process.Pid)
+		if err != nil {
+			t.Fatalf("TreeTime: %v", err)
+		}
+		if d = b - a; d >= 300*time.Millisecond {
+			return
+		}
+	}
+	t.Errorf("busy child used %v in its last 1s window, want >= 300ms", d)
 }
 
 func TestTreeTimeIdleChild(t *testing.T) {
@@ -179,4 +200,28 @@ func TestTreeUsageRSSGrows(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Error("RSS of a 60 MB process never reached 30 MB")
+}
+
+func TestMemCacheThrottlesAndSkipsSingle(t *testing.T) {
+	reads := 0
+	read := func(pid int) (int64, bool) { reads++; return int64(pid) * 10, true }
+	c := &memCache{ttl: time.Minute}
+	t0 := time.Unix(1000, 0)
+	if _, ok := c.tree([]Proc{{PID: 1, RSS: 5}}, t0, read); ok || reads != 0 {
+		t.Fatalf("single process read %d times (ok %v)", reads, ok)
+	}
+	two := []Proc{{PID: 1, RSS: 5}, {PID: 2, RSS: 7}}
+	if m, ok := c.tree(two, t0, read); !ok || m != 30 || reads != 2 {
+		t.Fatalf("first: %d %v reads %d", m, ok, reads)
+	}
+	if m, _ := c.tree(two, t0.Add(30*time.Second), read); m != 30 || reads != 2 {
+		t.Fatalf("within ttl: %d reads %d", m, reads)
+	}
+	three := append(two, Proc{PID: 3, RSS: 9})
+	if m, _ := c.tree(three, t0.Add(40*time.Second), read); m != 60 || reads != 3 {
+		t.Fatalf("new member: %d reads %d", m, reads)
+	}
+	if _, _ = c.tree(three, t0.Add(2*time.Minute), read); reads != 6 {
+		t.Fatalf("after ttl: reads %d", reads)
+	}
 }

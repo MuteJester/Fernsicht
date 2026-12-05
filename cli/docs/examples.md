@@ -49,7 +49,7 @@ fernsicht run -d -- python train.py     # if train.py uses tqdm
 Then `fernsicht status last` shows the parsed progress:
 
 ```
-job 1 "python train.py" · running · 41% (410/1000 it) · 3.2 it/s · ETA 3m
+job 1 "python train.py" · running · 41% (410/1000 it) · 3.2 it/s · ETA 3m4s
 ```
 
 ## Snakemake

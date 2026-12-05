@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/card"
 	"github.com/MuteJester/fernsicht/cli/internal/job"
@@ -12,14 +13,20 @@ import (
 
 func TestRegisterFollowerJobEndedMeanwhile(t *testing.T) {
 	dir := t.TempDir()
-	f := card.Follower{By: card.Who{Kind: "terminal"}, Route: "command", Target: "true", Until: "done"}
+	earlier := card.Follower{At: time.Now().Add(-time.Hour), By: card.Who{Kind: "terminal"}, Route: "command", Target: "true", Until: "done"}
+	if err := card.AddFollower(dir, earlier); err != nil {
+		t.Fatal(err)
+	}
+	f := card.Follower{By: card.Who{Kind: "terminal"}, Route: "command", Target: "true", Until: "stalled"}
 	ended, err := registerFollower(dir, f, func() job.Record { return job.Record{ID: 1, State: job.StateSucceeded} })
 	if err != nil || !ended {
 		t.Fatalf("ended %v, err %v", ended, err)
 	}
-	if fol, _ := card.Followers(dir); len(fol) != 0 {
-		t.Errorf("follower left registered: %+v", fol)
+	// The earlier registration may still be told at the end: never cancel it.
+	if fol, _ := card.Followers(dir); len(fol) == 0 || fol[0].Until != "done" {
+		t.Errorf("earlier registration cancelled: %+v", fol)
 	}
+	dir = t.TempDir()
 	ended, err = registerFollower(dir, f, func() job.Record { return job.Record{ID: 1, State: job.StateRunning} })
 	if err != nil || ended {
 		t.Fatalf("running: ended %v, err %v", ended, err)

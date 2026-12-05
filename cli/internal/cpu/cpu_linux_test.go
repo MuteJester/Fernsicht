@@ -46,6 +46,7 @@ func TestTreeUsageForkSharesPages(t *testing.T) {
 	}
 	script := "import os, time\nb = bytearray(80 * 1024 * 1024)\nfor _ in range(3):\n    if os.fork() == 0:\n        time.sleep(10); os._exit(0)\nprint('ready', flush=True)\ntime.sleep(10)\n"
 	cmd := exec.Command(py, "-c", script)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // so the kill below reaches the forks
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

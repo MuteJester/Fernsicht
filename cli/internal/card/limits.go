@@ -38,8 +38,12 @@ func LimitsFrom(c cfg.CardsSection) Limits {
 // Validate refuses text that is too long or not a single plain line.
 // The writer gets the limit and rewrites; nothing is cut silently.
 func Validate(field, text string, max int) error {
+	if !utf8.ValidString(text) {
+		return fmt.Errorf("%s is not valid UTF-8", field)
+	}
 	for _, r := range text {
-		if unicode.IsControl(r) {
+		// U+2028/U+2029 are line and paragraph separators.
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
 			return fmt.Errorf("%s must be one line without control characters", field)
 		}
 	}

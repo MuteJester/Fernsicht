@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -28,8 +29,9 @@ func TreeTime(root int) (time.Duration, error) {
 	return cpu, err
 }
 
-// TreeUsage returns TreeTime and the resident memory of the same
-// processes, in bytes.
+// TreeUsage returns TreeTime and the memory of the same processes, in
+// bytes: their resident size, or on Linux their proportional set size
+// (pages shared between them count once), read at most once a minute.
 func TreeUsage(root int) (time.Duration, int64, error) {
 	procs, err := table()
 	if err != nil {
@@ -37,31 +39,71 @@ func TreeUsage(root int) (time.Duration, int64, error) {
 	}
 	cpu, rss := treeUsage(procs, root)
 	if memOf != nil {
-		if mem, ok := treeMem(procs, root, memOf); ok {
+		if mem, ok := pssCache.tree(treeMembers(procs, root), time.Now(), memOf); ok {
 			rss = mem
 		}
 	}
 	return cpu, rss, nil
 }
 
-// memOf, where the platform has one, is a process's memory with shared
-// pages split among their sharers (Linux PSS); nil elsewhere.
-var memOf func(pid int) (int64, bool)
+// pssCache bounds the cost of memOf: reading smaps_rollup walks a
+// process's page tables (tens of ms for a 16 GB process, and on older
+// kernels it holds the process's mmap lock meanwhile).
+var pssCache = &memCache{ttl: time.Minute}
 
-// treeMem sums mem over the tree's processes, using a process's RSS
-// when mem cannot read it; ok is false when mem read none of them.
-func treeMem(procs []Proc, root int, mem func(int) (int64, bool)) (int64, bool) {
+type memEntry struct {
+	at  time.Time
+	mem int64
+	ok  bool
+}
+
+// memCache reads each process's memory at most once per ttl.
+type memCache struct {
+	mu  sync.Mutex
+	ttl time.Duration
+	m   map[int]memEntry
+}
+
+// tree sums read over members, reusing readings younger than ttl and
+// a member's RSS where read fails. A single process is skipped (its
+// PSS is about its RSS): ok is false and the caller keeps the RSS.
+func (c *memCache) tree(members []Proc, now time.Time, read func(int) (int64, bool)) (int64, bool) {
+	if len(members) < 2 {
+		return 0, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[int]memEntry{}
+	}
+	seen := make(map[int]bool, len(members))
 	var sum int64
-	read := false
-	for _, p := range treeMembers(procs, root) {
-		if m, ok := mem(p.PID); ok {
-			sum, read = sum+m, true
+	any := false
+	for _, p := range members {
+		seen[p.PID] = true
+		e, have := c.m[p.PID]
+		if !have || now.Sub(e.at) >= c.ttl {
+			e.mem, e.ok = read(p.PID)
+			e.at = now
+			c.m[p.PID] = e
+		}
+		if e.ok {
+			sum, any = sum+e.mem, true
 		} else {
 			sum += p.RSS
 		}
 	}
-	return sum, read
+	for pid := range c.m {
+		if !seen[pid] {
+			delete(c.m, pid)
+		}
+	}
+	return sum, any
 }
+
+// memOf, where the platform has one, is a process's memory with shared
+// pages split among their sharers (Linux PSS); nil elsewhere.
+var memOf func(pid int) (int64, bool)
 
 func treeTime(procs []Proc, root int) time.Duration {
 	cpu, _ := treeUsage(procs, root)
