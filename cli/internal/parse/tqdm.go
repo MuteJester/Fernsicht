@@ -8,9 +8,9 @@ import (
 // tqdmParser matches tqdm-style progress bars (Python tqdm library +
 // pip + many ML training scripts). Sample lines:
 //
-//   Training: 50%|█████     | 50/100 [00:42<00:42,  1.18it/s]
-//   100%|██████████| 80/80 [00:00<00:00, 5.0Mit/s]
-//   Training:   0%|          | 0/100 [00:00<?, ?it/s]
+//	Training: 50%|█████     | 50/100 [00:42<00:42,  1.18it/s]
+//	100%|██████████| 80/80 [00:00<00:00, 5.0Mit/s]
+//	Training:   0%|          | 0/100 [00:00<?, ?it/s]
 //
 // We anchor on the `<digits>%|` portion to avoid colliding with
 // fraction-bracket / bare-percent on innocent log lines that happen

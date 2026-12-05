@@ -43,15 +43,15 @@ func (e MagicEvent) String() string {
 //
 // Three return-shape outcomes:
 //
-//   1. Line doesn't start with MagicPrefix: returns (zero, ok=false,
-//      err=nil). Caller forwards the line normally.
+//  1. Line doesn't start with MagicPrefix: returns (zero, ok=false,
+//     err=nil). Caller forwards the line normally.
 //
-//   2. Line is magic and parses cleanly: returns (event, ok=true,
-//      err=nil). Caller acts on it (strip from output, fire tick).
+//  2. Line is magic and parses cleanly: returns (event, ok=true,
+//     err=nil). Caller acts on it (strip from output, fire tick).
 //
-//   3. Line is magic but malformed: returns (zero, ok=true, err=...).
-//      Caller still strips the line (don't leak the typo downstream)
-//      AND warns the user; the job goes on.
+//  3. Line is magic but malformed: returns (zero, ok=true, err=...).
+//     Caller still strips the line (don't leak the typo downstream)
+//     AND warns the user; the job goes on.
 //
 // Both JSON and compact forms are supported per CLI plan §5.2 and
 // §20.1.
@@ -74,22 +74,22 @@ func MagicParse(line string) (mp MagicLine, ok bool, err error) {
 
 // MagicLine is the parsed magic-prefix payload.
 type MagicLine struct {
-	Event MagicEvent
-	Tick  Tick // populated for Progress + Start (initial tick semantics)
-	Label string
+	Event  MagicEvent
+	Tick   Tick // populated for Progress + Start (initial tick semantics)
+	Label  string
 	TaskID string
 }
 
 // --- JSON form ------------------------------------------------------
 
 type magicJSON struct {
-	Value   *float64 `json:"value,omitempty"`
-	N       *int     `json:"n,omitempty"`
-	Total   *int     `json:"total,omitempty"`
-	Label   string   `json:"label,omitempty"`
-	Unit    string   `json:"unit,omitempty"`
-	TaskID  string   `json:"task_id,omitempty"`
-	Event   string   `json:"event,omitempty"`
+	Value  *float64 `json:"value,omitempty"`
+	N      *int     `json:"n,omitempty"`
+	Total  *int     `json:"total,omitempty"`
+	Label  string   `json:"label,omitempty"`
+	Unit   string   `json:"unit,omitempty"`
+	TaskID string   `json:"task_id,omitempty"`
+	Event  string   `json:"event,omitempty"`
 }
 
 func parseMagicJSON(payload string) (MagicLine, bool, error) {

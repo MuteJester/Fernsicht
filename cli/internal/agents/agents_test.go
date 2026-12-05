@@ -1,9 +1,9 @@
 package agents
 
 import (
-	"runtime"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )

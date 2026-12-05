@@ -7,9 +7,9 @@ import (
 
 // fractionBracketParser matches `[N/M]` patterns. Common in:
 //
-//   Make output:        [1/2] Compiling foo.o
-//   Pytest progress:    test_foo.py::test_one [ 1/45]
-//   Custom scripts
+//	Make output:        [1/2] Compiling foo.o
+//	Pytest progress:    test_foo.py::test_one [ 1/45]
+//	Custom scripts
 //
 // Single-shot matches (e.g., one-off Make line) are NOT enough for the
 // confidence layer to lock onto this parser; the confidence threshold
@@ -33,8 +33,9 @@ func (fractionBracketParser) Match(line string) (Tick, bool) {
 // random "/M" tokens in paths).
 //
 // Examples:
-//   Processing 5 of 100
-//   Imported 50 / 200 records
+//
+//	Processing 5 of 100
+//	Imported 50 / 200 records
 var fractionOfRegex = regexp.MustCompile(
 	`\b(\d+)\s*(?:of|/)\s*(\d+)\b`,
 )

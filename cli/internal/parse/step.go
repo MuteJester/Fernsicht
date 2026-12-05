@@ -7,14 +7,14 @@ import (
 
 // stepKeywordParser matches lines like:
 //
-//   Step 5
-//   Step 5 of 100
-//   Step 5/100
-//   Epoch 5
-//   Epoch 5/10
-//   iteration 50
-//   iter 50/1000
-//   batch 5/40
+//	Step 5
+//	Step 5 of 100
+//	Step 5/100
+//	Epoch 5
+//	Epoch 5/10
+//	iteration 50
+//	iter 50/1000
+//	batch 5/40
 //
 // Single match without a Total provides a counter but no value; the
 // caller (or wrap) decides how to surface that.

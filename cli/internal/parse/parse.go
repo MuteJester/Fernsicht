@@ -1,8 +1,8 @@
 // Package parse hosts the wrapped command's progress-detection
 // pipeline:
 //
-//   raw bytes → ANSI-stripped lines → magic-prefix check → Tier-1
-//   regex parsers → confidence locking → Tick events
+//	raw bytes → ANSI-stripped lines → magic-prefix check → Tier-1
+//	regex parsers → confidence locking → Tick events
 //
 // All parsers are pure (line in, Tick out, no I/O). The wrap package
 // drives the pipeline and hands Tick events to the supervisor.
@@ -59,11 +59,11 @@ type Registry struct {
 
 // NewRegistry returns the default Tier-1 registry per CLI plan §5.1:
 //
-//   1. tqdm-default — tqdm/pip-style with bar + N/Total.
-//   2. fraction-bracket — bracketed [N/M].
-//   3. fraction-of — "N of M" / "N/M" without brackets.
-//   4. step-keyword — "step|epoch|iteration|iter|batch N[/M]".
-//   5. bare-percent — "N%". Lowest priority because it's noisy.
+//  1. tqdm-default — tqdm/pip-style with bar + N/Total.
+//  2. fraction-bracket — bracketed [N/M].
+//  3. fraction-of — "N of M" / "N/M" without brackets.
+//  4. step-keyword — "step|epoch|iteration|iter|batch N[/M]".
+//  5. bare-percent — "N%". Lowest priority because it's noisy.
 //
 // Order matters: stricter / more-specific parsers come first so they
 // claim a line before noisier ones see it.

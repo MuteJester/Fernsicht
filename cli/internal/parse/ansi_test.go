@@ -8,8 +8,8 @@ import (
 
 func TestAnsi_StripsCSI(t *testing.T) {
 	cases := []struct {
-		name  string
-		in    string
+		name    string
+		in      string
 		visible string
 	}{
 		{"plain", "hello", "hello"},

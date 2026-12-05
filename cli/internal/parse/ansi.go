@@ -139,8 +139,8 @@ func (s *AnsiStripper) Strip(dst, p []byte) ([]byte, []AnsiEvent) {
 //
 // Alt-screen sequences are private CSIs (`?` prefix):
 //
-//   \e[?1049h   enter alternate screen buffer (and save cursor)
-//   \e[?1049l   leave alternate screen buffer
+//	\e[?1049h   enter alternate screen buffer (and save cursor)
+//	\e[?1049l   leave alternate screen buffer
 //
 // Some terminals also use `\e[?47h` / `\e[?47l` (older form); we
 // recognize that too.

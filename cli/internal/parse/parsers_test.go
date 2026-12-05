@@ -70,7 +70,10 @@ func TestTqdm_ExtractsCorrectFields(t *testing.T) {
 // --- bracket / fraction parsers ---
 
 func TestFractionBracket_Matches(t *testing.T) {
-	cases := []struct{ line string; n, total int }{
+	cases := []struct {
+		line     string
+		n, total int
+	}{
 		{"[1/2] Compiling foo.o", 1, 2},
 		{"test_one.py [ 1/45]", 1, 45},
 		{"[100/100] done", 100, 100},
@@ -111,7 +114,7 @@ func TestFractionOf_RequiresProgressContext(t *testing.T) {
 
 func TestStepKeyword_Matches(t *testing.T) {
 	cases := []struct {
-		line  string
+		line     string
 		n, total int
 	}{
 		{"Step 5", 5, 0},
@@ -196,10 +199,10 @@ func TestRegistry_FalsePositiveCorpus(t *testing.T) {
 
 func TestMagic_JSONForms(t *testing.T) {
 	cases := []struct {
-		line   string
-		event  MagicEvent
-		value  float64
-		label  string
+		line  string
+		event MagicEvent
+		value float64
+		label string
 	}{
 		{`__fernsicht__ {"value":0.5}`, MagicProgress, 0.5, ""},
 		{`__fernsicht__ {"n":50,"total":100}`, MagicProgress, 0.5, ""},
@@ -279,7 +282,7 @@ func TestMagic_RejectsNonMagic(t *testing.T) {
 	cases := []string{
 		"plain output",
 		"",
-		"__fernsicht__nope",   // missing trailing space
+		"__fernsicht__nope", // missing trailing space
 		"FERNSICHT_ progress",
 	}
 	for _, line := range cases {
@@ -293,14 +296,14 @@ func TestMagic_RejectsNonMagic(t *testing.T) {
 func TestMagic_InvalidPayload_ReportsError(t *testing.T) {
 	cases := []string{
 		`__fernsicht__ {bad json}`,
-		`__fernsicht__ {"value":2.0}`,         // out of range
-		`__fernsicht__ progress`,               // missing value
-		`__fernsicht__ progress abc`,           // non-numeric
-		`__fernsicht__ progress 50/0`,          // total=0
-		`__fernsicht__ frobulate`,              // unknown verb
-		`__fernsicht__ url`,                    // 0.1 verb, gone
-		`__fernsicht__ {"event":"url"}`,        // 0.1 event, gone
-		`__fernsicht__ {"event":"label"}`,      // label event w/o label
+		`__fernsicht__ {"value":2.0}`,     // out of range
+		`__fernsicht__ progress`,          // missing value
+		`__fernsicht__ progress abc`,      // non-numeric
+		`__fernsicht__ progress 50/0`,     // total=0
+		`__fernsicht__ frobulate`,         // unknown verb
+		`__fernsicht__ url`,               // 0.1 verb, gone
+		`__fernsicht__ {"event":"url"}`,   // 0.1 event, gone
+		`__fernsicht__ {"event":"label"}`, // label event w/o label
 	}
 	for _, line := range cases {
 		mp, ok, err := MagicParse(line)
