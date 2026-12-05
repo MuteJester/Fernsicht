@@ -59,7 +59,7 @@ jobs:
       # CPU sampling uses ps on macOS: run the jobs that depend on it.
       - name: go test integration (macOS)
         working-directory: cli
-        run: go test ./test/integration/ -run 'Busy|Wake|Stall|Detach'
+        run: go test ./test/e2e/... -run 'Busy|Wake|Stall|Detach'
 
   cli-windows:
     name: CLI - Windows (internal + detach tests)
@@ -75,7 +75,7 @@ jobs:
         run: go test ./internal/...
       - name: go test integration (Windows)
         working-directory: cli
-        run: go test ./test/integration/ -run Windows
+        run: go test ./test/e2e/... -run Windows
 
   python:
     name: Python SDK — pytest (${{ matrix.python-version }})
