@@ -4,7 +4,7 @@ description: Run, wait on and check long-running commands (training, pipelines, 
 
 # Long-running commands with fernsicht
 
-`fernsicht` runs a command as a recorded job. The job keeps running if this session ends; fernsicht tracks its progress, ETA and stalls, and answers in a few lines instead of the full log. If `fernsicht --version` fails, tell the user it is not installed (`go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main`).
+`fernsicht` runs a command as a recorded job. The job keeps running if this session ends; fernsicht tracks its progress, ETA and stalls, and answers in a few lines instead of the full log. If `fernsicht --version` fails, tell the user it is not installed (`pip install fernsicht`, or see https://github.com/MuteJester/Fernsicht#1-install).
 
 ## Start and wait: never poll
 

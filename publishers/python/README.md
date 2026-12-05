@@ -1,5 +1,7 @@
 # Fernsicht (Python)
 
+<!-- mcp-name: io.github.MuteJester/fernsicht -->
+
 A local job supervisor for long-running commands, built for AI agents and humans.
 This package is its Python progress bar: `blick` reports your loop's
 progress to the `fernsicht` command-line tool when your script runs under
@@ -11,8 +13,12 @@ it, and is a plain terminal progress bar everywhere else.
 pip install fernsicht
 ```
 
-You also need the `fernsicht` CLI to supervise jobs; see the
-[main README](https://github.com/MuteJester/Fernsicht#quick-start).
+This also installs the `fernsicht` command-line tool, which supervises
+the jobs: the package carries its binary for Linux, macOS and Windows on
+x86-64 and ARM64 (`uv tool install fernsicht` and `pipx install fernsicht`
+work too). On another platform pip falls back to the pure-Python
+package; install the CLI as the
+[main README](https://github.com/MuteJester/Fernsicht#1-install) shows.
 
 ## Use
 

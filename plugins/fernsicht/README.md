@@ -4,7 +4,10 @@ Teaches Claude Code to run long commands as [fernsicht](https://github.com/MuteJ
 
 ## Install
 
-The plugin calls the `fernsicht` binary, so install that first:
+The plugin calls the `fernsicht` binary, so install that first, with
+`pip install fernsicht`, Homebrew, Scoop or the install script (see
+[Install](https://github.com/MuteJester/Fernsicht#1-install)). Before
+1.0 is released, build it from source:
 
 ```bash
 go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main

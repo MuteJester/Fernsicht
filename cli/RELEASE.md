@@ -17,6 +17,13 @@ git push origin cli/v0.1.0
 # 3. The GitHub Actions workflow at .github/workflows/cli-release.yml
 #    cross-compiles + signs + publishes the release.
 #    Watch it at: https://github.com/MuteJester/Fernsicht/actions
+
+# 4. PyPI + MCP registry: publishers/python/pyproject.toml and
+#    server.json must name the same version; then
+git tag py/v1.0.0
+git push origin py/v1.0.0
+#    python-release.yml publishes the wheels (each carries the binary),
+#    then lists `uvx fernsicht mcp` in the MCP registry (GitHub OIDC).
 ```
 
 ## Versioning
@@ -213,6 +220,7 @@ The release workflows publish in this order, least-reversible last:
 5. Publish GH Release (draft-then-published) (DELETABLE + retryable)
 6. Publish to PyPI                          ⚠️  IMMUTABLE — commit point
 7. Open tap PRs (Brew + Scoop)              (revertable PR)
+8. MCP registry listing (py/v* tag)         (a new version supersedes it)
 ```
 
 Steps 1–5 are safely idempotent: a failure anywhere leaves the

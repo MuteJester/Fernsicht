@@ -28,6 +28,10 @@ you set up.
 
 ### Added
 
+- **Install with pip, uv or pipx**: the `fernsicht` wheels carry the
+  binary, so `pip install fernsicht` (or `uv tool install fernsicht`,
+  `uvx fernsicht`) installs the CLI. `fernsicht mcp` is listed in the
+  MCP registry as `io.github.MuteJester/fernsicht` (`server.json`).
 - **Windows on ARM**: a `fernsicht-windows-arm64.exe` binary, a
   `win_arm64` wheel and Scoop `arm64`; `install.ps1` picks it.
 - **Jobs.** Every `fernsicht run` records a job (state, progress, ETA,

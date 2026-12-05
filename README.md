@@ -32,11 +32,23 @@ Fernsicht runs the command as a local job and records its progress (%, ETA, rate
 
 - **Outlives the session.** `fernsicht run -d` starts the job and returns. It keeps running when the agent's session ends, and the next session (any agent's, or yours) sees how it went with `fernsicht ls`.
 - **One list for every agent and for you.** Claude Code, Codex, Cursor, an MCP client and your terminal all see the same jobs.
-- **Stuck or just slow.** A job is stalled when its progress bar stops advancing, or, with no bar running, when its output goes quiet **and** its CPU goes idle, so a silent evaluation phase after training is not a false alarm. `fernsicht wait` exits with a code an agent can branch on (0 succeeded, 1 failed, 3 stalled, ...).
+- **Stuck or just slow.** A job is stalled when its progress bar stops advancing, or, with no bar running, when its output goes quiet **and** its CPU goes idle, so a silent evaluation phase after training is not a false alarm. A job that keeps a CPU busy but prints nothing for an hour gets one `BUSY, SILENT` warning, since a hang can spin a core too. `fernsicht wait` exits with a code an agent can branch on (0 succeeded, 1 failed, 3 stalled, ...).
 - **Short answers.** A few lines with the progress and the error lines, never 10,000 lines of progress bar in the agent's context.
 - **Tells you.** A phone push (ntfy), a desktop notification, a webhook or your own command when a job fails, stalls or finishes, including the jobs your agent starts while you are away.
 - **Wakes Codex (experimental).** A job started from a Codex session queues a message to that session when it ends or stalls, so the agent need not poll.
 - **No code changes, nothing leaves your machine.** It auto-detects tqdm bars and `[n/N]`, `N/M`, `N of M`, `Epoch n/N` and percent progress lines. Job state is plain files; nothing is sent except the alerts you set up.
+
+### What waiting costs an agent
+
+A [scripted-agent benchmark](bench/README.md) ran real 4-minute jobs and the real commands an agent issues, and counted what the agent reads. The agent's decisions are scripted and no model is called, so token figures are estimates (bytes / 4). Medians of 3 runs; the full tables are in [`bench/results/summary.md`](bench/results/summary.md).
+
+| job | agent's own background command + notice | `fernsicht run --digest` in the background | polling `tail` every 30 s |
+|---|---|---|---|
+| training that succeeds | 3 turns · 1,237 tokens read | 3 turns · 178 tokens read | 10 turns · 5,627 tokens read |
+| training that runs out of memory | 3 turns · 795 tokens read | 3 turns · 356 tokens read | 7 turns · 2,255 tokens read |
+| noisy pipeline that fails | 3 turns · 7,632 tokens read | 3 turns · 315 tokens read | 8 turns · 4,928 tokens read |
+
+What it shows: fernsicht costs the same number of turns as an agent tool's own background command, its answer is 2 to 24 times smaller and holds the error lines, and polling costs more turns the longer the job runs (241 turns for a 2-hour job at 30 s). What it does not show: the agent's own background command dies with the session, while a fernsicht job and its record outlive it. Where the agent's tool has no background notice, `fernsicht wait` in a loop costs about what a bounded `tail --pid` wait does.
 
 ## Quick Start
 
@@ -53,14 +65,29 @@ go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main
 
 `go install` puts the binary in `$(go env GOPATH)/bin` (usually `~/go/bin`); if `fernsicht --version` says "command not found", add that folder to your `PATH`, e.g. `export PATH="$PATH:$(go env GOPATH)/bin"` in your shell profile.
 
-Once 1.0 is out:
+Once 1.0 is out, any one of these (each installs the same single binary; Linux, macOS and Windows on x86-64 and ARM64):
 
-**macOS / Linux**
+**pip, uv or pipx** (the package carries the binary; nothing else is needed)
+```bash
+pip install fernsicht          # or: uv tool install fernsicht, pipx install fernsicht
+uvx fernsicht demo             # try it without installing
+```
+
+**Homebrew** (macOS, Linux)
+```bash
+brew install MuteJester/fernsicht/fernsicht
+```
+
+**Scoop** (Windows)
+```powershell
+scoop bucket add fernsicht https://github.com/MuteJester/scoop-fernsicht
+scoop install fernsicht
+```
+
+**Install script** (checks the release's SHA-256 before installing)
 ```bash
 curl -fsSL https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.sh | VERSION=cli/v1.0.0 sh
 ```
-
-**Windows (PowerShell)**
 ```powershell
 $env:VERSION = "cli/v1.0.0"; irm https://github.com/MuteJester/Fernsicht/releases/download/cli/v1.0.0/install.ps1 | iex
 ```
@@ -95,6 +122,8 @@ See [`cli/README.md`](cli/README.md) and [`cli/docs/`](cli/docs/) for flags, rec
 ```bash
 pip install fernsicht
 ```
+
+This also installs the `fernsicht` command (from 1.0 on).
 
 ### 2. Wrap your loop
 ```python

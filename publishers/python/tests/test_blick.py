@@ -36,7 +36,17 @@ def unsupervised(monkeypatch):
 
 def test_public_api():
     assert fernsicht.__all__ == ["FernsichtBar", "blick", "manual"]
-    assert fernsicht.__version__ == "1.0.0.dev0"
+
+
+
+def test_version_is_the_release_and_matches_pyproject():
+    import re
+    from pathlib import Path
+
+    pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
+    version = re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1)
+    assert fernsicht.__version__ == version
+    assert version == "1.0.0"
 
 
 def test_supervised_emits_start_progress_end(supervised, capsys):

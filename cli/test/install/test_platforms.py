@@ -37,3 +37,13 @@ def test_release_lists_match_the_makefile():
     assert set(re.findall(r'"(fernsicht-[\w.\-]+)":', wheels)) == want
     render = (CLI / "dist-templates/render.sh").read_text()
     assert set(re.findall(r"sha_of (fernsicht-[\w.\-]+)\)", render)) == want
+
+
+def test_go_version_comes_from_go_mod():
+    """Every workflow takes Go's version from cli/go.mod, the one place it is set."""
+    for wf in sorted((REPO / ".github/workflows").glob("*.yml")):
+        text = wf.read_text()
+        assert not re.search(r"^\s*go-version:", text, re.M), f"{wf.name} pins go-version; use go-version-file"
+        for m in re.finditer(r"go-version-file: (\S+)", text):
+            path = m.group(1).replace("${{ matrix.component }}", "cli")
+            assert (REPO / path).is_file(), f"{wf.name}: {path}"

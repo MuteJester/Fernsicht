@@ -26,9 +26,14 @@ go install github.com/MuteJester/fernsicht/cli/cmd/fernsicht@main
 
 `go install` puts the binary in `$(go env GOPATH)/bin` (usually `~/go/bin`); if `fernsicht --version` says "command not found", add that folder to your `PATH`, e.g. `export PATH="$PATH:$(go env GOPATH)/bin"` in your shell profile.
 
-Once 1.0 is out:
+Once 1.0 is out, pick whichever fits. Binaries exist for Linux, macOS and
+Windows on x86-64 and ARM64.
 
-Pick whichever fits your platform.
+**pip, uv or pipx** (the PyPI package carries the binary):
+
+```bash
+pip install fernsicht          # or: uv tool install fernsicht, pipx install fernsicht
+```
 
 **Linux / macOS** (one-liner — installer handles platform detection,
 SHA256 verification, PATH guidance):
