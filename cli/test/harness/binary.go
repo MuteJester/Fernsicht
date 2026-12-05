@@ -27,6 +27,11 @@ func Fernsicht(t *testing.T) string {
 	if runtime.GOOS == "windows" && !strings.Contains(t.Name(), "Windows") {
 		t.Skip("integration tests require unix shell tools")
 	}
+	if binTmpDir == "" {
+		// Without harness.Main the tests would build into cli/ and run
+		// with the developer's real config (and its ntfy topic).
+		t.Fatal("this suite has no TestMain: add func TestMain(m *testing.M) { harness.Main(m) }")
+	}
 	binOnce.Do(func() {
 		out := filepath.Join(binTmpDir, "fernsicht")
 		if runtime.GOOS == "windows" {

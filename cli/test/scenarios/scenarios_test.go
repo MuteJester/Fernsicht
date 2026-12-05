@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -24,13 +25,14 @@ import (
 func TestAgentHandoff(t *testing.T) {
 	dir := JobsDir(t)
 	msg := filepath.Join(t.TempDir(), "msg")
+	gate := filepath.Join(t.TempDir(), "go") // the job waits for it, so it cannot end before the follow
 
 	t.Setenv("CLAUDECODE", "1")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "sess-a")
 	_, errOut, code := RunIn(t, dir, "run", "-d", "--name", "train",
 		"--goal", "fine-tune on the new split", "--expect", "about 3s",
 		"--when-done", "compare with the baseline", "--",
-		"sh", "-c", `for i in 1 2 3; do echo "__fernsicht__ progress $i/4"; sleep 1; done; echo "ERROR: CUDA out of memory"; exit 2`)
+		"sh", "-c", `echo "__fernsicht__ progress 1/4"; while [ ! -f `+gate+` ]; do sleep 0.1; done; echo "__fernsicht__ progress 3/4"; echo "ERROR: CUDA out of memory"; exit 2`)
 	if code != 0 {
 		t.Fatalf("start: %d %s", code, errOut)
 	}
@@ -59,6 +61,9 @@ func TestAgentHandoff(t *testing.T) {
 	}
 	if out, errOut, code := RunIn(t, dir, "follow", "train", "--command", `printf "%s" "$FERNSICHT_MESSAGE" > `+msg); code != 0 {
 		t.Fatalf("follow: %d %q %q", code, out, errOut)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 
 	out, _, code := RunIn(t, dir, "wait", "train", "--timeout", "60s")
@@ -138,14 +143,18 @@ func TestStuckJobFoundAndStopped(t *testing.T) {
 func TestManyJobsAtOnce(t *testing.T) {
 	dir := JobsDir(t)
 	const n = 12
+	bin := Fernsicht(t)
 	var wg sync.WaitGroup
 	errs := make(chan string, n)
 	for i := 0; i < n; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			if _, errOut, code := RunIn(t, dir, "run", "-d", "--name", fmt.Sprintf("j%d", i), "--", "sh", "-c", "sleep 1; echo done"); code != 0 {
-				errs <- errOut
+			// Not RunIn: t.Fatal must not be called from a goroutine.
+			cmd := exec.Command(bin, "run", "-d", "--name", fmt.Sprintf("j%d", i), "--", "sh", "-c", "sleep 1; echo done")
+			cmd.Env = append(os.Environ(), "FERNSICHT_STATE_DIR="+dir)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				errs <- fmt.Sprintf("%v: %s", err, out)
 			}
 		}(i)
 	}

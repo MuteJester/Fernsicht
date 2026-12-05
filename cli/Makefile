@@ -69,7 +69,7 @@ test:
 ## check — every test and check, with a report in test/reports/latest.md
 ##         (FUZZ=30s also runs each fuzzer that long). Run before a release.
 check:
-	go run ./test/check $(if $(FUZZ),-fuzz $(FUZZ))
+	CGO_ENABLED=1 go run ./test/check $(if $(FUZZ),-fuzz $(FUZZ))
 
 ## vet — go vet across the module.
 vet:

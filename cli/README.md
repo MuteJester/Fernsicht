@@ -107,7 +107,7 @@ status N` and `fernsicht wait N` work on it like on any job.
 | `fernsicht demo` | Run a one-minute demo job and watch it. |
 | `fernsicht doctor` | Check that fernsicht works on this machine. |
 | `fernsicht completion <shell>` | Generate bash / zsh / fish / PowerShell completion. |
-| `fernsicht update` | Check for or install a newer version. |
+| `fernsicht update` | Check for a newer version and show how to upgrade. |
 | `fernsicht version` | Print version + build info. |
 
 A `<job>` is its number, its `--name`, or `last`. Run any subcommand

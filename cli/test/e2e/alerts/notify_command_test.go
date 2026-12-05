@@ -138,4 +138,17 @@ func TestNotifySetupDesktop(t *testing.T) {
 	if !strings.Contains(string(data), "desktop = true") {
 		t.Errorf("config = %q", data)
 	}
+	// --force replaces the topic; status shows the channels.
+	before, _ := os.ReadFile(conf)
+	if _, errOut, code := NotifyCmd(t, nil, "setup", "--force", "--config", conf, "--server", s.URL); code != 0 {
+		t.Fatalf("setup --force: exit %d %s", code, errOut)
+	}
+	after, _ := os.ReadFile(conf)
+	if string(after) == string(before) || !strings.Contains(string(after), "ntfy_url") {
+		t.Errorf("--force kept the old topic:\n%s", after)
+	}
+	out, _, code := NotifyCmd(t, nil, "status", "--config", conf)
+	if code != 0 || !strings.Contains(out, "ntfy") || !strings.Contains(out, "desktop") {
+		t.Errorf("status: exit %d %q", code, out)
+	}
 }

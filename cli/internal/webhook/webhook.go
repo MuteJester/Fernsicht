@@ -81,7 +81,11 @@ func (c *Client) Send(ctx context.Context, url string, p Payload) error {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("webhook: build request: %w", err)
+		// The parse error quotes the URL, and its path is the secret.
+		return errors.New("webhook: the URL in [notify] webhook is not valid")
+	}
+	if req.URL.Scheme != "http" && req.URL.Scheme != "https" || req.URL.Host == "" {
+		return errors.New("webhook: the URL in [notify] webhook must start with https:// or http://")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "fernsicht-cli")

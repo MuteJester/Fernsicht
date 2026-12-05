@@ -163,4 +163,10 @@ func TestMCPCardAndNote(t *testing.T) {
 	if text, _ := c2.Tool("card", `{"job":"mc"}`); !strings.Contains(text, "claude-code abcdef12 via mcp: second") {
 		t.Errorf("card: %s", text)
 	}
+	if text, isErr := c.Tool("card", `{"job":"1","expect":"loss under 0.3","when_done":"ping the team"}`); isErr {
+		t.Errorf("card expect/when_done: %s", text)
+	}
+	if text, _ := c.Tool("card", `{"job":"1"}`); !strings.Contains(text, "loss under 0.3") || !strings.Contains(text, "ping the team") {
+		t.Errorf("card after edit: %s", text)
+	}
 }

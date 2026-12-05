@@ -468,7 +468,7 @@ Each tool runs the matching CLI command, so its text and exit codes are the CLI'
 | `note` | `job`, `text` (both required) | `fernsicht note <job> -- text` |
 
 - `run` jobs are detached: they keep running when the client quits, and `fernsicht ls` shows them. A `run` in progress finishes even if the call is cancelled.
-- `wait` ends its text with `exit N: <meaning>` (0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout, 5 condition matched). On exit 4, call `wait` again. A job that failed is a normal result, not a tool error; usage errors and unknown jobs are tool errors.
+- `wait` ends its text with `exit N: <meaning>` (0 succeeded, 1 failed, 2 canceled or lost, 3 stalled, 4 still running at the timeout, 5 condition matched). On exit 4, call `wait` again. A job that failed is a normal result, not a tool error, for `wait` and for a `run` whose job fails at once; usage errors and unknown jobs are tool errors.
 - A job reference is an ID, a name or `last`; anything else is refused.
 - Results keep the last 16 KiB of output, after a note saying how much was cut.
 - The server picks one job store when it starts (`FERNSICHT_STATE_DIR`, else `state_dir` from the config found from its own directory, else the default) and every tool uses it, so a job started in a project with its own `state_dir` is still found. Other settings of the job's project config, such as `stall_after` or `[notify]`, apply to `run` as for the CLI. Calls run concurrently, and a cancelled call stops its command.

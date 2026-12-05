@@ -31,12 +31,13 @@ import (
 
 // Item is one piece of the user-facing surface.
 type Item struct {
-	ID       string   `json:"id"`       // e.g. "flag run --goal"
-	Kind     string   `json:"kind"`     // command, subcommand, flag, config, mcp-tool, mcp-arg, env
-	Patterns []string `json:"-"`        // regexes; one match in a test file is evidence
-	All      bool     `json:"-"`        // every pattern must match the same file
-	Scope    string   `json:"-"`        // only test files under this path (relative to cli/) count; "" = all
-	Evidence []string `json:"evidence"` // test files that use it
+	ID       string         `json:"id"`       // e.g. "flag run --goal"
+	Kind     string         `json:"kind"`     // command, subcommand, flag, config, mcp-tool, mcp-arg, env
+	Patterns []string       `json:"-"`        // regexes; one match in a test file is evidence
+	All      bool           `json:"-"`        // every pattern must match the same file
+	Call     *regexp.Regexp `json:"-"`        // or: matches a call that runs fernsicht (see corpus.calls)
+	Scope    string         `json:"-"`        // only test files under this path (relative to cli/) count; "" = all
+	Evidence []string       `json:"evidence"` // test files that use it
 }
 
 var (
@@ -44,57 +45,56 @@ var (
 	fishFlag = regexp.MustCompile(`-n '__fish_seen_subcommand_from ([a-z-]+)' -(l|s) ([a-z-]+)`)
 	fishSub  = regexp.MustCompile(`-n '__fish_seen_subcommand_from ([a-z-]+)' -a '([a-z ]+)'`)
 	helpFlag = regexp.MustCompile(`(?:^|[\s,\[(|])--?([a-z][a-z-]*)\b`)
+	usageSub = regexp.MustCompile(`fernsicht ([a-z]+) \[?([a-z]+)\]?(?:\s|$)`)
 )
-
-// subcommands the completion script does not list.
-var extraSubs = map[string][]string{
-	"agents": {"snippet", "install"},
-	"notify": {"setup", "test"},
-}
 
 func q(s string) string { return regexp.QuoteMeta(s) }
 
-// commandItems reads commands, subcommands and flags from the fish
-// completion script.
-func commandItems(fish string) []Item {
+// commandItems reads commands and flags from the fish completion
+// script, and subcommands from it and from each command's usage line.
+// Evidence for these is a call that runs them (see corpus.calls): a
+// flag counts only in a call of its own command.
+func commandItems(fish string, helps map[string]string) []Item {
 	var items []Item
 	for _, m := range fishCmd.FindAllStringSubmatch(fish, -1) {
 		c := m[1]
-		if c == "help" || c == "version" {
-			items = append(items, Item{ID: "command " + c, Kind: "command",
-				Patterns: []string{`"` + c + `"`, `"--` + c + `"`}, Scope: "test/e2e"})
-			continue
+		re := `^` + q(c) + `( |$)`
+		switch c {
+		case "help":
+			re = `^(help|--help|-h)( |$)`
+		case "version":
+			re = `^(version|--version|-V)( |$)`
 		}
-		items = append(items, Item{ID: "command " + c, Kind: "command",
-			Patterns: []string{`"` + q(c) + `"`}, Scope: "test/e2e"})
+		items = append(items, Item{ID: "command " + c, Kind: "command", Call: regexp.MustCompile(re)})
 	}
+	items = append(items, Item{ID: "flag global -V", Kind: "flag", Call: regexp.MustCompile(`^-V( |$)`)})
 	for _, m := range fishFlag.FindAllStringSubmatch(fish, -1) {
 		c, dash, f := m[1], "--", m[3]
 		if m[2] == "s" {
 			dash = "-"
 		}
 		items = append(items, Item{ID: "flag " + c + " " + dash + f, Kind: "flag",
-			Patterns: []string{`["\s]` + q(dash+f) + `["=\s]`}})
+			Call: regexp.MustCompile(`^` + q(c) + `( .*)? ` + q(dash+f) + `(=\S*)?( |$)`)})
 	}
+	subs := map[string]bool{}
 	for _, m := range fishSub.FindAllStringSubmatch(fish, -1) {
 		for _, s := range strings.Fields(m[2]) {
-			items = append(items, subItem(m[1], s))
+			subs[m[1]+" "+s] = true
 		}
 	}
-	for c, subs := range extraSubs {
-		for _, s := range subs {
-			items = append(items, subItem(c, s))
+	for c, h := range helps {
+		for _, m := range usageSub.FindAllStringSubmatch(h, -1) {
+			if m[1] == c && m[2] != "flags" {
+				subs[c+" "+m[2]] = true
+			}
 		}
+	}
+	for cs := range subs {
+		c, s, _ := strings.Cut(cs, " ")
+		items = append(items, Item{ID: "subcommand " + cs, Kind: "subcommand",
+			Call: regexp.MustCompile(`^` + q(c) + ` ` + q(s) + `( |$)`)})
 	}
 	return items
-}
-
-// subItem: a test file that names the command (or calls its helper,
-// e.g. NotifyCmd) and the subcommand.
-func subItem(c, s string) Item {
-	helper := strings.ToUpper(c[:1]) + c[1:] + `Cmd\(`
-	return Item{ID: "subcommand " + c + " " + s, Kind: "subcommand", All: true, Scope: "test/e2e",
-		Patterns: []string{`"` + q(c) + `"|` + helper, `"` + q(s) + `"`}}
 }
 
 // sectionHelpers are harness helpers that write a config section.
@@ -145,14 +145,14 @@ func configItems() []Item {
 			}
 			// The key, set in a TOML text that also has its section.
 			items = append(items, Item{ID: "config " + prefix + tag, Kind: "config", All: true,
-				Patterns: []string{section, "(?:^|\\n|\\\\n|[\\s\"`])" + q(tag) + `\s*=\s*\S`}})
+				Patterns: []string{section, "(?:^|\\n|\\\\n|[\\s\"`])" + q(tag) + `\s*=\s*(?:"|'|\[|[0-9]|true\b|false\b)`}})
 		}
 	}
 	walk(reflect.TypeOf(cfg.File{}), "", "")
 	return items
 }
 
-var envName = regexp.MustCompile(`"(FERNSICHT_[A-Z_]+)"`)
+var envName = regexp.MustCompile(`"(FERNSICHT_[A-Z_]+)[="]`)
 
 var envDocName = regexp.MustCompile(`\b(FERNSICHT_[A-Z][A-Z_]*[A-Z])\b`)
 
@@ -201,8 +201,10 @@ func envItems() ([]Item, error) {
 func mcpItems(tools []mcpTool) []Item {
 	var items []Item
 	for _, t := range tools {
-		items = append(items, Item{ID: "mcp-tool " + t.Name, Kind: "mcp-tool",
-			Patterns: []string{`"` + q(t.Name) + `"`}, Scope: "mcp"})
+		// A call of the tool: c.Tool("run", `{...}`) end to end, or a
+		// {"run", `{...}`, ...} row of the unit tests' argument table.
+		call := `(?:Tool\(|\{)"` + q(t.Name) + `",\s*` + "`"
+		items = append(items, Item{ID: "mcp-tool " + t.Name, Kind: "mcp-tool", Patterns: []string{call}})
 		var args []string
 		for a := range t.InputSchema.Properties {
 			args = append(args, a)
@@ -210,7 +212,7 @@ func mcpItems(tools []mcpTool) []Item {
 		sort.Strings(args)
 		for _, a := range args {
 			items = append(items, Item{ID: "mcp-arg " + t.Name + "." + a, Kind: "mcp-arg",
-				Patterns: []string{`"` + q(a) + `"\s*:`}, Scope: "mcp"})
+				Patterns: []string{call + "[^`]*\"" + q(a) + `"\s*:`}})
 		}
 	}
 	return items
@@ -225,7 +227,90 @@ type mcpTool struct {
 
 // corpus is every test source in the repository: Go tests under cli/
 // (except this package) and the Python tests.
-type corpus map[string]string // path relative to the repo root -> text
+type corpus map[string]*source // path relative to the repo root -> source
+
+type source struct {
+	text  string   // without comment lines
+	calls []string // fernsicht invocations in it, as their literal arguments
+}
+
+var (
+	// callStart finds an invocation of the binary in a test: the
+	// harness runners, exec.Command(Fernsicht(t), ...), an argv slice,
+	// or a unit test calling a command's function (updateCommand(...)).
+	callStart = regexp.MustCompile(`\b(?:Run|RunIn|RunFrom|run|runAs)\(t,|\b(NotifyCmd)\(t,|Fernsicht\(t\),|\[\]string\{|\b([a-z]+)Command\(|\b(NewMCPClient)(?:Env)?\(`)
+	group     = regexp.MustCompile(`\{([^{}]*)\}`)
+	literal   = regexp.MustCompile("\"((?:[^\"\\\\]|\\\\.)*)\"|`([^`]*)`")
+)
+
+// callsOf returns each invocation in text as its string literals joined
+// by spaces ("run -d --name x -- true"), up to the end of its statement.
+func callsOf(text string) []string {
+	var calls []string
+	lines := strings.Split(text, "\n")
+	for n, line := range lines {
+		for _, m := range callStart.FindAllStringSubmatchIndex(line, -1) {
+			rest := line[m[1]:]
+			// A call written over several lines continues while a line
+			// ends with a comma or an opening bracket.
+			for k := n + 1; k < len(lines) && k < n+8; k++ {
+				end := strings.TrimSpace(line[m[0]:m[1]] + rest)
+				if !strings.HasSuffix(end, ",") && !strings.HasSuffix(end, "(") && !strings.HasSuffix(end, "{") {
+					break
+				}
+				rest += " " + strings.TrimSpace(lines[k])
+			}
+			if i := strings.Index(rest, "; "); i >= 0 {
+				rest = rest[:i] // an if-statement's condition is not the call
+			}
+			// A table of argument lists, [][]string{{"completion", "bash"}, ...}:
+			// each inner list is a call.
+			if m[0] >= 2 && line[m[0]-2:m[0]] == "[]" {
+				for _, g := range group.FindAllStringSubmatch(rest, -1) {
+					var words []string
+					for _, l := range literal.FindAllStringSubmatch(g[1], -1) {
+						words = append(words, l[1]+l[2])
+					}
+					if len(words) > 0 {
+						calls = append(calls, strings.Join(words, " "))
+					}
+				}
+				continue
+			}
+			var words []string
+			switch {
+			case m[2] >= 0: // NotifyCmd(t, env, "setup", ...)
+				words = append(words, "notify")
+			case m[4] >= 0: // updateCommand([]string{"--check"})
+				words = append(words, line[m[4]:m[5]])
+			case m[6] >= 0: // NewMCPClient(t, dir) runs `fernsicht mcp`
+				words = append(words, "mcp")
+			}
+			for _, l := range literal.FindAllStringSubmatch(rest, -1) {
+				words = append(words, l[1]+l[2])
+			}
+			if len(words) > 0 {
+				calls = append(calls, strings.Join(words, " "))
+			}
+		}
+	}
+	return calls
+}
+
+// stripComments drops whole-line comments (Go and Python), so a flag
+// named in a comment is not evidence.
+func stripComments(text string) string {
+	lines := strings.Split(text, "\n")
+	out := lines[:0]
+	for _, l := range lines {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "//") || strings.HasPrefix(t, "#") {
+			continue
+		}
+		out = append(out, l)
+	}
+	return strings.Join(out, "\n")
+}
 
 func loadCorpus() (corpus, error) {
 	c := corpus{}
@@ -249,7 +334,8 @@ func loadCorpus() (corpus, error) {
 				return err
 			}
 			rel, _ := filepath.Rel(harness.RepoRoot, p)
-			c[filepath.ToSlash(rel)] = string(b)
+			text := stripComments(string(b))
+			c[filepath.ToSlash(rel)] = &source{text: text, calls: callsOf(text)}
 			return nil
 		})
 	}
@@ -273,10 +359,20 @@ func (c corpus) find(it *Item) {
 	for i, p := range it.Patterns {
 		res[i] = regexp.MustCompile(p)
 	}
-	for path, text := range c {
+	for path, src := range c {
 		if it.Scope != "" && !strings.Contains(path, it.Scope) {
 			continue
 		}
+		if it.Call != nil {
+			for _, call := range src.calls {
+				if it.Call.MatchString(call) {
+					it.Evidence = append(it.Evidence, path)
+					break
+				}
+			}
+			continue
+		}
+		text := src.text
 		hits := 0
 		for _, re := range res {
 			if re.MatchString(text) {
@@ -296,7 +392,8 @@ func (c corpus) testNames() map[string]string {
 	goTest := regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)[A-Za-z0-9_]+)\(`)
 	pyTest := regexp.MustCompile(`(?m)^\s*def (test_[a-z0-9_]+)\(`)
 	out := map[string]string{}
-	for path, text := range c {
+	for path, src := range c {
+		text := src.text
 		for _, re := range []*regexp.Regexp{goTest, pyTest} {
 			for _, m := range re.FindAllStringSubmatch(text, -1) {
 				out[m[1]] = path

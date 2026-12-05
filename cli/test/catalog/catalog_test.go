@@ -19,7 +19,7 @@ func surface(t *testing.T) []Item {
 	if code != 0 {
 		t.Fatalf("completion fish: exit %d", code)
 	}
-	items := commandItems(fish)
+	items := commandItems(fish, commandHelps(t, fish))
 	items = append(items, configItems()...)
 	env, err := envItems()
 	if err != nil {
@@ -48,6 +48,27 @@ func surface(t *testing.T) []Item {
 	return items
 }
 
+// commandHelps returns each command's --help text.
+func commandHelps(t *testing.T, fish string) map[string]string {
+	t.Helper()
+	helps := map[string]string{}
+	for _, m := range fishCmd.FindAllStringSubmatch(fish, -1) {
+		if m[1] == "help" || m[1] == "version" {
+			continue
+		}
+		out, errOut, _ := harness.Run(t, m[1], "--help")
+		helps[m[1]] = out + errOut
+	}
+	return helps
+}
+
+// minItems guards against a catalog that checks nothing: if the way
+// the surface is read breaks (a changed completion format, say), the
+// counts drop and the test fails instead of passing on an empty list.
+var minItems = map[string]int{
+	"command": 18, "flag": 70, "subcommand": 8, "config": 20, "env": 12, "mcp-tool": 8, "mcp-arg": 20,
+}
+
 // TestEveryFeatureHasATest fails for a surface item no test uses,
 // unless untested.txt lists it with a reason; and for stale or unknown
 // entries in that list.
@@ -58,9 +79,11 @@ func TestEveryFeatureHasATest(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := map[string]bool{}
+	counts := map[string]int{}
 	var missing []string
 	for _, it := range items {
 		ids[it.ID] = true
+		counts[it.Kind]++
 		_, listed := known[it.ID]
 		switch {
 		case len(it.Evidence) == 0 && !listed:
@@ -74,6 +97,11 @@ func TestEveryFeatureHasATest(t *testing.T) {
 			t.Errorf("untested.txt lists %q, which is not part of the surface: remove the line", id)
 		}
 	}
+	for kind, n := range minItems {
+		if counts[kind] < n {
+			t.Errorf("only %d %s items read from the program, want at least %d: has the way the surface is read broken?", counts[kind], kind, n)
+		}
+	}
 	if len(missing) > 0 {
 		t.Errorf("%d features have no test (write one, or list them in test/catalog/untested.txt with a reason):\n  %s",
 			len(missing), strings.Join(missing, "\n  "))
@@ -85,9 +113,14 @@ func TestEveryFeatureHasATest(t *testing.T) {
 // the flags shell completion offers are the same set.
 func TestHelpMatchesCompletion(t *testing.T) {
 	fish, _, _ := harness.Run(t, "completion", "fish")
-	for cmd, comp := range flagsByCommand(fish) {
-		help, errOut, _ := harness.Run(t, cmd, "--help")
-		got := helpFlags(help + errOut)
+	byCmd := flagsByCommand(fish)
+	helps := commandHelps(t, fish)
+	if len(byCmd) < 10 || len(helps) < 15 {
+		t.Fatalf("read flags of %d commands and help of %d: has the completion format changed?", len(byCmd), len(helps))
+	}
+	for cmd, help := range helps {
+		comp := byCmd[cmd]
+		got := helpFlags(help)
 		for f := range comp {
 			if !got[f] {
 				t.Errorf("%s: completion offers -%s, --help does not mention it", cmd, f)

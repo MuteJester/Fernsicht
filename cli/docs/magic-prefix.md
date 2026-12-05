@@ -153,8 +153,9 @@ progress restarts from 0% for the next phase.
 - **`value` out of [0,1]** → rejected with the warn message.
 - **`total` ≤ 0** → rejected.
 
-An invalid line never stops the job: monitoring is never allowed to
-break the command it watches.
+Only the first invalid line of a job is reported, so a loop printing
+a broken line cannot flood the terminal. An invalid line never stops
+the job: monitoring is never allowed to break the command it watches.
 
 ## Custom patterns
 

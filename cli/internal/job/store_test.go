@@ -350,3 +350,12 @@ func TestCreateNeverReusesAPrunedID(t *testing.T) {
 		t.Errorf("new job got id %d after jobs 1-2 were pruned, want 3", rec.ID)
 	}
 }
+
+func TestExpandHomeBackslashOnlyOnWindows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix behavior")
+	}
+	if got := ExpandHome(`~\x`); got != `~\x` {
+		t.Errorf("ExpandHome(~\\x) = %q on %s", got, runtime.GOOS)
+	}
+}

@@ -39,7 +39,7 @@ func ResolveStateDir(flagValue, configValue string) (string, error) {
 // shell does this for an argument, but not for --state-dir=~/x, an
 // environment variable or a config value).
 func ExpandHome(p string) string {
-	if p != "~" && !strings.HasPrefix(p, "~/") && !strings.HasPrefix(p, `~\`) {
+	if p != "~" && !strings.HasPrefix(p, "~/") && !(runtime.GOOS == "windows" && strings.HasPrefix(p, `~\`)) {
 		return p
 	}
 	home, err := os.UserHomeDir()

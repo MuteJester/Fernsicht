@@ -37,9 +37,13 @@ jobs:
       - name: go vet
         working-directory: cli
         run: go vet ./...
-      - name: go test
+      - name: check (format, vet on 3 OSes, unit with -race, e2e, scenarios, catalog)
         working-directory: cli
-        run: go test ./...
+        run: go run ./test/check -only format,vet,unit,e2e,scenarios,catalog
+      - name: report
+        if: always()
+        working-directory: cli
+        run: cat test/reports/latest.md >> "$GITHUB_STEP_SUMMARY"
 
   cli-macos:
     name: CLI - macOS (internal + job tests)

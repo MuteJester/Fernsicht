@@ -153,10 +153,13 @@ func (s *Store) noteID(id int) {
 	if id <= s.lastID() {
 		return
 	}
-	path := filepath.Join(s.Dir, lastIDFile)
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if os.WriteFile(tmp, []byte(strconv.Itoa(id)+"\n"), 0o600) == nil {
-		_ = os.Rename(tmp, path)
+	f, err := os.CreateTemp(s.Dir, lastIDFile+".*.tmp")
+	if err != nil {
+		return
+	}
+	_, werr := f.WriteString(strconv.Itoa(id) + "\n")
+	if cerr := f.Close(); werr != nil || cerr != nil || os.Rename(f.Name(), filepath.Join(s.Dir, lastIDFile)) != nil {
+		_ = os.Remove(f.Name())
 	}
 }
 

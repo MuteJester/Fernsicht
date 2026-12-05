@@ -76,9 +76,12 @@ func TestPhase6_CompletionIncludesJobCommands(t *testing.T) {
 // --- completion ------------------------------------------------------
 
 func TestPhase6_CompletionEachShell(t *testing.T) {
-	for _, shell := range []string{"bash", "zsh", "fish", "powershell"} {
+	for _, args := range [][]string{
+		{"completion", "bash"}, {"completion", "zsh"}, {"completion", "fish"}, {"completion", "powershell"},
+	} {
+		shell := args[1]
 		t.Run(shell, func(t *testing.T) {
-			out, _, code := Run(t, "completion", shell)
+			out, _, code := Run(t, args...)
 			if code != 0 {
 				t.Fatalf("exit %d for %s", code, shell)
 			}

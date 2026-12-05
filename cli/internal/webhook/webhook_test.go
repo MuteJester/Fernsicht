@@ -65,3 +65,12 @@ func TestSendErrorHidesURLPath(t *testing.T) {
 		}
 	}
 }
+
+func TestSendBadURLHidesIt(t *testing.T) {
+	for _, u := range []string{"https://hooks.example/SECRET%zz", "hooks.example/SECRET-TOKEN", "ftp://hooks.example/SECRET-TOKEN"} {
+		err := New().Send(context.Background(), u, Payload{Event: "job_end"})
+		if err == nil || strings.Contains(err.Error(), "SECRET") {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+}

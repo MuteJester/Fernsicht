@@ -44,6 +44,7 @@ type pkg struct {
 	Elapsed  float64
 	Coverage string
 	Failed   bool
+	Output   []string // package-level output (panics in init, build errors)
 	Tests    map[string]*test
 }
 
@@ -55,11 +56,12 @@ type test struct {
 }
 
 type event struct {
-	Action  string
-	Package string
-	Test    string
-	Elapsed float64
-	Output  string
+	Action     string
+	Package    string
+	ImportPath string // build-output / build-fail events (Go 1.24+)
+	Test       string
+	Elapsed    float64
+	Output     string
 }
 
 var (
@@ -73,6 +75,7 @@ func main() {
 	fuzz := flag.Duration("fuzz", 0, "run each fuzzer for this long (0: seeds only)")
 	race := flag.Bool("race", true, "unit tests with the race detector")
 	cover := flag.Bool("cover", true, "measure coverage of unit and end-to-end tests together")
+	allowSkipFlag := flag.Bool("allow-skip", false, "a skipped stage (no pytest, say) does not fail the check")
 	only := flag.String("only", "", "comma-separated stages to run: format,vet,unit,e2e,scenarios,catalog,python,fuzz")
 	flag.Parse()
 
@@ -82,7 +85,26 @@ func main() {
 	if *out == "" {
 		*out = filepath.Join(cliRoot, "test", "reports", "latest.md")
 	}
+	allowSkip := *allowSkipFlag
+	known := map[string]bool{"format": true, "vet": true, "unit": true, "e2e": true, "scenarios": true, "catalog": true, "python": true, "fuzz": true}
+	if *only != "" {
+		for _, st := range strings.Split(*only, ",") {
+			if !known[strings.TrimSpace(st)] {
+				fmt.Fprintf(os.Stderr, "check: unknown stage %q (stages: format, vet, unit, e2e, scenarios, catalog, python, fuzz)\n", st)
+				os.Exit(2)
+			}
+		}
+	}
 	want := func(s string) bool { return *only == "" || strings.Contains(","+*only+",", ","+s+",") }
+	// The race detector needs cgo; the Makefile turns cgo off for
+	// release builds.
+	raceNote := ""
+	if *race {
+		if out, _ := command(cliRoot, nil, "go", "env", "CGO_ENABLED"); strings.TrimSpace(out) != "1" {
+			*race = false
+			raceNote = "race detector off: cgo is disabled (CGO_ENABLED=1 turns it on)"
+		}
+	}
 
 	start := time.Now()
 	var stages []*stage
@@ -118,7 +140,13 @@ func main() {
 	if coverDir != "" {
 		unitArgs = append(unitArgs, "-args", "-test.gocoverdir="+coverDir)
 	}
-	run("unit", func() *stage { return goTest(unitArgs, nil) })
+	run("unit", func() *stage {
+		s := goTest(unitArgs, nil)
+		if raceNote != "" {
+			s.Note += "; " + raceNote
+		}
+		return s
+	})
 	run("e2e", func() *stage { return goTest([]string{"-timeout", "15m", "./test/e2e/..."}, e2eEnv) })
 	run("scenarios", func() *stage { return goTest([]string{"-timeout", "10m", "./test/scenarios/..."}, e2eEnv) })
 	catalogJSON := filepath.Join(os.TempDir(), fmt.Sprintf("fernsicht-catalog-%d.json", os.Getpid()))
@@ -143,16 +171,26 @@ func main() {
 	stamped := filepath.Join(filepath.Dir(*out), time.Now().Format("2006-01-02-150405")+".md")
 	_ = os.WriteFile(stamped, []byte(report), 0o644)
 
-	failed := 0
+	failed, skipped := 0, 0
 	for _, s := range stages {
-		if s.Result == "fail" {
+		switch s.Result {
+		case "fail":
 			failed++
+		case "skip":
+			skipped++
 		}
 	}
 	fmt.Printf("\nreport: %s\n", *out)
-	if failed > 0 {
+	switch {
+	case failed > 0:
 		fmt.Printf("FAIL: %d of %d stages failed\n", failed, len(stages))
 		os.Exit(1)
+	case skipped > 0 && !allowSkip:
+		fmt.Printf("INCOMPLETE: %d of %d stages were skipped (see the report; -allow-skip accepts that)\n", skipped, len(stages))
+		os.Exit(1)
+	case len(stages) == 0:
+		fmt.Println("nothing ran")
+		os.Exit(2)
 	}
 	fmt.Printf("PASS: %d stages\n", len(stages))
 }
@@ -227,6 +265,20 @@ func goTest(args, env []string) *stage {
 			buildOut.WriteString(sc.Text() + "\n")
 			continue
 		}
+		if e.Action == "build-output" || e.Action == "build-fail" {
+			// Compile errors: keyed by ImportPath ("pkg [pkg.test]").
+			buildOut.WriteString(e.Output)
+			if e.Action == "build-fail" {
+				name, _, _ := strings.Cut(e.ImportPath, " ")
+				p := pkgs[name]
+				if p == nil {
+					p = &pkg{Name: strings.TrimPrefix(name, "github.com/MuteJester/fernsicht/cli/"), Tests: map[string]*test{}}
+					pkgs[name] = p
+				}
+				p.Failed = true
+			}
+			continue
+		}
 		p := pkgs[e.Package]
 		if p == nil {
 			p = &pkg{Name: strings.TrimPrefix(e.Package, "github.com/MuteJester/fernsicht/cli/"), Tests: map[string]*test{}}
@@ -242,9 +294,7 @@ func goTest(args, env []string) *stage {
 			case "pass", "skip":
 				p.Elapsed = e.Elapsed
 			case "output":
-				if strings.Contains(e.Output, "build failed") || strings.HasPrefix(e.Output, "#") || strings.Contains(e.Output, ".go:") {
-					buildOut.WriteString(e.Output)
-				}
+				p.Output = append(p.Output, e.Output)
 			}
 			continue
 		}
@@ -262,7 +312,7 @@ func goTest(args, env []string) *stage {
 	}
 	err := cmd.Wait()
 	s := &stage{Result: "pass"}
-	total, failed, skipped := 0, 0, 0
+	total, failed, skipped, badPkgs := 0, 0, 0, 0
 	for _, p := range pkgs {
 		for name, tt := range p.Tests {
 			if strings.Contains(name, "/") {
@@ -283,14 +333,25 @@ func goTest(args, env []string) *stage {
 		if p.Failed || p.Fail > 0 {
 			s.Result = "fail"
 		}
+		if p.Failed && p.Fail == 0 {
+			badPkgs++ // failed without a failing test: build error, panic, TestMain
+		}
 		s.Packages = append(s.Packages, p)
 	}
 	sort.Slice(s.Packages, func(i, j int) bool { return s.Packages[i].Name < s.Packages[j].Name })
-	if err != nil && failed == 0 {
+	if err != nil {
 		s.Result = "fail"
-		s.Output = buildOut.String() + stderr.String()
+	}
+	if b := strings.TrimSpace(buildOut.String() + stderr.String()); b != "" && s.Result == "fail" {
+		s.Output = b
 	}
 	s.Note = fmt.Sprintf("%d tests in %d packages: %d failed, %d skipped", total, len(pkgs), failed, skipped)
+	if badPkgs > 0 {
+		s.Note += fmt.Sprintf(", %d packages failed outside a test", badPkgs)
+	}
+	if err != nil && failed == 0 && badPkgs == 0 {
+		s.Note += " (go test failed: see Failures)"
+	}
 	return s
 }
 
@@ -407,6 +468,9 @@ func render(stages []*stage, catalogJSON string, total, fuzz time.Duration) stri
 			fails = append(fails, fmt.Sprintf("### %s\n\n```\n%s\n```\n", s.Name, clip(s.Output, 60)))
 		}
 		for _, p := range s.Packages {
+			if p.Failed && p.Fail == 0 {
+				fails = append(fails, fmt.Sprintf("### %s: package failed outside a test\n\n```\n%s\n```\n", p.Name, clip(strings.Join(p.Output, ""), 40)))
+			}
 			for _, tt := range sortedTests(p) {
 				if tt.Action == "fail" && !strings.Contains(tt.Name, "/") {
 					fails = append(fails, fmt.Sprintf("### %s: %s\n\n```\n%s\n```\n", p.Name, tt.Name, clip(strings.Join(tt.Output, ""), 40)))
@@ -423,7 +487,7 @@ func render(stages []*stage, catalogJSON string, total, fuzz time.Duration) stri
 	skips := map[string][]string{}
 	for _, s := range stages {
 		for _, p := range s.Packages {
-			if p.Pass+p.Fail+p.Skip == 0 {
+			if p.Pass+p.Fail+p.Skip == 0 && !p.Failed {
 				continue
 			}
 			cov := p.Coverage
@@ -470,6 +534,7 @@ func renderCatalog(b *strings.Builder, path string) {
 	data, err := os.ReadFile(path)
 	var rows []catalogRow
 	if err != nil || json.Unmarshal(data, &rows) != nil {
+		w("\n## Feature catalog\n\nNo catalog data: the catalog stage did not run or failed before writing it.\n")
 		return
 	}
 	w("\n## Feature catalog\n\nThe user-facing surface, read from the program, and whether a test uses each item.\n\n")
