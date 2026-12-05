@@ -25,7 +25,7 @@ func AddNote(dir string, n Note, l Limits) error {
 		return err
 	}
 	if len(have) >= l.MaxNotes {
-		return fmt.Errorf("job has %d notes, the limit (max_notes in [cards])", len(have))
+		return fmt.Errorf("job has %d notes, the limit (max_notes in [cards]) is %d", len(have), l.MaxNotes)
 	}
 	if n.At.IsZero() {
 		n.At = time.Now()

@@ -88,7 +88,7 @@ var completionCmds = []completionCmd{
 	{"demo", "Try a one-minute demo job", nil},
 	{"doctor", "Check that fernsicht works here", []string{"--state-dir", "--config"}},
 	{"completion", "Generate shell completion scripts", nil},
-	{"update", "Check for or install a newer version", []string{"--check"}},
+	{"update", "Check for a newer version and show how to upgrade", []string{"--check"}},
 	{"version", "Print version + build info", nil},
 	{"help", "Show help", nil},
 }

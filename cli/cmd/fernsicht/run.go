@@ -170,6 +170,12 @@ func prepareRun(name string, args []string) (*runSetup, int, bool) {
 		return nil, 2, false
 	}
 
+	if v := os.Getenv("FERNSICHT_DEBUG"); v != "" && v != "0" && v != "false" {
+		s.flags.debug = true
+	}
+	if s.flags.notify && s.flags.noNotify {
+		return fail("--notify and --no-notify are exclusive")
+	}
 	var err error
 	if s.flags.digest && s.flags.detach {
 		return fail("--digest and -d are exclusive (wait on a detached job with `fernsicht wait`)")

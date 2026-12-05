@@ -315,3 +315,38 @@ func TestWithMarkersMirrorsMarkerFiles(t *testing.T) {
 		t.Fatal("input mutated")
 	}
 }
+
+func TestResolveStateDirExpandsTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("FERNSICHT_STATE_DIR", "")
+	if got, _ := ResolveStateDir("~/a", ""); got != filepath.Join(home, "a") {
+		t.Errorf("flag: %q", got)
+	}
+	t.Setenv("FERNSICHT_STATE_DIR", "~/b")
+	if got, _ := ResolveStateDir("", ""); got != filepath.Join(home, "b") {
+		t.Errorf("env: %q", got)
+	}
+}
+
+func TestCreateNeverReusesAPrunedID(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := s.Create(&Record{Name: "x", State: StateSucceeded}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.RemoveAll(s.JobDir(1))
+	_ = os.RemoveAll(s.JobDir(2))
+	rec := &Record{Name: "y"}
+	if err := s.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.ID != 3 {
+		t.Errorf("new job got id %d after jobs 1-2 were pruned, want 3", rec.ID)
+	}
+}

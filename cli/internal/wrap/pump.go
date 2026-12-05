@@ -23,6 +23,7 @@ import (
 // Goroutine-safety: not safe for concurrent Write. Each Pump is owned
 // by exactly one goroutine driving io.Copy(pump, source).
 type Pump struct {
+	badMagicSeen bool // an invalid magic line was reported already
 	// Forward receives non-magic bytes byte-faithfully (no
 	// transformation). Magic lines are dropped from this stream so
 	// they don't leak into log files / downstream pipes.
@@ -223,9 +224,13 @@ func (p *Pump) emitLine(stripped, raw []byte) {
 // stripped them from Forward; our job is purely parsing semantics.
 func (p *Pump) handleMagic(mp parse.MagicLine, line string, err error) {
 	if err != nil {
-		// Warn and go on: a bad progress line never stops the job.
-		fmt.Fprintf(p.errLogOrStderr(),
-			"[fernsicht] warn: invalid magic prefix: %v (line: %q)\n", err, line)
+		// Warn once and go on: a bad progress line never stops the job,
+		// and a loop printing one should not flood the terminal.
+		if !p.badMagicSeen {
+			p.badMagicSeen = true
+			fmt.Fprintf(p.errLogOrStderr(),
+				"[fernsicht] warn: invalid magic prefix: %v (line: %q); further invalid lines are not reported\n", err, line)
+		}
 		return
 	}
 

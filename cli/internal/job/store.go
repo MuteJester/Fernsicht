@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -107,14 +108,15 @@ func (s *Store) Create(rec *Record) error {
 	if err != nil {
 		return fmt.Errorf("job: scan: %w", err)
 	}
-	next := 1
-	if len(ids) > 0 {
+	next := s.lastID() + 1
+	if len(ids) > 0 && ids[len(ids)-1] >= next {
 		next = ids[len(ids)-1] + 1
 	}
 	for i := 0; i < maxCreateAttempts; i++ {
 		err := os.Mkdir(s.JobDir(next), 0o700)
 		if err == nil {
 			rec.ID = next
+			s.noteID(next)
 			if rec.Schema == 0 {
 				rec.Schema = Schema
 			}
@@ -130,6 +132,32 @@ func (s *Store) Create(rec *Record) error {
 		next++
 	}
 	return errors.New("job: could not allocate an id")
+}
+
+// lastIDFile holds the highest job id ever given out, so an id is
+// never reused after its job is pruned (an agent holding "job 3" must
+// not get someone else's job).
+const lastIDFile = "last-id"
+
+func (s *Store) lastID() int {
+	b, err := os.ReadFile(filepath.Join(s.Dir, lastIDFile))
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return n
+}
+
+// noteID records id as the highest given out, if it is.
+func (s *Store) noteID(id int) {
+	if id <= s.lastID() {
+		return
+	}
+	path := filepath.Join(s.Dir, lastIDFile)
+	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
+	if os.WriteFile(tmp, []byte(strconv.Itoa(id)+"\n"), 0o600) == nil {
+		_ = os.Rename(tmp, path)
+	}
 }
 
 // Write atomically replaces job.json (tmp + rename, mode 0600).

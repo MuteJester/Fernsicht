@@ -54,7 +54,7 @@ func TestNoNotifySilences(t *testing.T) {
 	s := NewNtfy(t)
 	conf := NtfyConfig(t, s, "")
 	out := filepath.Join(t.TempDir(), "ended")
-	_, errOut, code := RunIn(t, JobsDir(t), "run", "--config", conf, "--notify", "--no-notify",
+	_, errOut, code := RunIn(t, JobsDir(t), "run", "--config", conf, "--no-notify",
 		"--on-end", "touch "+out, "--", "sh", "-c", "exit 1")
 	if code != 1 {
 		t.Fatalf("exit %d stderr %q", code, errOut)

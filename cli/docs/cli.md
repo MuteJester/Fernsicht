@@ -26,7 +26,7 @@ walkthrough start at [examples.md](examples.md).
 | [`demo`](#fernsicht-demo) | Run a one-minute demo job and watch it. |
 | [`doctor`](#fernsicht-doctor) | Check that fernsicht works on this machine. |
 | [`completion`](#fernsicht-completion) | Generate shell completion scripts. |
-| [`update`](#fernsicht-update) | Check for / install a newer version. |
+| [`update`](#fernsicht-update) | Check for a newer version and show how to upgrade. |
 | [`version`](#fernsicht-version) | Print version + build info. |
 
 ## Job references and the state directory
@@ -43,8 +43,13 @@ The state directory is resolved in this order, first match wins:
 4. `$XDG_STATE_HOME/fernsicht`
 5. `~/.local/state/fernsicht` (Windows: `%LOCALAPPDATA%\fernsicht`)
 
+A `~` at the start of any of these is the home directory, and a relative
+`state_dir` in a config file is relative to that file's folder, so a
+project's `.fernsicht.toml` names one store from every subfolder.
+
 Directories are mode `0700` and files `0600`. Finished jobs are pruned
-after 30 days (`[jobs] retention_days`).
+after 30 days (`[jobs] retention_days`). A job number is never given out
+twice, even after its job is pruned.
 
 ## `fernsicht run`
 
@@ -97,7 +102,7 @@ id=$(fernsicht run -d --json -- ./long_test.sh | jq .id)
 | `--state-dir DIR` | (see above) | Job state directory. |
 | `--stall-after DUR` | `10m` | Stall window floor. The window grows to 5 x the p90 gap between ticks when that is larger. A job with no bar running that is quiet but still using CPU is not stalled. |
 | `--error-pattern REGEX` | (none) | Extra regex marking an output line as an error (repeatable). |
-| `--on-end CMD` | (none) | Run a shell command when the job ends, with the job in `FERNSICHT_*` variables; see [`notify`](#notify). |
+| `--on-end CMD` | (none) | Run a shell command when the job ends, with the job in `FERNSICHT_*` variables; see [`notify`](#fernsicht-notify). |
 | `--notify` | off | Alert through the configured channels when this job ends, however short it was. |
 | `--no-notify` | off | No configured alerts for this job. `--on-end` still fires. |
 | `--goal TEXT` | (none) | One line on the job's [card](#fernsicht-card): why it runs. Limit 200 characters (`[cards] goal`). |
@@ -300,7 +305,9 @@ fernsicht stop <job> [--reason TEXT] [--state-dir DIR]
 ```
 
 Asks the job's supervisor to stop the command (it sends SIGTERM to the
-command's process group) and waits up to 15 seconds for the job to end,
+command's process group, then SIGKILL if it is still running 10 seconds
+later; on Windows the process is ended at once) and waits up to 15
+seconds for the job to end,
 then prints its digest. Stopping a running job leaves a note on its
 card, `stopped` or `stopped: <reason>`, signed by whoever stopped it
 (a reason over the note limit is refused with exit 2 and nothing is

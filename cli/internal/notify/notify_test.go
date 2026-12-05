@@ -302,3 +302,11 @@ func TestMessageMilestone(t *testing.T) {
 		t.Errorf("title %q body %q", title, body)
 	}
 }
+
+func TestMessageStallWithoutBarSaysNoOutput(t *testing.T) {
+	rec := job.Record{ID: 3, Name: "sync", State: job.StateRunning, Stalled: true, QuietForSec: 600}
+	_, body := Message(Event{Kind: KindStall, Job: rec})
+	if !strings.Contains(body, "no output for 10m") {
+		t.Errorf("body = %q", body)
+	}
+}

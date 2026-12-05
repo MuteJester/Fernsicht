@@ -49,7 +49,7 @@ total_capture  = 2
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `state_dir` | string | (XDG state dir) | Where jobs are stored. Overridden by `FERNSICHT_STATE_DIR` and `--state-dir`. |
+| `state_dir` | string | (XDG state dir) | Where jobs are stored; `~` is the home directory and a relative path is relative to this file's folder. Overridden by `FERNSICHT_STATE_DIR` and `--state-dir`. |
 | `stall_after` | string | `"10m"` | Floor of the stall window, a Go duration. Overridden by `--stall-after`. |
 | `retention_days` | int | 30 | Finished jobs older than this are pruned at the next `run`. |
 | `log_cap_mb` | int | 50 | Cap of a job's `output.log`; the middle of a longer log is dropped. |
@@ -74,6 +74,14 @@ total_capture  = 2
 At least one of `value_capture` / `n_capture` / `total_capture` must
 be specified. When both `n_capture` and `total_capture` are set,
 `value` is computed as `n/total` automatically.
+
+### `[notify]` and `[cards]`
+
+Alerts and job-card limits are described with their commands: the
+[`[notify]` table](cli.md#the-notify-table) (`ntfy_url`, `desktop`,
+`webhook`, `command`, `on`, `min_duration`) and the
+[`[cards]` table](cli.md#the-cards-table) (`goal`, `expect`,
+`when_done`, `note`, `notes_shown`, `max_notes`).
 
 ## Examples
 

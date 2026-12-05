@@ -127,3 +127,15 @@ func TestIntegrationIsolatesUserConfig(t *testing.T) {
 		t.Fatalf("XDG_CONFIG_HOME = %q, want a dir under %s", x, TempRoot())
 	}
 }
+
+func TestNotifySetupDesktop(t *testing.T) {
+	s := NewNtfy(t)
+	conf := filepath.Join(t.TempDir(), "config.toml")
+	if _, errOut, code := NotifyCmd(t, nil, "setup", "--desktop", "--config", conf, "--server", s.URL); code != 0 {
+		t.Fatalf("setup --desktop exit %d: %s", code, errOut)
+	}
+	data, _ := os.ReadFile(conf)
+	if !strings.Contains(string(data), "desktop = true") {
+		t.Errorf("config = %q", data)
+	}
+}

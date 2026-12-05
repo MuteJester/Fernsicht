@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	neturl "net/url"
 	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/job"
@@ -86,12 +88,18 @@ func (c *Client) Send(ctx context.Context, url string, p Payload) error {
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("webhook: POST %s: %w", url, err)
+		// url.Error quotes the whole URL; its path is often the secret
+		// (Slack, Discord). Name only the host.
+		var ue *neturl.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return fmt.Errorf("webhook: POST to %s: %w", req.URL.Host, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return fmt.Errorf("webhook: POST %s returned HTTP %d", url, resp.StatusCode)
+		return fmt.Errorf("webhook: POST to %s returned HTTP %d", req.URL.Host, resp.StatusCode)
 	}
 	return nil
 }

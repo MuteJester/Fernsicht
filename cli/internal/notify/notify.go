@@ -62,7 +62,11 @@ func Message(e Event) (title, body string) {
 	}
 	if e.Kind == KindStall {
 		title = fmt.Sprintf("fernsicht: %s STALLED", name)
-		parts := []string{fmt.Sprintf("job %d %q no progress for %s", r.ID, name, job.FormatDuration(stalledFor(e)))}
+		what := "no progress"
+		if r.Progress == nil {
+			what = "no output" // a job without a bar stalls by going quiet
+		}
+		parts := []string{fmt.Sprintf("job %d %q %s for %s", r.ID, name, what, job.FormatDuration(stalledFor(e)))}
 		return title, strings.Join(append(parts, tail(r)...), " · ")
 	}
 

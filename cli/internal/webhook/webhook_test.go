@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/MuteJester/fernsicht/cli/internal/job"
@@ -45,5 +46,22 @@ func TestSendOmitsOutput(t *testing.T) {
 	}
 	if len(rec.Tail) != 1 || len(rec.Errors) != 1 {
 		t.Error("caller's record mutated")
+	}
+}
+
+func TestSendErrorHidesURLPath(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) }))
+	defer srv.Close()
+	for _, u := range []string{srv.URL + "/hooks/SECRET-TOKEN", "http://127.0.0.1:1/hooks/SECRET-TOKEN"} {
+		err := New().Send(context.Background(), u, Payload{Event: "job_end"})
+		if err == nil {
+			t.Fatalf("%s: no error", u)
+		}
+		if strings.Contains(err.Error(), "SECRET-TOKEN") || strings.Contains(err.Error(), "/hooks") {
+			t.Errorf("error leaks the URL path: %v", err)
+		}
+		if !strings.Contains(err.Error(), "127.0.0.1") {
+			t.Errorf("error lacks the host: %v", err)
+		}
 	}
 }

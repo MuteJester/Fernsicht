@@ -17,7 +17,7 @@
 //	demo        — one-minute demo job, watched in-process (demo.go)
 //	doctor      — check that fernsicht works here (doctor.go)
 //	completion  — generate shell completion scripts (completion.go)
-//	update      — check for / install a newer version (update.go)
+//	update      — check for a newer version (update.go)
 //	version     — print version + build info (this file)
 package main
 
@@ -242,7 +242,7 @@ COMMANDS
     demo        Run a one-minute demo job and watch it.
     doctor      Check that fernsicht works on this machine.
     completion  Generate shell completion scripts.
-    update      Check for or install a newer version.
+    update      Check for a newer version and show how to upgrade.
     version     Print version + build info.
 
 EXAMPLES

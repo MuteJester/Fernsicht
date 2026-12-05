@@ -318,3 +318,18 @@ func TestRun_SetsFernsichtJob(t *testing.T) {
 		t.Errorf("wrapped env FERNSICHT_JOB lines = %q, want exactly FERNSICHT_JOB=7", got)
 	}
 }
+
+func TestInvalidMagicWarnsOnce(t *testing.T) {
+	var errLog bytes.Buffer
+	_, err := Run(context.Background(), Options{
+		Command: "sh",
+		Args:    []string{"-c", `printf "__fernsicht__ progress x\n__fernsicht__ progress y\n__fernsicht__ progress z\n"`},
+		NoPty:   true, Stdout: io.Discard, Stderr: io.Discard, ErrLog: &errLog,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(errLog.String(), "warn:"); n != 1 {
+		t.Errorf("%d warnings for 3 invalid lines, want 1:\n%s", n, errLog.String())
+	}
+}

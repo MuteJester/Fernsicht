@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -78,7 +79,30 @@ func Load(path string) (*File, error) {
 	if err := toml.Unmarshal(data, &f); err != nil {
 		return nil, fmt.Errorf("cfg: parse %q: %w", path, err)
 	}
+	f.Jobs.StateDir = resolveDir(f.Jobs.StateDir, path)
 	return &f, nil
+}
+
+// resolveDir makes a config path absolute: "~" is the home directory,
+// and a relative path is relative to the config file's folder (so a
+// project's .fernsicht.toml means the same store from every subfolder).
+func resolveDir(p, configPath string) string {
+	if p == "" {
+		return ""
+	}
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, p[1:])
+		}
+	}
+	if filepath.IsAbs(p) {
+		return p
+	}
+	base := filepath.Dir(configPath)
+	if abs, err := filepath.Abs(base); err == nil {
+		base = abs
+	}
+	return filepath.Join(base, p)
 }
 
 // ErrConfigNotFound signals "no .fernsicht.toml at this path."

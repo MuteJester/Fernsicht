@@ -1,6 +1,6 @@
 # Fernsicht job format
 
-Contract for the on-disk job store written by `fernsicht run` and read by `ls`, `status`, `wait`, `tail`, `watch` and `stop`. **Schema 1; fields are only ever added.** Readers must ignore unknown fields.
+Contract for the on-disk job store written by `fernsicht run` and read by `ls`, `status`, `wait`, `watch`, `logs`, `card` and `stop`. **Schema 1; fields are only ever added.** Readers must ignore unknown fields.
 
 ## State directory
 

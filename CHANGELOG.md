@@ -96,6 +96,12 @@ you set up.
 - `run -d --json` prints the job record, the same object `status --json`
   prints.
 
+- **The job store is stable across folders and prunes.** A relative
+  `[jobs] state_dir` is relative to the config file that sets it, `~`
+  means the home directory, and a job number is never given out twice.
+- **Alerts keep secrets out of logs.** A failing webhook is reported by
+  its host only, as ntfy already was by its server.
+
 ### Changed
 
 - `--help` / `-h` on every subcommand prints its usage and flags and

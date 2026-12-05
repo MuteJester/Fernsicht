@@ -95,7 +95,7 @@ state_dir = "explicit"`)
 	if src != path {
 		t.Errorf("src got %q want %q", src, path)
 	}
-	if f.Jobs.StateDir != "explicit" {
+	if filepath.Base(f.Jobs.StateDir) != "explicit" {
 		t.Errorf("explicit path content not loaded")
 	}
 }
@@ -115,7 +115,7 @@ state_dir = "from-cwd"`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.Jobs.StateDir != "from-cwd" {
+	if filepath.Base(f.Jobs.StateDir) != "from-cwd" {
 		t.Errorf("got %+v src=%q", f.Jobs, src)
 	}
 }
@@ -165,7 +165,7 @@ state_dir = "from-xdg"`), 0o644); err != nil {
 	if f == nil {
 		t.Fatalf("expected XDG config to be found; src=%q", src)
 	}
-	if f.Jobs.StateDir != "from-xdg" {
+	if filepath.Base(f.Jobs.StateDir) != "from-xdg" {
 		t.Errorf("got %+v", f.Jobs)
 	}
 }
@@ -189,5 +189,38 @@ error_patterns = ['^FATAL', 'oops']
 	}
 	if len(j.ErrorPatterns) != 2 || j.ErrorPatterns[0] != "^FATAL" {
 		t.Errorf("error_patterns: %q", j.ErrorPatterns)
+	}
+}
+
+func TestLoadStateDirRelativeToConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, ".fernsicht.toml")
+	if err := os.WriteFile(p, []byte("[jobs]\nstate_dir = \"pst\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "pst"); f.Jobs.StateDir != want {
+		t.Errorf("state_dir = %q, want %q (relative to the config file)", f.Jobs.StateDir, want)
+	}
+}
+
+func TestLoadStateDirTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dir := t.TempDir()
+	p := filepath.Join(dir, "c.toml")
+	if err := os.WriteFile(p, []byte("[jobs]\nstate_dir = \"~/fs-state\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(home, "fs-state"); f.Jobs.StateDir != want {
+		t.Errorf("state_dir = %q, want %q", f.Jobs.StateDir, want)
 	}
 }

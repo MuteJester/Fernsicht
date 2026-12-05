@@ -105,7 +105,7 @@ func TestNotesAppendAndCap(t *testing.T) {
 		}
 	}
 	err := AddNote(dir, Note{By: Who{Kind: "terminal"}, Text: "n"}, l)
-	if err == nil || !strings.Contains(err.Error(), "job has 2 notes, the limit") {
+	if err == nil || err.Error() != "job has 2 notes, the limit (max_notes in [cards]) is 2" {
 		t.Errorf("third note: %v", err)
 	}
 	if err := AddNote(dir, Note{Text: strings.Repeat("x", 301)}, DefaultLimits()); err == nil {
