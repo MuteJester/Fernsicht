@@ -15,7 +15,7 @@ type Limits struct {
 
 // DefaultLimits are the limits without a [cards] config.
 func DefaultLimits() Limits {
-	return Limits{Goal: 120, Expect: 120, WhenDone: 120, Note: 200, NotesShown: 5, MaxNotes: 50}
+	return Limits{Goal: 200, Expect: 200, WhenDone: 200, Note: 300, NotesShown: 8, MaxNotes: 100}
 }
 
 // LimitsFrom applies [cards]; zero values keep the default.

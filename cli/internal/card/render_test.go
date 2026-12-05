@@ -71,11 +71,11 @@ func TestRenderEnded(t *testing.T) {
 
 func TestRenderNotesShown(t *testing.T) {
 	var notes []Note
-	for i := 0; i < 7; i++ {
+	for i := 0; i < 10; i++ {
 		notes = append(notes, Note{At: rnow, By: Who{Kind: "terminal"}, Text: string(rune('a' + i))})
 	}
 	got := Render(renderRec(), renderCard(), notes, nil, DefaultLimits(), false, "", rnow)
-	if strings.Contains(got, ": a\n") || strings.Contains(got, ": b\n") || !strings.Contains(got, ": g") ||
+	if strings.Contains(got, ": a\n") || strings.Contains(got, ": b\n") || !strings.Contains(got, ": j") ||
 		!strings.Contains(got, "(+2 older: fernsicht card 4 --notes)") {
 		t.Errorf("Render =\n%s", got)
 	}

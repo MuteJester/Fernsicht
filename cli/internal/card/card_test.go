@@ -67,7 +67,7 @@ func TestValidateRefusesControl(t *testing.T) {
 
 func TestLimitsFromConfig(t *testing.T) {
 	l := LimitsFrom(cfg.CardsSection{Goal: 300, NotesShown: 2})
-	if l.Goal != 300 || l.NotesShown != 2 || l.Expect != 120 || l.Note != 200 || l.MaxNotes != 50 || l.WhenDone != 120 {
+	if l.Goal != 300 || l.NotesShown != 2 || l.Expect != 200 || l.Note != 300 || l.MaxNotes != 100 || l.WhenDone != 200 {
 		t.Errorf("limits = %+v", l)
 	}
 	if DefaultLimits() != LimitsFrom(cfg.CardsSection{}) {
@@ -108,7 +108,7 @@ func TestNotesAppendAndCap(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "job has 2 notes, the limit") {
 		t.Errorf("third note: %v", err)
 	}
-	if err := AddNote(dir, Note{Text: strings.Repeat("x", 201)}, DefaultLimits()); err == nil {
+	if err := AddNote(dir, Note{Text: strings.Repeat("x", 301)}, DefaultLimits()); err == nil {
 		t.Error("long note accepted")
 	}
 }
@@ -178,5 +178,11 @@ func TestWhoFromEnvKeepsSessionPlain(t *testing.T) {
 	env = map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "01ca7fcd-7bd4-477a-9d68-dc00509db0da"}
 	if w := WhoFromEnv(func(k string) string { return env[k] }); w.Session != env["CLAUDE_CODE_SESSION_ID"] {
 		t.Errorf("a plain id changed: %q", w.Session)
+	}
+}
+
+func TestDefaultLimits(t *testing.T) {
+	if l := DefaultLimits(); l != (Limits{Goal: 200, Expect: 200, WhenDone: 200, Note: 300, NotesShown: 8, MaxNotes: 100}) {
+		t.Errorf("DefaultLimits = %+v", l)
 	}
 }

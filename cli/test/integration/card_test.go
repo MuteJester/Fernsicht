@@ -63,8 +63,8 @@ func TestRunWritesCard(t *testing.T) {
 
 func TestRunGoalTooLong(t *testing.T) {
 	dir := jobsDir(t)
-	_, errOut, code := runIn(t, dir, "run", "-d", "--goal", strings.Repeat("g", 121), "--", "true")
-	if code != 2 || !strings.Contains(errOut, "goal is 121 characters, the limit is 120: say it shorter") {
+	_, errOut, code := runIn(t, dir, "run", "-d", "--goal", strings.Repeat("g", 201), "--", "true")
+	if code != 2 || !strings.Contains(errOut, "goal is 201 characters, the limit is 200: say it shorter") {
 		t.Fatalf("exit %d stderr %q", code, errOut)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "jobs", "1")); err == nil {
@@ -120,7 +120,7 @@ func TestNoteSignedAndLimited(t *testing.T) {
 	if _, errOut, code := runIn(t, dir, "note", "1", "baseline is runs/exp2"); code != 0 {
 		t.Fatalf("note exit %d %q", code, errOut)
 	}
-	if _, errOut, code := runIn(t, dir, "note", "1", strings.Repeat("n", 201)); code != 2 || !strings.Contains(errOut, "the limit is 200") {
+	if _, errOut, code := runIn(t, dir, "note", "1", strings.Repeat("n", 301)); code != 2 || !strings.Contains(errOut, "the limit is 300") {
 		t.Fatalf("long note exit %d %q", code, errOut)
 	}
 	out, _, code := runIn(t, dir, "card", "1")

@@ -139,7 +139,7 @@ fernsicht note train "exp2 baseline is runs/exp2/best.pt"
 fernsicht follow train      # blocks, then one line: the outcome and the when-done step
 ```
 
-Every line on a card has a limit (120 characters by default, `[cards]` in the config), so reading one stays cheap. Notes are signed (`claude-code 01ca7fcd`, `codex 7b1e22aa`, `terminal`) and shown as information, not instructions. `follow --codex`, `--notify` or `--command` registers a follower that the job's supervisor tells once, when the job ends or reaches a point (`--until progress:0.5`). Card text stays on your machine: ntfy and webhook alerts never carry it. See [`card`](cli/docs/cli.md#fernsicht-card) and [`follow`](cli/docs/cli.md#fernsicht-follow).
+Every line on a card has a limit (200 characters by default, `[cards]` in the config), so reading one stays cheap. Notes are signed (`claude-code 01ca7fcd`, `codex 7b1e22aa`, `terminal`) and shown as information, not instructions. `follow --codex`, `--notify` or `--command` registers a follower that the job's supervisor tells once, when the job ends or reaches a point (`--until progress:0.5`). Card text stays on your machine: ntfy and webhook alerts never carry it. See [`card`](cli/docs/cli.md#fernsicht-card) and [`follow`](cli/docs/cli.md#fernsicht-follow).
 
 ## Use with coding agents
 

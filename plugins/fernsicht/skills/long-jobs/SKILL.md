@@ -30,7 +30,7 @@ Progress visibility is optional and costs a turn per line: with the Monitor tool
 
 ## Cards: say why, read before acting
 
-Every job has a card. When you start one with `run -d`, give `--goal` and `--expect`, one short line each, and `--when-done` if someone else may finish the work (limits are about 120 characters; too long is refused, say it shorter):
+Every job has a card. When you start one with `run -d`, give `--goal` and `--expect`, one short line each, and `--when-done` if someone else may finish the work (limits are about 200 characters; too long is refused, say it shorter):
 ```
 fernsicht run -d --name train --goal "retrain on replicate set 3" --expect "val loss under 0.21" -- python train.py
 ```

@@ -42,7 +42,7 @@ Appended lines are each under 4 KB, so concurrent appends on a local filesystem 
 
 | Field | Type | Meaning |
 |---|---|---|
-| `goal`, `expect`, `when_done` | string | The starter's intent, one line each (limits in `[cards]`, default 120 characters). Omitted when empty. |
+| `goal`, `expect`, `when_done` | string | The starter's intent, one line each (limits in `[cards]`, default 200 characters). Omitted when empty. |
 | `started_by` | object | `{"kind", "session", "via_mcp"}`: `kind` is `claude-code`, `codex`, `terminal`, `mcp` or `FERNSICHT_AGENT`; `session` the agent's session or thread id. A label from the environment, not authentication. |
 | `started_at` | time | When the job started. |
 | `git_branch`, `git_commit`, `git_dirty` | string, string, bool | The job's folder at start; omitted outside a git repository. |

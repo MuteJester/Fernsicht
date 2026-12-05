@@ -100,9 +100,9 @@ id=$(fernsicht run -d --json -- ./long_test.sh | jq .id)
 | `--on-end CMD` | (none) | Run a shell command when the job ends, with the job in `FERNSICHT_*` variables; see [`notify`](#notify). |
 | `--notify` | off | Alert through the configured channels when this job ends, however short it was. |
 | `--no-notify` | off | No configured alerts for this job. `--on-end` still fires. |
-| `--goal TEXT` | (none) | One line on the job's [card](#fernsicht-card): why it runs. Limit 120 characters (`[cards] goal`). |
-| `--expect TEXT` | (none) | One line on the card: what a good result looks like. Limit 120 (`[cards] expect`). |
-| `--when-done TEXT` | (none) | One line on the card: what to do with the result; followers get it in their message. Limit 120 (`[cards] when_done`). |
+| `--goal TEXT` | (none) | One line on the job's [card](#fernsicht-card): why it runs. Limit 200 characters (`[cards] goal`). |
+| `--expect TEXT` | (none) | One line on the card: what a good result looks like. Limit 200 (`[cards] expect`). |
+| `--when-done TEXT` | (none) | One line on the card: what to do with the result; followers get it in their message. Limit 200 (`[cards] when_done`). |
 | `--no-wake` | off | With `-d` inside Codex: don't message the Codex session when the job ends or stalls (see [Codex wake](#codex-wake)). |
 
 ### Detection flags
@@ -315,7 +315,7 @@ fernsicht card <job> [--json] [--notes] [--goal T] [--expect T] [--when-done T] 
 ```
 
 Every job has a card: what whoever finds the job needs before acting on
-it, in about a dozen short lines. Lines with nothing to say are left out.
+it, in at most about 16 short lines. Lines with nothing to say are left out.
 
 ```
 job 4 "train" · running 2h14m · 61% · ETA 1h25m · CPU 380% · RAM 11.2 GB (peak 12.0 GB)
@@ -344,7 +344,7 @@ alerts:    ntfy (failed, stalled, succeeded)
   or plain `mcp`. `FERNSICHT_AGENT=<name>` (letters, digits, `.`, `_`,
   `-`) names another agent. This is a label, not authentication: any
   process of the same user can claim any name.
-- **Notes** show the last 5; `--notes` shows all, `--json` prints the
+- **Notes** show the last 8; `--notes` shows all, `--json` prints the
   record, the card, every note and the waiting followers as one object.
 - **Followers** are push followers still waiting for their message
   (see [`follow`](#fernsicht-follow)); **alerts** are the job's own
@@ -358,10 +358,10 @@ never cut. Limits count characters.
 
 | Key | Default | Applies to |
 |---|---|---|
-| `goal`, `expect`, `when_done` | `120` | Each intent line. |
-| `note` | `200` | Each note (and `stop --reason`). |
-| `notes_shown` | `5` | Notes on the text card. |
-| `max_notes` | `50` | Notes per job; `note` refuses beyond it. |
+| `goal`, `expect`, `when_done` | `200` | Each intent line. |
+| `note` | `300` | Each note (and `stop --reason`). |
+| `notes_shown` | `8` | Notes on the text card. |
+| `max_notes` | `100` | Notes per job; `note` refuses beyond it. |
 
 ## `fernsicht note`
 

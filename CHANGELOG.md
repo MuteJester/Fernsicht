@@ -41,7 +41,7 @@ you set up.
   memory use, and the starter's `--goal`, `--expect` and `--when-done`
   (`run` flags). `fernsicht card` shows it; `fernsicht note` leaves a
   signed note; `stop --reason` records why. Text limits live in
-  `[cards]` (120 characters per line, 200 per note, 50 notes).
+  `[cards]` (200 characters per line, 300 per note, 100 notes).
 - **`fernsicht follow`**: one message when a job ends, stalls, reaches a
   fraction or prints a matching line. Blocking (like `wait`), or pushed
   by the job's supervisor to a Codex session (`--codex`), your alerts
