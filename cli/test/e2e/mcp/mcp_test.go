@@ -45,6 +45,10 @@ func TestMCPFailedJobIsNotToolError(t *testing.T) {
 	if text, isErr := c.Tool("wait", `{"jobs":["bad"],"timeout_sec":30}`); isErr || !strings.Contains(text, "exit 1: failed") {
 		t.Errorf("wait: %v %s", isErr, text)
 	}
+	// A job that fails inside run's start-up window is a result too.
+	if text, isErr := c.Tool("run", `{"command":["false"],"name":"quick"}`); isErr || !strings.Contains(text, "FAILED (exit 1)") {
+		t.Errorf("run of a quickly failing job: %v %s", isErr, text)
+	}
 	if text, isErr := c.Tool("status", `{"job":"nosuchjob"}`); !isErr {
 		t.Errorf("unknown job not a tool error: %s", text)
 	}

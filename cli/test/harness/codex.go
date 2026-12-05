@@ -1,5 +1,3 @@
-//go:build unix
-
 package harness
 
 import (
@@ -7,7 +5,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -35,7 +32,7 @@ func SupervisorGone(t *testing.T, dir string, id int, d time.Duration) bool {
 	pid := ReadJob(t, dir, id).SupervisorPID
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
-		if pid <= 0 || syscall.Kill(pid, 0) != nil {
+		if pid <= 0 || !PIDExists(pid) {
 			return true
 		}
 		time.Sleep(100 * time.Millisecond)

@@ -43,6 +43,9 @@ func Main(m *testing.M) {
 	binTmpDir = dir
 	_ = os.Setenv("FERNSICHT_STATE_DIR", filepath.Join(dir, "state"))
 	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "xdg-config"))
+	if d := os.Getenv(CoverDirEnv); d != "" {
+		_ = os.Setenv("GOCOVERDIR", d)
+	}
 	for _, k := range []string{"CODEX_THREAD_ID", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "FERNSICHT_AGENT", "FERNSICHT_VIA"} {
 		_ = os.Unsetenv(k)
 	}
@@ -50,6 +53,11 @@ func Main(m *testing.M) {
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
+
+// CoverDirEnv names a directory for coverage data: when set, the
+// binary is built with coverage on and every run of it writes there
+// (test/check sets it to measure what the end-to-end tests exercise).
+const CoverDirEnv = "FERNSICHT_E2E_COVERDIR"
 
 // TempRoot is the suite's temporary directory: state and config homes
 // live under it.

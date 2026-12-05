@@ -301,3 +301,26 @@ func TestSuperviseRecorderFailureIsFatal(t *testing.T) {
 		t.Errorf("job.json: state %q exit %+v error %q", got.State, got.Exit, got.Error)
 	}
 }
+
+// A job that ignores SIGTERM is killed 10 seconds later, and stop
+// still reports it ended.
+func TestStopKillsAJobThatIgnoresTerm(t *testing.T) {
+	dir := JobsDir(t)
+	if _, errOut, code := RunIn(t, dir, "run", "-d", "--name", "stubborn", "--", "sh", "-c", `trap "" TERM; echo ready; while true; do sleep 1; done`); code != 0 {
+		t.Fatalf("run -d: %s", errOut)
+	}
+	WaitJob(t, dir, 1, 10*time.Second, "output", func(r job.Record) bool { return len(r.Tail) > 0 })
+	start := time.Now()
+	out, errOut, code := RunIn(t, dir, "stop", "stubborn")
+	took := time.Since(start)
+	if code != 0 {
+		t.Fatalf("stop exit %d after %v: %q %q", code, took, out, errOut)
+	}
+	if took < 9*time.Second || took > 15*time.Second {
+		t.Errorf("stop took %v; SIGKILL is due 10s after SIGTERM", took)
+	}
+	rec := ReadJob(t, dir, 1)
+	if !rec.State.Terminal() || rec.State == job.StateSucceeded {
+		t.Errorf("state %s", rec.State)
+	}
+}

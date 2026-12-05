@@ -13,6 +13,8 @@ Resolution order (first match wins):
 5. `~/.local/state/fernsicht` (Windows: `%LOCALAPPDATA%\fernsicht`)
 
 Directories are mode `0700`, files `0600`. Jobs live in `<state>/jobs/<id>/`.
+`<state>/last-id` holds the highest job ID given out, so an ID is never
+reused after its job is pruned.
 
 ## Job IDs and names
 

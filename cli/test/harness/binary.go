@@ -2,6 +2,7 @@ package harness
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -31,8 +32,13 @@ func Fernsicht(t *testing.T) string {
 		if runtime.GOOS == "windows" {
 			out += ".exe"
 		}
-		cmd := exec.Command("go", "build", "-o", out,
-			"github.com/MuteJester/fernsicht/cli/cmd/fernsicht")
+		args := []string{"build", "-o", out}
+		if os.Getenv(CoverDirEnv) != "" {
+			// Every run of this binary adds to the coverage data in
+			// GOCOVERDIR (set by Main).
+			args = append(args, "-cover", "-covermode=atomic", "-coverpkg=github.com/MuteJester/fernsicht/cli/...")
+		}
+		cmd := exec.Command("go", append(args, "github.com/MuteJester/fernsicht/cli/cmd/fernsicht")...)
 		cmd.Dir = CLIRoot // build from the module root
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr

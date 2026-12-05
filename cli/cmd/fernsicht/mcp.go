@@ -326,6 +326,11 @@ func callTool(ctx context.Context, exe, stateDir, tool string, args json.RawMess
 		text += e
 	}
 	isError := code != 0
+	if tool == "run" && code == 1 {
+		// run -d exits 1 for a job that already failed in its start-up
+		// window: that is the job's result, not a failed call.
+		isError = false
+	}
 	if tool == "wait" {
 		if text != "" {
 			text += "\n"

@@ -41,7 +41,7 @@ export CGO_ENABLED := 0
 # Release platforms.
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
-.PHONY: all build build-stripped install test vet size clean help \
+.PHONY: all build build-stripped install test check vet size clean help \
         release cross-compile dist sha256sums verify-repro
 
 all: build
@@ -65,6 +65,11 @@ install:
 ## test — run all unit + integration tests.
 test:
 	go test ./...
+
+## check — every test and check, with a report in test/reports/latest.md
+##         (FUZZ=30s also runs each fuzzer that long). Run before a release.
+check:
+	go run ./test/check $(if $(FUZZ),-fuzz $(FUZZ))
 
 ## vet — go vet across the module.
 vet:
