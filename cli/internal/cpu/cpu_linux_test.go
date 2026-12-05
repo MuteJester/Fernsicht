@@ -1,7 +1,10 @@
 package cpu
 
 import (
+	"io"
 	"os"
+	"os/exec"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -23,5 +26,44 @@ func TestParseStatRSS(t *testing.T) {
 	p, ok := parseStat(7, line)
 	if !ok || p.RSS != 2560*int64(os.Getpagesize()) {
 		t.Errorf("parseStat = %+v, %v", p, ok)
+	}
+}
+
+func TestParseSmapsRollup(t *testing.T) {
+	in := "55f0-7ffd ---p 00000000 00:00 0 [rollup]\nRss:              120 kB\nPss:               40 kB\nPss_Anon:          30 kB\n"
+	if got, ok := parsePss(in); !ok || got != 40*1024 {
+		t.Errorf("parsePss = %d, %v", got, ok)
+	}
+	if _, ok := parsePss("Rss: 1 kB\n"); ok {
+		t.Error("no Pss line accepted")
+	}
+}
+
+func TestTreeUsageForkSharesPages(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 not found")
+	}
+	script := "import os, time\nb = bytearray(80 * 1024 * 1024)\nfor _ in range(3):\n    if os.fork() == 0:\n        time.sleep(10); os._exit(0)\nprint('ready', flush=True)\ntime.sleep(10)\n"
+	cmd := exec.Command(py, "-c", script)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	buf := make([]byte, 6)
+	if _, err := io.ReadFull(out, buf); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	_, mem, err := TreeUsage(cmd.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mem < 60*1024*1024 || mem > 160*1024*1024 {
+		t.Errorf("tree memory %d MB for one 80 MB buffer shared by 4 processes", mem/1024/1024)
 	}
 }

@@ -82,7 +82,7 @@ Committed log lines are ANSI-stripped, `\r` redraws collapsed to the final state
 | `cpu_busy_at` | time\|null | supervisor | Last sample in which the job's processes used at least 5% of one core; null when not measured. |
 | `busy` | bool | read-time | No bar below 100%, quiet past the stall window, but `cpu_busy_at` within it: computing, not stuck (running only). |
 | `cpu_percent` | number | supervisor | CPU use of the job's processes at the last sample, in percent of one core (0 when not measured). |
-| `rss_bytes` | int | supervisor | Resident memory of the job's processes at the last sample (Linux /proc, `ps rss` elsewhere, working set on Windows); 0 when not measured. |
+| `rss_bytes` | int | supervisor | Memory of the job's processes at the last sample. Linux: proportional set size (`/proc/<pid>/smaps_rollup`), so pages shared by forked workers count once; elsewhere the sum of resident sizes (`ps rss`; working set on Windows), which counts shared pages in each process. 0 when not measured. |
 | `rss_peak_bytes` | int | supervisor | Highest `rss_bytes` sampled. |
 | `exit` | object or null | supervisor | `{code:int, signal:int or null}`. |
 | `error` | string | supervisor | Omitted when empty; set on spawn failure, or when a detached supervisor could not record the job (state `failed`, exit code 255; the command was not run). |

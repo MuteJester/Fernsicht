@@ -36,7 +36,31 @@ func TreeUsage(root int) (time.Duration, int64, error) {
 		return 0, 0, err
 	}
 	cpu, rss := treeUsage(procs, root)
+	if memOf != nil {
+		if mem, ok := treeMem(procs, root, memOf); ok {
+			rss = mem
+		}
+	}
 	return cpu, rss, nil
+}
+
+// memOf, where the platform has one, is a process's memory with shared
+// pages split among their sharers (Linux PSS); nil elsewhere.
+var memOf func(pid int) (int64, bool)
+
+// treeMem sums mem over the tree's processes, using a process's RSS
+// when mem cannot read it; ok is false when mem read none of them.
+func treeMem(procs []Proc, root int, mem func(int) (int64, bool)) (int64, bool) {
+	var sum int64
+	read := false
+	for _, p := range treeMembers(procs, root) {
+		if m, ok := mem(p.PID); ok {
+			sum, read = sum+m, true
+		} else {
+			sum += p.RSS
+		}
+	}
+	return sum, read
 }
 
 func treeTime(procs []Proc, root int) time.Duration {
@@ -45,6 +69,18 @@ func treeTime(procs []Proc, root int) time.Duration {
 }
 
 func treeUsage(procs []Proc, root int) (time.Duration, int64) {
+	var sum time.Duration
+	var rss int64
+	for _, p := range treeMembers(procs, root) {
+		sum += p.CPU
+		rss += p.RSS
+	}
+	return sum, rss
+}
+
+// treeMembers are root's descendants and, when the table has process
+// groups, the members of group root.
+func treeMembers(procs []Proc, root int) []Proc {
 	children := map[int][]int{}
 	byPID := map[int]Proc{}
 	for _, p := range procs {
@@ -81,13 +117,11 @@ func treeUsage(procs []Proc, root int) (time.Duration, int64) {
 			walk(p.PID)
 		}
 	}
-	var sum time.Duration
-	var rss int64
+	out := make([]Proc, 0, len(in))
 	for pid := range in {
-		sum += byPID[pid].CPU
-		rss += byPID[pid].RSS
+		out = append(out, byPID[pid])
 	}
-	return sum, rss
+	return out
 }
 
 // psReader reads the process table with ps. It asks for reaped

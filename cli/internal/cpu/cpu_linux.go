@@ -60,3 +60,37 @@ func parseStat(pid int, s string) (Proc, bool) {
 	return Proc{PID: pid, PPID: ppid, PGID: pgrp, CPU: time.Duration(ut+st+cut+cst) * time.Second / userHZ,
 		RSS: pages * int64(os.Getpagesize())}, true
 }
+
+func init() { memOf = pss }
+
+// pss is pid's proportional set size; false when smaps_rollup is
+// missing (Linux before 4.14) or unreadable.
+func pss(pid int) (int64, bool) {
+	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "smaps_rollup"))
+	if err != nil {
+		return 0, false
+	}
+	return parsePss(string(b))
+}
+
+// parsePss reads the Pss line of /proc/PID/smaps_rollup: resident
+// memory with pages shared by N processes counted 1/N in each, so a
+// tree's sum counts shared memory once.
+func parsePss(s string) (int64, bool) {
+	for _, line := range strings.Split(s, "\n") {
+		rest, ok := strings.CutPrefix(line, "Pss:")
+		if !ok {
+			continue
+		}
+		f := strings.Fields(rest)
+		if len(f) < 1 {
+			return 0, false
+		}
+		kib, err := strconv.ParseInt(f[0], 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		return kib * 1024, true
+	}
+	return 0, false
+}
