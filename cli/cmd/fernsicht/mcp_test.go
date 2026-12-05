@@ -101,7 +101,7 @@ func TestToolsListSmall(t *testing.T) {
 			t.Errorf("%s schema: %v %v", tl.Name, err, schema)
 		}
 	}
-	if strings.Join(names, ",") != "run,list,status,wait,logs,stop,card,note" {
+	if strings.Join(names, ",") != "run,list,status,wait,logs,stop,rm,card,note" {
 		t.Errorf("tools = %v", names)
 	}
 	type info struct {

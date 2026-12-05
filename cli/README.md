@@ -101,6 +101,7 @@ status N` and `fernsicht wait N` work on it like on any job.
 | `fernsicht watch <job>` | Follow a job live, one line per milestone. |
 | `fernsicht logs <job>` | Show a job's output (`--errors`, `--grep`, `--tail`). |
 | `fernsicht stop <job>` | Stop a running job. |
+| `fernsicht rm <job...>` | Delete jobs now; a running one is stopped first. |
 | `fernsicht notify setup` | Alerts to your phone (ntfy), desktop, a webhook or a command. |
 | `fernsicht agents install` | Teach coding agents in this project to use fernsicht (AGENTS.md). |
 | `fernsicht mcp` | Serve the job commands over MCP for clients without a shell. |

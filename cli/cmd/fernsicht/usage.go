@@ -16,6 +16,7 @@ var usageLines = map[string]string{
 	"status":   "Usage: fernsicht status <job> [--json] [--state-dir DIR]",
 	"logs":     "Usage: fernsicht logs <job> [--tail N] [--errors] [--grep RE] [--all] [--state-dir DIR]",
 	"stop":     "Usage: fernsicht stop <job> [--reason TEXT] [--state-dir DIR]",
+	"rm":       "Usage: fernsicht rm <job...> [--state-dir DIR]   (a running job is stopped first)",
 	"card":     "Usage: fernsicht card <job> [--json] [--notes] [--goal T] [--expect T] [--when-done T] [--state-dir DIR]",
 	"note":     "Usage: fernsicht note <job> <text> [--state-dir DIR]",
 	"follow":   "Usage: fernsicht follow <job> [--until done|stalled|progress:F|match:RE] [--codex|--notify|--command CMD] [--timeout 9m]",

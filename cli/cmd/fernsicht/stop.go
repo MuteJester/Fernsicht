@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MuteJester/fernsicht/cli/internal/card"
+	"github.com/MuteJester/fernsicht/cli/internal/job"
 )
 
 const (
@@ -78,9 +79,26 @@ func stopCommand(args []string) int {
 	if err := card.AddNote(st.JobDir(rec.ID), card.Note{At: time.Now(), By: card.WhoFromEnv(os.Getenv), Text: note}, l); err != nil {
 		fmt.Fprintf(os.Stderr, "[fernsicht] warn: stop note not written: %v\n", err)
 	}
-	if err := st.RequestStop(rec.ID); err != nil {
+	last, err := stopAndWait(st, rec)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: request stop: %v\n", err)
 		return 1
+	}
+	printDigest(os.Stdout, last)
+	if !last.State.Terminal() {
+		fmt.Fprintf(os.Stderr, "[fernsicht] warn: job %d did not stop within 15s\n", rec.ID)
+		return 1
+	}
+	_ = st.MarkSeen(last.ID)
+	return 0
+}
+
+// stopAndWait asks rec's supervisor to stop the job and waits up to
+// stopWait for it to end (the supervisor sends SIGKILL 10s after
+// SIGTERM). It returns the last assessed record.
+func stopAndWait(st *job.Store, rec *job.Record) (job.Record, error) {
+	if err := st.RequestStop(rec.ID); err != nil {
+		return assessNow(*rec), err
 	}
 	deadline := time.Now().Add(stopWait)
 	last := assessNow(*rec)
@@ -89,13 +107,9 @@ func stopCommand(args []string) int {
 		if cur, err := st.Read(rec.ID); err == nil {
 			last = assessNow(*cur)
 			if last.State.Terminal() {
-				printDigest(os.Stdout, last)
-				_ = st.MarkSeen(last.ID)
-				return 0
+				break
 			}
 		}
 	}
-	printDigest(os.Stdout, last)
-	fmt.Fprintf(os.Stderr, "[fernsicht] warn: job %d did not stop within 15s\n", rec.ID)
-	return 1
+	return last, nil
 }

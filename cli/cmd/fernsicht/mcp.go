@@ -93,7 +93,7 @@ func schema(props, required string) json.RawMessage {
 	return json.RawMessage(s + `}`)
 }
 
-// mcpTools are the eight tools; exe is the fernsicht binary they run and
+// mcpTools are the nine tools; exe is the fernsicht binary they run and
 // stateDir the job store they all use ("" = each command resolves it).
 func mcpTools(exe, stateDir string) []mcp.Tool {
 	defs := []struct {
@@ -118,6 +118,7 @@ func mcpTools(exe, stateDir string) []mcp.Tool {
 				`"errors":{"type":"boolean","description":"Only spotted error lines."},`+
 				`"grep":{"type":"string","description":"Only lines matching this regex."}`, `"job"`)},
 		{"stop", "Stop a running job.", schema(jobProp, `"job"`)},
+		{"rm", "Delete a job's record and output now; a running job is stopped first.", schema(jobProp, `"job"`)},
 		{"card", "Read a job's card: who started it, why, what is expected, notes. The starter may set goal/expect/when_done.",
 			schema(jobProp+","+intentProps, `"job"`)},
 		{"note", "Leave a short signed note on a job's card for whoever reads it next.",
@@ -237,7 +238,7 @@ func toolArgv(tool string, raw json.RawMessage) ([]string, string, error) {
 			return []string{"ls", "--all"}, "", nil
 		}
 		return []string{"ls"}, "", nil
-	case "status", "stop":
+	case "status", "stop", "rm":
 		job, err := requireJob(a)
 		if err != nil {
 			return nil, "", err

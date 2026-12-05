@@ -288,6 +288,16 @@ func (s *Store) WithMarkers(rec Record) Record {
 	return rec
 }
 
+// Remove deletes job id's directory. It does not check the job's
+// state: callers stop a running job first.
+func (s *Store) Remove(id int) error {
+	dir := s.JobDir(id)
+	if _, err := os.Stat(dir); err != nil {
+		return err
+	}
+	return os.RemoveAll(dir)
+}
+
 // Prune removes job dirs that are terminal and ended more than maxAge
 // before now, or non-terminal with a heartbeat older than maxAge
 // (abandoned). Returns the number removed.

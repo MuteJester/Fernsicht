@@ -16,6 +16,7 @@ walkthrough start at [examples.md](examples.md).
 | [`watch`](#fernsicht-watch) | Follow a job live, one line per milestone. |
 | [`logs`](#fernsicht-logs) | Show a job's output. |
 | [`stop`](#fernsicht-stop) | Stop a running job. |
+| [`rm`](#fernsicht-rm) | Delete jobs now; a running one is stopped first. |
 | [`card`](#fernsicht-card) | Show a job's card: who started it, why, what is expected, notes. |
 | [`note`](#fernsicht-note) | Leave a short signed note on a job's card. |
 | [`follow`](#fernsicht-follow) | Get one message when a job ends or reaches a point. |
@@ -324,6 +325,20 @@ stopped). Stopping a job that has already ended just prints its digest.
 Exit 0 once the job ended; 1 if it did not stop in time; 64 for an
 unknown job.
 
+## `fernsicht rm`
+
+```
+fernsicht rm <job...> [--state-dir DIR]
+```
+
+Deletes each job's files (record, card, notes, output) now instead of
+at the next prune. A running job is stopped first, as `stop` does, and
+removed once it ended and its supervisor exited; one that does not stop
+within 15 seconds is kept (exit 1). Prints `removed job 3 "train"` per
+job, with `(stopped it first)` when it was running. Job numbers are not
+reused. Exit 0 when every job was removed; 64 if a job is unknown (the
+others are still removed).
+
 ## `fernsicht card`
 
 ```
@@ -473,6 +488,7 @@ Each tool runs the matching CLI command, so its text and exit codes are the CLI'
 | `wait` | `jobs` (required), `until`, `timeout_sec` (default 50, at most 55: common clients give up on a request after 60 s) | `fernsicht wait <jobs> [--until] --timeout <N>s` |
 | `logs` | `job` (required), `tail` (default 50, at most 2000), `errors`, `grep` | `fernsicht logs <job> --tail N [--errors] [--grep]` |
 | `stop` | `job` (required) | `fernsicht stop <job>` |
+| `rm` | `job` (required) | `fernsicht rm <job>` |
 | `card` | `job` (required), `goal`, `expect`, `when_done` | `fernsicht card <job> [--goal ...]` (setting fields: the starter only) |
 | `note` | `job`, `text` (both required) | `fernsicht note <job> -- text` |
 

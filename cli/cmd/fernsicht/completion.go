@@ -78,6 +78,7 @@ var completionCmds = []completionCmd{
 	{"watch", "Follow a job live, one line per milestone", []string{"--every", "--state-dir", "--config"}},
 	{"logs", "Show a job's output", []string{"--tail", "--errors", "--grep", "--all", "--state-dir", "--config"}},
 	{"stop", "Stop a running job", []string{"--reason", "--state-dir", "--config"}},
+	{"rm", "Delete jobs, stopping a running one first", []string{"--state-dir", "--config"}},
 	{"card", "Show or edit a job's card", []string{"--json", "--notes", "--goal", "--expect", "--when-done", "--state-dir", "--config"}},
 	{"note", "Leave a note on a job's card", []string{"--state-dir", "--config"}},
 	{"follow", "Get one message when a job ends or reaches a point", []string{"--until", "--codex", "--notify", "--command", "--timeout", "--state-dir", "--config"}},

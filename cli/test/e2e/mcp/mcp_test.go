@@ -170,3 +170,21 @@ func TestMCPCardAndNote(t *testing.T) {
 		t.Errorf("card after edit: %s", text)
 	}
 }
+
+func TestMCPRmStopsAndRemoves(t *testing.T) {
+	state := JobsDir(t)
+	c := NewMCPClient(t, state)
+	if text, isErr := c.Tool("run", `{"command":["sleep","30"],"name":"gone"}`); isErr {
+		t.Fatalf("run: %s", text)
+	}
+	text, isErr := c.Tool("rm", `{"job":"gone"}`)
+	if isErr || !strings.Contains(text, `removed job 1 "gone" (stopped it first)`) {
+		t.Fatalf("rm: %v %s", isErr, text)
+	}
+	if text, isErr := c.Tool("status", `{"job":"1"}`); !isErr {
+		t.Errorf("status after rm: %s", text)
+	}
+	if text, isErr := c.Tool("rm", `{}`); !isErr {
+		t.Errorf("rm without job: %s", text)
+	}
+}

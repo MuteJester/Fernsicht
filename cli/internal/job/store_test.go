@@ -359,3 +359,27 @@ func TestExpandHomeBackslashOnlyOnWindows(t *testing.T) {
 		t.Errorf("ExpandHome(~\\x) = %q on %s", got, runtime.GOOS)
 	}
 }
+
+func TestRemoveDeletesTheJobAndKeepsIDsMonotonic(t *testing.T) {
+	st := newStore(t)
+	rec := &Record{Command: []string{"x"}, State: StateSucceeded}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Remove(rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(st.JobDir(rec.ID)); !os.IsNotExist(err) {
+		t.Errorf("job dir still there: %v", err)
+	}
+	if err := st.Remove(rec.ID); err == nil {
+		t.Error("removing a missing job succeeded")
+	}
+	next := &Record{Command: []string{"y"}, State: StateStarting}
+	if err := st.Create(next); err != nil {
+		t.Fatal(err)
+	}
+	if next.ID != rec.ID+1 {
+		t.Errorf("id after remove = %d, want %d", next.ID, rec.ID+1)
+	}
+}

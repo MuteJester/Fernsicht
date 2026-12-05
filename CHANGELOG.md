@@ -55,7 +55,8 @@ you set up.
 - **Codex wake** (experimental). A `run -d` job started from a Codex
   session runs `codex queue` to message that session when it ends or
   first stalls; `--no-wake` turns it off.
-- **New commands:** `ls`, `status`, `wait`, `watch`, `logs` and `stop`.
+- **New commands:** `ls`, `status`, `wait`, `watch`, `logs`, `stop` and
+  `rm` (deletes jobs now; stops a running one first).
   A job is addressed by number, name or `last`.
 - **`wait` exit codes** an agent can branch on: 0 succeeded, 1 failed,
   2 canceled or lost, 3 stalled, 4 timed out while running, 5 condition
@@ -71,7 +72,7 @@ you set up.
 - `run --error-pattern`.
 - **`fernsicht mcp`**, a stdio MCP server for clients without a shell
   (Claude Desktop, chat apps): tools `run`, `list`, `status`, `wait`,
-  `logs`, `stop`, `card` and `note`, each running the matching CLI command. Results are
+  `logs`, `stop`, `rm`, `card` and `note`, each running the matching CLI command. Results are
   capped at 16 KiB; `wait` defaults to 50 s.
 - **Alerts.** `fernsicht notify setup` creates a private ntfy topic and
   shows its QR code; `notify test` and `notify` (status). `[notify]` in

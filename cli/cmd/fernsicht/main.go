@@ -8,6 +8,7 @@
 //	wait        — block until a job ends, stalls or matches (wait.go)
 //	watch       — follow a job live (watch.go)
 //	stop        — stop a running job (stop.go)
+//	rm          — delete jobs, stopping a running one first (rm.go)
 //	card, note  — a job's card and notes (card.go)
 //	follow, unfollow — one message per follower (follow.go)
 //	agents      — teach coding agents to use fernsicht (agents.go)
@@ -129,6 +130,8 @@ func main() {
 		os.Exit(watchCommand(os.Args[2:]))
 	case "stop":
 		os.Exit(stopCommand(os.Args[2:]))
+	case "rm":
+		os.Exit(rmCommand(os.Args[2:]))
 	case "card":
 		os.Exit(cardCommand(os.Args[2:]))
 	case "note":
@@ -176,7 +179,7 @@ func main() {
 // input. Tiny Levenshtein-style scorer — no external deps.
 func suggestCommand(typed string) string {
 	candidates := []string{
-		"run", "stop", "wait", "watch", "ls", "status", "logs", "card", "note", "follow", "unfollow", "agents", "notify", "mcp",
+		"run", "stop", "rm", "wait", "watch", "ls", "status", "logs", "card", "note", "follow", "unfollow", "agents", "notify", "mcp",
 		"demo", "doctor", "completion", "update", "version", "help",
 	}
 	best := ""
@@ -232,6 +235,7 @@ COMMANDS
     watch       Follow a job live: one line per milestone.
     logs        Show a job's output.
     stop        Stop a running job (--reason: say why, on its card).
+    rm          Delete jobs now; a running one is stopped first.
     card        Show a job's card: who started it, why, what is expected, notes.
     note        Leave a short signed note on a job's card.
     follow      Get one message when a job ends or reaches a point.

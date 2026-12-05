@@ -168,13 +168,13 @@ In Codex (experimental), a job started with `fernsicht run -d` also queues a mes
 
 **Gemini CLI:** `fernsicht agents install --file GEMINI.md`.
 
-**MCP clients without a shell** (Claude Desktop, chat apps, IDE agents that prefer MCP): `fernsicht mcp` serves the same job commands as eight MCP tools (`run`, `list`, `status`, `wait`, `logs`, `stop`, `card`, `note`). Add it to the client's config, for example `claude_desktop_config.json` or Cursor's `.cursor/mcp.json`:
+**MCP clients without a shell** (Claude Desktop, chat apps, IDE agents that prefer MCP): `fernsicht mcp` serves the same job commands as nine MCP tools (`run`, `list`, `status`, `wait`, `logs`, `stop`, `rm`, `card`, `note`). Add it to the client's config, for example `claude_desktop_config.json` or Cursor's `.cursor/mcp.json`:
 
 ```json
 {"mcpServers": {"fernsicht": {"command": "fernsicht", "args": ["mcp"]}}}
 ```
 
-Desktop apps often start with a short `PATH`; if the client cannot find `fernsicht`, put the full path from `which fernsicht` (Windows: `where fernsicht`) in `"command"`. Claude Code can add it with `claude mcp add fernsicht -- fernsicht mcp`, but rarely needs to: it has a shell, and the plugin's skill and the CLI cost fewer tokens than eight tool schemas. Jobs started through MCP are ordinary jobs, so `fernsicht ls` shows them and they keep running when the client quits.
+Desktop apps often start with a short `PATH`; if the client cannot find `fernsicht`, put the full path from `which fernsicht` (Windows: `where fernsicht`) in `"command"`. Claude Code can add it with `claude mcp add fernsicht -- fernsicht mcp`, but rarely needs to: it has a shell, and the plugin's skill and the CLI cost fewer tokens than nine tool schemas. Jobs started through MCP are ordinary jobs, so `fernsicht ls` shows them and they keep running when the client quits.
 
 **Anything else:** paste the output of `fernsicht agents snippet` into the agent's instructions.
 
