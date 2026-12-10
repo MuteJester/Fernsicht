@@ -38,3 +38,12 @@ def test_registry_publish_runs_after_pypi():
     assert "id-token: write" in job
     assert "./mcp-publisher login github-oidc" in job and "./mcp-publisher publish" in job
     assert "cosign verify-blob" in job
+
+
+def test_server_json_version_checked_before_pypi():
+    """PyPI cannot be undone: a stale server.json must fail the release first."""
+    wf = (REPO / ".github/workflows/python-release.yml").read_text()
+    preflight = wf[wf.index("\n  preflight:"):wf.index("\n  build:")]
+    assert "server.json" in preflight
+    job = wf[wf.index("\n  mcp-registry:"):]
+    assert "for i in 1 2 3" in job, "publish is retried: PyPI's API can lag an upload"

@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,5 +73,47 @@ func TestRmSeveralAndUnknown(t *testing.T) {
 	}
 	if _, _, code := RunIn(t, dir, "rm"); code != 64 {
 		t.Errorf("rm without a job: exit %d", code)
+	}
+}
+
+// Refs are resolved before anything is deleted: `rm 3 last` removes job
+// 3 once, not job 3 and then the new "last".
+func TestRmResolvesEveryRefFirst(t *testing.T) {
+	dir := JobsDir(t)
+	for _, n := range []string{"a", "b", "c"} {
+		RunIn(t, dir, "run", "--name", n, "--", "true")
+	}
+	out, errOut, code := RunIn(t, dir, "rm", "3", "last", "c")
+	if code != 0 || strings.Count(out, "removed job") != 1 || !strings.Contains(out, `removed job 3 "c"`) {
+		t.Fatalf("rm 3 last c: exit %d %q %q", code, out, errOut)
+	}
+	if rec := ReadJob(t, dir, 2); rec.Name != "b" {
+		t.Errorf("job 2 = %+v", rec)
+	}
+}
+
+// An old job's supervisor PID may belong to another process by now: rm
+// must not wait on it.
+func TestRmOfAnOldJobDoesNotWaitOnItsPID(t *testing.T) {
+	dir := JobsDir(t)
+	RunIn(t, dir, "run", "--", "true")
+	p := filepath.Join(dir, "jobs", "1", "job.json")
+	var rec map[string]any
+	data, _ := os.ReadFile(p)
+	if err := json.Unmarshal(data, &rec); err != nil {
+		t.Fatal(err)
+	}
+	rec["supervisor_pid"] = os.Getpid() // alive: this test process
+	rec["ended_at"] = time.Now().Add(-time.Hour).Format(time.RFC3339Nano)
+	data, _ = json.Marshal(rec)
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, errOut, code := RunIn(t, dir, "rm", "1"); code != 0 {
+		t.Fatalf("rm: %d %s", code, errOut)
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("rm took %s", took)
 	}
 }

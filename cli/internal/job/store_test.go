@@ -383,3 +383,31 @@ func TestRemoveDeletesTheJobAndKeepsIDsMonotonic(t *testing.T) {
 		t.Errorf("id after remove = %d, want %d", next.ID, rec.ID+1)
 	}
 }
+
+// A removal goes through a tombstone: the job is gone from the store at
+// once, and a leftover tombstone (a delete that failed halfway) is
+// cleared by the next prune instead of staying as junk.
+func TestRemoveViaTombstoneAndPruneClearsLeftovers(t *testing.T) {
+	st := newStore(t)
+	rec := &Record{Command: []string{"x"}, State: StateSucceeded}
+	if err := st.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Remove(rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	left := filepath.Join(st.Dir, "jobs", ".rm-7-leftover")
+	if err := os.MkdirAll(filepath.Join(left, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Prune(time.Hour, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(left); !os.IsNotExist(err) {
+		t.Errorf("leftover tombstone kept: %v", err)
+	}
+	entries, _ := os.ReadDir(filepath.Join(st.Dir, "jobs"))
+	if len(entries) != 0 {
+		t.Errorf("jobs dir holds %v", entries)
+	}
+}

@@ -296,10 +296,12 @@ Ctrl-C stops watching, not the job (exit 130). When the job ends the
 exit code is the same as `wait`'s for that job (0, 1 or 2).
 
 `--json` prints each milestone as one JSON object per line: `t`, `job`,
-`event` (`started`, `progress`, `task`, `error`, `stalled`,
-`busy_silent`, `resumed`, `end`, `lost`), `message` (the text line's
-words) and the event's fields: `name`; `percent`, `n`, `total`, `unit`,
-`eta_sec`; `label`; `line`, `text`; `state`, `exit_code`, `elapsed_sec`.
+`event` (the type names of `events.jsonl`: `start`, `progress`,
+`task_start`, `error`, `stall`, `resume`, `busy_silent`, `end`; plus
+`lost`), `message` (the text line's words) and the event's fields:
+`name` (the job's `--name`, may be empty, as in `ls --json`);
+`percent`, `n`, `total`, `unit`, `eta_sec`; `label`; `line`, `text`;
+`state`, `exit_code`, `elapsed_sec`.
 
 ## `fernsicht logs`
 
@@ -344,7 +346,10 @@ fernsicht rm <job...> [--state-dir DIR]
 Deletes each job's files (record, card, notes, output) now instead of
 at the next prune. A running job is stopped first, as `stop` does, and
 removed once it ended and its supervisor exited; one that does not stop
-within 15 seconds is kept (exit 1). Prints `removed job 3 "train"` per
+within 15 seconds is kept (exit 1), and so is one whose files are
+still in use (on Windows, a supervisor still finishing): try again.
+Jobs are resolved before any is removed, so `rm 3 last` removes job 3
+once. Prints `removed job 3 "train"` per
 job, with `(stopped it first)` when it was running. Job numbers are not
 reused. Exit 0 when every job was removed; 64 if a job is unknown (the
 others are still removed).
@@ -443,7 +448,8 @@ message is one line: what happened, the card's `when done` line and
   50%`). A follower added when its condition already holds (past the
   fraction, stalled now) is told within about a second; `match:` only
   sees lines printed after it registered.
-- `--json` prints the answer as one object: `job`, `name`, `following`
+- `--json` prints the answer as one object: `job`, `name` (the job's
+  `--name`, may be empty), `following`
   (a push follow is registered), `route`, `until`, `state`, `message`
   (the text line); the blocking form adds `code` (`wait`'s exit code) and
   `met`.
@@ -546,7 +552,7 @@ All three take `--config PATH`.
 Codex (experimental): when `run -d` is started from a Codex session
 (`CODEX_THREAD_ID` is set) and `codex` is on PATH, the job's supervisor
 runs `codex queue --thread <session> --message <one line>` when the job
-ends and on its first stall, so the agent can learn the outcome without
+ends, on its first stall and on a busy-silent warning, so the agent can learn the outcome without
 polling. Codex decides when the session reads the queued message;
 fernsicht does not resume the session. If Codex runs its commands in a
 sandbox that stops `codex queue` from working, the message is lost and

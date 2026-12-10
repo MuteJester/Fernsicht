@@ -288,20 +288,46 @@ func (s *Store) WithMarkers(rec Record) Record {
 	return rec
 }
 
+// tombstonePrefix marks a job directory being removed: renamed out of
+// the store first (ids skips names that are not all digits), then
+// deleted; Prune clears any a failed delete left behind.
+const tombstonePrefix = ".rm-"
+
 // Remove deletes job id's directory. It does not check the job's
-// state: callers stop a running job first.
+// state: callers stop a running job first. The job leaves the store in
+// one rename, so a delete that fails halfway (an open file on Windows)
+// never leaves a broken job; if the rename itself fails (a process
+// still holds the directory), nothing is removed.
 func (s *Store) Remove(id int) error {
 	dir := s.JobDir(id)
 	if _, err := os.Stat(dir); err != nil {
 		return err
 	}
-	return os.RemoveAll(dir)
+	tomb := filepath.Join(s.jobsDir(), fmt.Sprintf("%s%d-%d", tombstonePrefix, id, time.Now().UnixNano()))
+	if err := os.Rename(dir, tomb); err != nil {
+		return fmt.Errorf("job %d is still in use: %w", id, err)
+	}
+	return os.RemoveAll(tomb)
+}
+
+// clearTombstones deletes what failed removals left behind.
+func (s *Store) clearTombstones() {
+	entries, err := os.ReadDir(s.jobsDir())
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), tombstonePrefix) {
+			_ = os.RemoveAll(filepath.Join(s.jobsDir(), e.Name()))
+		}
+	}
 }
 
 // Prune removes job dirs that are terminal and ended more than maxAge
 // before now, or non-terminal with a heartbeat older than maxAge
 // (abandoned). Returns the number removed.
 func (s *Store) Prune(maxAge time.Duration, now time.Time) (int, error) {
+	s.clearTombstones()
 	recs, err := s.List()
 	if err != nil {
 		return 0, err

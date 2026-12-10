@@ -43,7 +43,7 @@ func TestLogsJSON(t *testing.T) {
 func TestWatchJSON(t *testing.T) {
 	dir := JobsDir(t)
 	RunIn(t, dir, "run", "--name", "w", "--", "sh", "-c",
-		`for i in $(seq 1 4); do echo "__fernsicht__ progress $i/4"; done; echo "ValueError: x"; exit 3`)
+		`echo "__fernsicht__ start \"phase 1\""; for i in $(seq 1 4); do echo "__fernsicht__ progress $i/4"; done; echo "ValueError: x"; exit 3`)
 	out, _, code := RunIn(t, dir, "watch", "1", "--json", "--every", "50")
 	if code != 1 {
 		t.Errorf("exit %d", code)
@@ -51,13 +51,14 @@ func TestWatchJSON(t *testing.T) {
 	var events []string
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
 		var ev struct {
-			Job      int    `json:"job"`
-			Event    string `json:"event"`
-			T        string `json:"t"`
-			Message  string `json:"message"`
-			Percent  *int   `json:"percent"`
-			State    string `json:"state"`
-			ExitCode *int   `json:"exit_code"`
+			Job      int     `json:"job"`
+			Event    string  `json:"event"`
+			T        string  `json:"t"`
+			Message  string  `json:"message"`
+			Percent  *int    `json:"percent"`
+			State    string  `json:"state"`
+			ExitCode *int    `json:"exit_code"`
+			Name     *string `json:"name"`
 		}
 		if err := json.Unmarshal([]byte(l), &ev); err != nil {
 			t.Fatalf("line %q: %v", l, err)
@@ -68,12 +69,15 @@ func TestWatchJSON(t *testing.T) {
 		if ev.Event == "end" && (ev.State != "failed" || ev.ExitCode == nil || *ev.ExitCode != 3) {
 			t.Errorf("end %q", l)
 		}
+		if ev.Event == "start" && (ev.Name == nil || *ev.Name != "w") {
+			t.Errorf("start without the job's name %q", l)
+		}
 		if ev.Event == "progress" && ev.Percent == nil {
 			t.Errorf("progress without percent %q", l)
 		}
 		events = append(events, ev.Event)
 	}
-	if got := strings.Join(events, ","); got != "started,progress,progress,error,end" {
+	if got := strings.Join(events, ","); got != "start,task_start,progress,progress,error,end" { // events.jsonl names
 		t.Errorf("events %s\n%s", got, out)
 	}
 }

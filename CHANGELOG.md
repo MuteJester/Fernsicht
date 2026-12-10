@@ -59,8 +59,8 @@ you set up.
   `rss_peak_bytes`; `status` shows the goal and `wait` the when-done
   step.
 - **Codex wake** (experimental). A `run -d` job started from a Codex
-  session runs `codex queue` to message that session when it ends or
-  first stalls; `--no-wake` turns it off.
+  session runs `codex queue` to message that session when it ends,
+  first stalls or turns busy-silent; `--no-wake` turns it off.
 - **New commands:** `ls`, `status`, `wait`, `watch`, `logs`, `stop` and
   `rm` (deletes jobs now; stops a running one first).
   `--json` on `ls`, `status`, `wait`, `logs`, `watch` (one object per

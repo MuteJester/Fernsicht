@@ -188,7 +188,7 @@ func watchJobAs(st *job.Store, rec *job.Record, every int, w io.Writer, asJSON b
 			if started.IsZero() {
 				started = ev.T
 			}
-			line(ev.T, watchLine{Event: "started", Name: name}, "started %q", name)
+			line(ev.T, watchLine{Event: "start", Name: rec.Name}, "started %q", name)
 		}
 		switch ev.Type {
 		case "progress":
@@ -239,15 +239,15 @@ func watchJobAs(st *job.Store, rec *job.Record, every int, w io.Writer, asJSON b
 		case "task_start":
 			lastBkt = 0
 			baseT = time.Time{}
-			line(ev.T, watchLine{Event: "task", Label: ev.Label}, "task %q", ev.Label)
+			line(ev.T, watchLine{Event: "task_start", Label: ev.Label}, "task %q", ev.Label)
 		case "error":
 			line(ev.T, watchLine{Event: "error", Line: ev.Line, Text: truncateWatch(ev.Text)}, "error L%d: %s", ev.Line, truncateWatch(ev.Text))
 		case "stall":
 			if cur, err := st.Read(id); err == nil && cur.StallWindowSec > 0 {
 				win := job.FormatDuration(time.Duration(cur.StallWindowSec * float64(time.Second)))
-				line(ev.T, watchLine{Event: "stalled"}, "STALLED · no progress for %s", win)
+				line(ev.T, watchLine{Event: "stall"}, "STALLED · no progress for %s", win)
 			} else {
-				line(ev.T, watchLine{Event: "stalled"}, "STALLED")
+				line(ev.T, watchLine{Event: "stall"}, "STALLED")
 			}
 		case "busy_silent":
 			quiet := "a long time"
@@ -256,7 +256,7 @@ func watchJobAs(st *job.Store, rec *job.Record, every int, w io.Writer, asJSON b
 			}
 			line(ev.T, watchLine{Event: "busy_silent"}, "BUSY, SILENT · no output for %s, CPU busy: check fernsicht logs %d", quiet, id)
 		case "resume":
-			line(ev.T, watchLine{Event: "resumed"}, "resumed")
+			line(ev.T, watchLine{Event: "resume"}, "resumed")
 		case "end":
 			ended = true
 			el := ev.T.Sub(started).Seconds()

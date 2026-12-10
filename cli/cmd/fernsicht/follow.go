@@ -107,7 +107,7 @@ func followCommand(args []string) int {
 		return 64
 	}
 	dir := h.JobDir(rec.ID)
-	answer := followAnswer{Job: rec.ID, Name: rec.DisplayName(), State: string(rec.State), json: *asJSON}
+	answer := followAnswer{Job: rec.ID, Name: rec.Name, State: string(rec.State), json: *asJSON}
 	if route == "" {
 		return followBlocking(h, rec, *untilStr, until, *timeout, answer)
 	}
@@ -121,7 +121,7 @@ func followCommand(args []string) int {
 	if route == "codex" && (until.Kind == job.UntilDone || until.Kind == job.UntilStalled) &&
 		c.StartedBy.Kind == "codex" && c.StartedBy.Session == thread && strings.Contains(c.Alerts, "wake codex") {
 		answer.Following, answer.Route, answer.Until = true, route, *untilStr
-		answer.print("this session already gets job %d's end and first stall", rec.ID)
+		answer.print("this session already gets job %d's end, first stall and busy-silent warning", rec.ID)
 		return 0
 	}
 	f := card.Follower{At: time.Now(), By: me, Route: route, Target: target, Until: *untilStr}
@@ -205,7 +205,10 @@ func followBlocking(h *jobStoreHandle, rec job.Record, untilStr string, until jo
 		fmt.Fprintf(os.Stderr, "[fernsicht] error: follow: %v\n", err)
 		return job.ExitUsage
 	}
-	if len(res.Records) == 0 {
+	if len(res.Records) == 0 { // not reached for one existing job; keep --json's promise
+		code := res.Code
+		answer.Code = &code
+		answer.print("job %d: no result (exit %d)", rec.ID, code)
 		return res.Code
 	}
 	r := res.Records[0]

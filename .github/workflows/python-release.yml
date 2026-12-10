@@ -75,6 +75,19 @@ jobs:
           fi
           echo "tag/manifest agree on version=$EXPECTED"
 
+      - name: Assert server.json names this version
+        env:
+          EXPECTED: ${{ steps.vars.outputs.version }}
+        run: |
+          set -e
+          python3 - <<'PY'
+          import json, os
+          s = json.load(open("server.json"))
+          want = os.environ["EXPECTED"]
+          got = {s["version"]} | {p["version"] for p in s["packages"]}
+          assert got == {want}, f"server.json has {got}, the tag says {want}; bump server.json before tagging"
+          PY
+
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # pin v5.6.0
         with:
@@ -340,4 +353,12 @@ jobs:
         run: ./mcp-publisher login github-oidc
 
       - name: Publish server to MCP Registry
-        run: ./mcp-publisher publish
+        # The registry checks the new version on PyPI, whose API can lag
+        # an upload by a minute.
+        run: |
+          for i in 1 2 3; do
+            ./mcp-publisher publish && exit 0
+            echo "publish failed (try $i of 3); retrying in 30s"
+            sleep 30
+          done
+          exit 1

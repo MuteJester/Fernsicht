@@ -123,7 +123,7 @@ func alertsSummary(p *notify.Plan, wake notify.Channel) string {
 		parts = append(parts, "on-end command")
 	}
 	if wake != nil {
-		parts = append(parts, "wake "+card.WhoFromEnv(os.Getenv).String()+" (end, first stall)")
+		parts = append(parts, "wake "+card.WhoFromEnv(os.Getenv).String()+" (end, first stall, busy-silent)")
 	}
 	return strings.Join(parts, " · ")
 }

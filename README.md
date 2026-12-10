@@ -193,7 +193,7 @@ It adds two things:
 fernsicht agents install                   # adds a short instructions block to ./AGENTS.md
 ```
 
-In Codex (experimental), a job started with `fernsicht run -d` also queues a message to the session that started it when it ends or on its first stall, through `codex queue`. `--no-wake` turns that off for a job; see [Codex wake](cli/docs/cli.md#codex-wake).
+In Codex (experimental), a job started with `fernsicht run -d` also queues a message to the session that started it when it ends, on its first stall and on a busy-silent warning, through `codex queue`. `--no-wake` turns that off for a job; see [Codex wake](cli/docs/cli.md#codex-wake).
 
 **Gemini CLI:** `fernsicht agents install --file GEMINI.md`.
 
